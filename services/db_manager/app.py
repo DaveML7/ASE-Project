@@ -1,16 +1,16 @@
 """db-manager: the only service allowed to touch PostgreSQL.
 
 It exposes generic CRUD plus a transactional batch endpoint. Callers never send SQL. Each
-call is authorised against `dbmanager.policy`, validated, turned into SQL by `dbmanager.sql`
-and executed with the PostgreSQL role of the calling service (`dbmanager.database`).
+call is authorised against `dbmanager.access_policy`, validated, turned into SQL by `dbmanager.sql_builder`
+and executed with the PostgreSQL role of the calling service (`dbmanager.connections`).
 """
 
 from ase_common import create_app
 from dbmanager.batch_routes import bp as batch_bp
-from dbmanager.database import transaction
-from dbmanager.dedicated_routes import bp as dedicated_bp
+from dbmanager.connections import transaction
+from dbmanager.domain_routes import bp as dedicated_bp
 from dbmanager.error_handlers import register_database_errors
-from dbmanager.routes import bp as generic_bp
+from dbmanager.table_routes import bp as generic_bp
 from flask import abort, request
 
 app = create_app(

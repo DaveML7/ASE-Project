@@ -13,9 +13,9 @@ from functools import wraps
 import jwt
 from flask import g, request
 
-from .http import error
-from .keys import peer_public_key, service_private_key
-from .tokens import JWT_ALGORITHM, VERIFY_ERRORS
+from .api_responses import error
+from .key_store import peer_public_key, service_private_key
+from .user_tokens import JWT_ALGORITHM, VERIFY_ERRORS
 
 SERVICE_TOKEN_TTL = 60
 SERVICE_TOKEN_REUSE = 40  # reuse a token for this long (< TTL: the callee always sees >= 20 s left)

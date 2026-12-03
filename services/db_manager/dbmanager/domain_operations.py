@@ -4,7 +4,7 @@ from flask import abort
 from psycopg2 import sql
 
 from . import repository
-from .sql import table_ref
+from .sql_builder import table_ref
 
 MAX_TEAM_SIZE = 3
 

@@ -5,7 +5,7 @@ from ase_common import error
 from flask import jsonify
 from psycopg2 import errorcodes, pool
 
-from .crypto import CryptoError
+from .field_cipher import CryptoError
 
 UNAVAILABLE_CODES = {
     errorcodes.LOCK_NOT_AVAILABLE,

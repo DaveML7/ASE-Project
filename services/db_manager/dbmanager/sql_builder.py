@@ -6,7 +6,7 @@ after the policy and validation modules accepted them; every value is a bound pa
 
 from psycopg2 import sql
 
-from .policy import TABLES
+from .access_policy import TABLES
 from .validation import Query
 
 

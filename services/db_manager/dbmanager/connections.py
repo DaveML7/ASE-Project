@@ -7,7 +7,7 @@ from ase_common import read_secret
 from psycopg2 import pool, sql
 from psycopg2.extras import RealDictCursor
 
-from .policy import role_for
+from .access_policy import role_for
 
 _pool: pool.ThreadedConnectionPool | None = None
 _lock = Lock()

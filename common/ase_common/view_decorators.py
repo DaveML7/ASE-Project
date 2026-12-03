@@ -4,7 +4,7 @@ from functools import wraps
 
 from flask import g
 
-from .parsing import json_object
+from .request_parsing import json_object
 
 
 def with_json_body(view):
@@ -24,7 +24,7 @@ def owned_resource(loader, *, not_found: str, key: str):
     another player is the same 404, so ids cannot be probed. The row is passed to the
     view as `key=`. Must sit below `@require_jwt`.
     """
-    from .http import error
+    from .api_responses import error
 
     def decorator(view):
         @wraps(view)

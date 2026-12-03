@@ -5,7 +5,7 @@ from uuid import UUID
 
 from flask import abort
 
-from .policy import Table
+from .access_policy import Table
 
 MAX_INCREMENT = 10_000
 MAX_IN_VALUES = 200

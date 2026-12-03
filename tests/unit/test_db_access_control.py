@@ -1,7 +1,7 @@
 """db-manager authorisation: every service gets only the rights of its own role."""
 
 import pytest
-from dbmanager.policy import ACCESS, CALLERS, TABLES, authorize
+from dbmanager.access_policy import ACCESS, CALLERS, TABLES, authorize
 from werkzeug.exceptions import Forbidden
 
 

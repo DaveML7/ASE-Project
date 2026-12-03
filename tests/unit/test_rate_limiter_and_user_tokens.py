@@ -1,7 +1,7 @@
 import jwt
 import pytest
 from ase_common import RateLimiter, decode_token, issue_token
-from ase_common.tokens import JWT_AUDIENCE, JWT_ISSUER
+from ase_common.user_tokens import JWT_AUDIENCE, JWT_ISSUER
 from conftest import forge_hs256
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
@@ -17,9 +17,9 @@ def test_rate_limiter_allows_the_limit_then_blocks_then_recovers():
 
 
 def test_rate_limiter_memory_is_bounded(monkeypatch):
-    from ase_common import ratelimit
+    from ase_common import rate_limiter
 
-    monkeypatch.setattr(ratelimit, "MAX_KEYS", 10)
+    monkeypatch.setattr(rate_limiter, "MAX_KEYS", 10)
     limiter = RateLimiter()
     for index in range(200):
         limiter.check(f"key{index}", 5)

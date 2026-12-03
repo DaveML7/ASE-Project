@@ -87,7 +87,7 @@ jobs:
             -e docs/postman/integration.postman_environment.json --insecure
           GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest tests/integration -q
       - name: Contract audit (status codes, headers and JSON shapes of every endpoint)
-        run: GATEWAY_URL=https://localhost:8443/api/v1 python tools/pentest/contract.py
+        run: GATEWAY_URL=https://localhost:8443/api/v1 python tools/pentest/contract_audit.py
 
       - name: Performance smoke test (Locust against the gateway only)
         run: |

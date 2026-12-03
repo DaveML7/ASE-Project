@@ -5,6 +5,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
+from account_registration import register_account
 from ase_common import (
     DB,
     JWT_TTL_SECONDS,
@@ -18,7 +19,6 @@ from ase_common import (
     require_service,
 )
 from flask import abort, g, jsonify, request
-from registration import register_account
 from werkzeug.security import check_password_hash, generate_password_hash
 
 audit = logging.getLogger("auth.audit")

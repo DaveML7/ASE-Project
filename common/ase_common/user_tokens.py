@@ -7,9 +7,9 @@ from functools import wraps
 import jwt
 from flask import g, request
 
+from .api_responses import error
 from .config import JWT_TTL_SECONDS
-from .http import error
-from .keys import KeyError_, jwt_private_key, jwt_public_key
+from .key_store import KeyError_, jwt_private_key, jwt_public_key
 
 JWT_ALGORITHM = "EdDSA"
 JWT_ISSUER = "monster-tamers-auth"

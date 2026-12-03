@@ -9,8 +9,8 @@ from ase_common import require_service
 from flask import Blueprint, abort, g, jsonify, request
 
 from . import repository, validation
-from .database import transaction
-from .policy import CALLERS, authorize, table_spec
+from .access_policy import CALLERS, authorize, table_spec
+from .connections import transaction
 
 bp = Blueprint("db", __name__)
 

@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from dbmanager.crypto import PREFIX, CryptoError, FieldCipher
+from dbmanager.field_cipher import PREFIX, CryptoError, FieldCipher
 
 
 @pytest.fixture

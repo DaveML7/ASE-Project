@@ -4,16 +4,16 @@ for the service that needs it (teams, history, auth)."""
 from ase_common import json_object, require_service
 from flask import Blueprint, abort, g, jsonify, request
 
-from . import dedicated, validation
-from .database import transaction
-from .policy import authorize
+from . import domain_operations, validation
+from .access_policy import authorize
+from .connections import transaction
 
-bp = Blueprint("dedicated", __name__)
+bp = Blueprint("domain", __name__)
 
 
 def _team_members(body: dict) -> list[int]:
     members = body.get("member_ids")
-    if not isinstance(members, list) or not 1 <= len(members) <= dedicated.MAX_TEAM_SIZE:
+    if not isinstance(members, list) or not 1 <= len(members) <= domain_operations.MAX_TEAM_SIZE:
         abort(400, "member_ids must contain one to three IDs")
     if not all(type(member) is int for member in members):
         abort(400, "member IDs must be integers")
@@ -33,7 +33,7 @@ def replace_team_slots(team_id: str):
     if name is not None and (not isinstance(name, str) or len(name) > 40):
         abort(400, "name must be a string of at most 40 characters")
     with transaction(g.caller) as cursor:
-        return jsonify(dedicated.replace_team_slots(cursor, team_id, members, name))
+        return jsonify(domain_operations.replace_team_slots(cursor, team_id, members, name))
 
 
 @bp.post("/db/teams/with-slots")
@@ -46,14 +46,14 @@ def create_team():
     if not isinstance(name, str) or not 0 < len(name) <= 40:
         abort(400, "name must be a string of 1 to 40 characters")
     with transaction(g.caller) as cursor:
-        return jsonify(dedicated.create_team(cursor, player_id, name, members)), 201
+        return jsonify(domain_operations.create_team(cursor, player_id, name, members)), 201
 
 
 @bp.delete("/db/revoked_tokens/expired")
 @require_service("auth")
 def purge_revocations():
     with transaction(g.caller) as cursor:
-        return jsonify(deleted=dedicated.purge_expired_revocations(cursor))
+        return jsonify(deleted=domain_operations.purge_expired_revocations(cursor))
 
 
 @bp.get("/db/encounters/history")
@@ -70,4 +70,4 @@ def encounter_history():
     if not 1 <= limit <= 201:
         abort(400, "limit must be between 1 and 201")
     with transaction(g.caller) as cursor:
-        return jsonify(dedicated.encounter_history(cursor, player_id, before, limit))
+        return jsonify(domain_operations.encounter_history(cursor, player_id, before, limit))

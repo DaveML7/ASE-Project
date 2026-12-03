@@ -12,7 +12,7 @@ from ase_common import (
     catalogue,
     config,
     create_app,
-    db_client,
+    db_manager_client,
     guarded_request,
     json_object,
     parse_limit,
@@ -149,7 +149,7 @@ def test_the_pooled_session_retries_only_what_is_safe():
 
 
 # ------------------------------------------------------------------ catalogue cache
-class CatalogueDb(db_client.DB):
+class CatalogueDb(db_manager_client.DB):
     def __init__(self):
         super().__init__("https://db")
         self.reads, self.fail = 0, False
@@ -361,3 +361,24 @@ def test_the_request_context_travels_to_the_worker_thread(key_dir):
         app.preprocess_request()
         seen = run_concurrently(lambda: g.request_id, lambda: g.request_id)
     assert seen == ["ctx-id-12345", "ctx-id-12345"]
+
+
+def test_a_failed_half_open_trial_does_not_leave_the_circuit_stuck(monkeypatch):
+    from ase_common import resilience
+
+    clock = [0.0]
+    breaker = resilience.CircuitBreaker("t", failures=1, reset_after=5, clock=lambda: clock[0])
+    monkeypatch.setitem(resilience._breakers, "t", breaker)
+
+    class Boom:
+        def request(self, *args, **kwargs):
+            raise UnicodeEncodeError("latin-1", "x", 0, 1, "bad header")
+
+    with pytest.raises(UnicodeEncodeError):
+        resilience.guarded_request(Boom(), "t", "GET", "https://t/")
+    clock[0] = 10.0  # half-open: the next call is the trial, and it fails the same way
+    with pytest.raises(UnicodeEncodeError):
+        resilience.guarded_request(Boom(), "t", "GET", "https://t/")
+    clock[0] = 20.0  # without the fix the trial flag stayed set: CircuitOpen for ever
+    with pytest.raises(UnicodeEncodeError):
+        resilience.guarded_request(Boom(), "t", "GET", "https://t/")

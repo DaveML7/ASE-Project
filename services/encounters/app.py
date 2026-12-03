@@ -1,5 +1,5 @@
 """encounters: browse, start and read encounters (US-17..US-20). Routes only; the work is in
-`encounter_flow` and the rules in `encounter_rules`."""
+`encounter_resolution` and the rules in `encounter_rules`."""
 
 from ase_common import (
     DB,
@@ -16,7 +16,7 @@ from ase_common import (
     require_jwt,
     run_concurrently,
 )
-from encounter_flow import XP_LOSS, XP_WIN, resolve_and_save  # noqa: F401 - XP_* re-exported
+from encounter_resolution import XP_LOSS, XP_WIN, resolve_and_save  # noqa: F401 - XP_* re-exported
 from encounter_rules import REWARD_CHANCE
 from flask import g, jsonify
 

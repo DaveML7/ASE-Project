@@ -2,9 +2,9 @@
 
 from psycopg2.extras import Json
 
-from . import sql as q
-from .policy import TABLES
-from .protection import protect, reveal
+from . import sql_builder as q
+from .access_policy import TABLES
+from .column_encryption import protect, reveal
 from .validation import Query
 
 

@@ -113,7 +113,7 @@ Everything below lives once in `common/ase_common` and is used by every service.
 | Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `app.py` error handlers, `db_manager` |
 | Reads of rarely changing data | **Cache-aside** with TTL, refresh under a lock (no stampede) and **stale-if-error**: the catalogue is still served while the database layer is down | `DB.catalogue()` |
 | Repeated work | service tokens are signed once per 40 s per audience; independent lookups (team + template) run concurrently on a bounded pool | `auth.py`, `concurrency.py` |
-| Memory growth | rate-limit table swept every window and hard-capped; caches hold a constant number of entries; gunicorn recycles workers (`max_requests` + jitter; off for the gateway, which keeps limiter state); containers have `mem_limit`, `pids_limit` and rotated logs | `ratelimit.py`, `gunicorn.conf.py`, compose |
+| Memory growth | rate-limit table swept every window and hard-capped; caches hold a constant number of entries; gunicorn recycles workers (`max_requests` + jitter; off for the gateway, which keeps limiter state); containers have `mem_limit`, `pids_limit` and rotated logs | `rate_limiter.py`, `gunicorn.conf.py`, compose |
 | Bad input | one `json_object()` (non-object body is a 400, never a 500), one `parse_limit()`, explicit type checks instead of `str()` coercion | `http.py` |
 | Following one request | `X-Request-ID` is created at the edge, forwarded on every internal call, echoed in the response and printed in the access log of each service | `app.py`, `clients.py` |
 
@@ -147,7 +147,7 @@ tables its access policy lists. The db-manager connects with a single login role
 (`monster_tamers_app`, `INHERIT FALSE`) and runs every request under `SET LOCAL ROLE
 svc_<caller>`, so a compromised service, or a bug in the db-manager's policy check, still hits a
 PostgreSQL `permission denied`. The grants in `db/app-access.sql` are generated from
-`services/db_manager/dbmanager/policy.py` by `tools/build_db_access.py`; CI fails if the committed
+`services/db_manager/dbmanager/access_policy.py` by `tools/build_db_access.py`; CI fails if the committed
 file drifts from the generator. `tests/integration/test_db_isolation_live.py` proves the isolation
 against the running database.
 

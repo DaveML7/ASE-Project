@@ -4,9 +4,9 @@ import importlib.util
 import pathlib
 
 import pytest
-from dbmanager import sql as q
+from dbmanager import sql_builder as q
 from dbmanager import validation as v
-from dbmanager.policy import TABLES
+from dbmanager.access_policy import TABLES
 from flask import Flask
 from werkzeug.exceptions import BadRequest
 

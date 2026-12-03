@@ -117,11 +117,13 @@ ACCESS: dict[str, dict[str, set[str]]] = {
     "history": {"encounters": {"select"}},
 }
 
-# Extra rights used only by dedicated endpoints (never by the generic ones): replacing the
+# Extra rights used only by the domain endpoints (never by the generic ones): replacing the
 # slots of a team inside one transaction, which also checks that the monsters are owned.
 DEDICATED_RIGHTS: dict[str, dict[str, set[str]]] = {
     "teams": {"team_slots": {"insert", "delete"}, "player_monsters": {"select"}},
-    "auth": {"revoked_tokens": {"delete"}},  # purge of expired entries only (see dedicated.py)
+    "auth": {
+        "revoked_tokens": {"delete"}
+    },  # purge of expired entries only (see domain_operations.py)
 }
 
 ACTIONS = {"select", "insert", "update", "increment", "delete"}

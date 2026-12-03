@@ -5,8 +5,8 @@ from ase_common import require_service
 from flask import Blueprint, abort, g, jsonify, request
 
 from . import repository, validation
-from .database import transaction
-from .policy import CALLERS, TABLES, authorize
+from .access_policy import CALLERS, TABLES, authorize
+from .connections import transaction
 
 bp = Blueprint("batch", __name__)
 

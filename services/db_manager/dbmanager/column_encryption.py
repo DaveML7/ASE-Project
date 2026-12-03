@@ -2,8 +2,8 @@
 
 from ase_common import read_secret
 
-from .crypto import FieldCipher
-from .policy import TABLES
+from .access_policy import TABLES
+from .field_cipher import FieldCipher
 
 cipher = FieldCipher.from_base64(read_secret("DATA_ENCRYPTION_KEY", min_length=44))
 

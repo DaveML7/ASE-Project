@@ -1,5 +1,5 @@
 import pytest
-from ase_common.secrets import SecretError, read_secret
+from ase_common.secret_files import SecretError, read_secret
 
 GOOD = "k" * 48
 

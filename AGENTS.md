@@ -26,7 +26,7 @@ pip-audit -r requirements.txt               # vulnerable dependencies
 * No secret, key or certificate in the repository or in an image: `init/` generates them at run time.
 * A new endpoint needs: OpenAPI entry (`docs/openapi`, validated by a test), a Postman test for a valid
   and for an invalid request, a 401 test, and an ownership check when it touches player data.
-* Permissions live in `services/db_manager/dbmanager/policy.py` only; the SQL grants are generated.
+* Permissions live in `services/db_manager/dbmanager/access_policy.py` only; the SQL grants are generated.
 * Dependencies are pinned to an exact version.
 
 ## Do not
