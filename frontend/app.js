@@ -38,16 +38,20 @@ async function logout() {
 // ---- data: static things are fetched once per session, the rest only when it can have changed
 const cache = { catalogue: null, templates: null, collection: [], teams: [] };
 
+async function loadCatalogue() {
+  // Public and rarely changing: fetched once per page, revalidated by the browser with an ETag.
+  if (cache.catalogue) return;
+  cache.catalogue = await api("/monsters");
+  $("catalogue").replaceChildren(...cache.catalogue.map(renderMonster));
+}
+
 async function loadStatic() {
-  // The catalogue and the encounter list rarely change: the server marks them cacheable
-  // (ETag), so after the first visit the browser revalidates with a tiny 304.
-  const [catalogue, templates] = await Promise.all([api("/monsters"), api("/encounters")]);
-  cache.catalogue = catalogue;
+  const [templates] = await Promise.all([api("/encounters"), loadCatalogue()]);
   cache.templates = templates;
-  $("catalogue").replaceChildren(...catalogue.map(renderMonster));
   $("encounter-select").replaceChildren(
     ...templates.map(
-      (e) => new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty}`, e.id),
+      (e) =>
+        new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty}`, e.id),
     ),
   );
 }
@@ -56,7 +60,11 @@ async function loadProfile() {
   const profile = await api("/players/me");
   const name = el("div", "name", profile.username);
   const meta = el("p", "meta");
-  meta.append(el("span", "level", `Level ${profile.level}`), `${profile.xp} XP · ${profile.monsters_owned} monsters`);
+  meta.append(
+    el("span", "level", `Level ${profile.level}`),
+    el("span", "", `${profile.xp} XP`),
+    el("span", "", `${profile.monsters_owned} monsters`),
+  );
   $("profile").replaceChildren(name, meta);
 }
 
@@ -67,9 +75,11 @@ async function loadCollection() {
 
 async function loadTeams() {
   cache.teams = await api("/teams");
-  $("teams").textContent = cache.teams.length
-    ? cache.teams.map((t) => `${t.name} (${t.member_ids.length}/${t.max_size})`).join(" · ")
-    : "No team yet: create one to start an encounter.";
+  $("teams").replaceChildren(
+    ...(cache.teams.length
+      ? cache.teams.map((team) => renderTeam(team, cache.collection))
+      : [el("li", "empty", "No team yet: create one to start an encounter.")]),
+  );
   $("team-select").replaceChildren(
     ...cache.teams.map((team) => new Option(`${team.name} (#${team.id})`, team.id)),
   );
@@ -92,7 +102,8 @@ async function refresh({ profile = false, collection = false, teams = false, his
 async function loadPlayer() {
   if (!state.token) return;
   try {
-    await Promise.all([loadStatic(), loadProfile(), loadCollection(), loadTeams(), loadHistory()]);
+    // Teams show their members' names, so they are drawn once the collection is known.
+    await Promise.all([loadStatic(), loadProfile(), loadCollection().then(loadTeams), loadHistory()]);
     showSections(true);
   } catch (error) {
     status(error.message);
@@ -143,3 +154,4 @@ $("older-history").addEventListener(
   once("older-history", () => loadHistory(historyBefore), { manageButton: true }),
 );
 if (state.token) loadPlayer();
+else loadCatalogue().catch((error) => status(error.message));

@@ -5,7 +5,7 @@ let historyBefore = "";
 function clearHistory() {
   historyRequest++;
   historyBefore = "";
-  $("history").textContent = "";
+  $("history").replaceChildren();
   $("older-history").disabled = true;
 }
 
@@ -18,15 +18,13 @@ async function loadHistory(before = "") {
     const { data: history, headers } = await api(`/history${query}`, { withHeaders: true });
     if (current !== historyRequest || token !== state.token) return;
     historyBefore = headers.get("Link")?.match(/[?&]before=([0-9]{1,19})(?:&|>)/)?.[1] || "";
-    $("history").textContent = history.length
-      ? history
-          .map(
-            (entry) =>
-              `#${entry.id} ${entry.outcome} vs ${entry.summary.wild_monster || "unknown monster"} ` +
-              `(team: ${entry.summary.team.join(", ")}) · reward: ${entry.summary.reward || "none"}`,
-          )
-          .join("\n")
-      : before ? "No older encounters." : "No encounters yet.";
+    if (history.length) {
+      $("history").replaceChildren(...history.map(renderHistoryEntry));
+    } else {
+      $("history").replaceChildren(
+        el("li", "empty", before ? "No older encounters." : "No encounters yet: start one with a team."),
+      );
+    }
   } catch (error) {
     if (current === historyRequest) {
       if (!state.token) clearHistory();

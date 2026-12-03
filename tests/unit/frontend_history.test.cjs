@@ -16,16 +16,47 @@ function browser(fetch) {
       const handlers = {};
       elements.set(id, {
         handlers,
+        children: [],
         addEventListener(type, handler) {
           handlers[type] = handler;
+        },
+        replaceChildren(...items) {
+          this.children = items;
+        },
+        get textContent() {
+          return this.children.map((child) => child.textContent).join("");
         },
       });
     }
     return elements.get(id);
   };
+  // Signed out, the page loads the public catalogue at start: answer it here, so each test
+  // only sees the history requests it is about.
+  const catalogue = { ok: true, status: 200, headers: { get: () => null }, text: async () => "[]" };
   const context = vm.createContext({
-    fetch,
-    document: { getElementById: element },
+    fetch: (url, options) => (String(url).endsWith("/monsters") ? Promise.resolve(catalogue) : fetch(url, options)),
+    document: {
+      getElementById: element,
+      // just enough of a DOM for the history rows: text only, nothing is parsed as HTML
+      createElement() {
+        const node = {
+          children: [],
+          className: "",
+          _text: "",
+          append(...items) {
+            this.children.push(...items);
+          },
+          get textContent() {
+            return this._text + this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
+          },
+          set textContent(value) {
+            this._text = value;
+            this.children = [];
+          },
+        };
+        return node;
+      },
+    },
     sessionStorage: { getItem() {} },
     // the page uses a request timeout, so the sandbox needs the same browser globals
     AbortController,

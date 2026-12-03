@@ -42,13 +42,17 @@
       #status.error { color: var(--loss); }
       #status.muted { color: var(--ink-soft); font-weight: 400; }
 
-      /* layout: a rail with what the player does, a main column with what the player has */
-      .layout { display: grid; gap: 1.5rem; grid-template-columns: 1fr; }
-      @media (min-width: 62rem) { .layout { grid-template-columns: 21rem 1fr; align-items: start; } }
+      /* layout: signed out, the sign-in panel sits above the public catalogue; signed in, a rail
+         holds what the player does and the main column what the player has */
+      .layout { display: grid; gap: 1.5rem; grid-template-columns: 1fr; margin-top: 1.5rem; }
+      @media (min-width: 62rem) {
+        body.signed-in .layout { grid-template-columns: 21rem 1fr; align-items: start; }
+      }
       .rail { display: grid; gap: 1.25rem; }
+      body:not(.signed-in) .rail { display: none; }
       .main { display: grid; gap: 1.75rem; min-width: 0; }
       section { min-width: 0; }
-      .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 0.5rem; padding: 1rem; }
+      .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 0.6rem; padding: 1rem 1.1rem; }
       #auth-section { max-width: 30rem; }
 
       /* form controls */
@@ -58,6 +62,7 @@
         border: 1px solid var(--line); border-radius: 0.4rem; background: var(--surface);
       }
       input, select { flex: 1 1 9rem; min-width: 0; }
+      #encounter-section select { flex-basis: 100%; }  /* long encounter names stay readable in the rail */
       button { cursor: pointer; font-weight: 600; }
       button:hover:not(:disabled) { border-color: var(--ink-soft); }
       button.primary { background: var(--action); border-color: var(--action); color: var(--action-ink); }
@@ -69,15 +74,21 @@
 
       /* tamer card */
       #profile .name { font-family: var(--display); font-size: 1.5rem; font-weight: 700; }
-      #profile .meta { color: var(--ink-soft); margin: 0.15rem 0 0; font-variant-numeric: tabular-nums; }
-      .level { display: inline-block; margin-right: 0.5rem; padding: 0 0.5rem; border-radius: 0.3rem; background: var(--ink); color: #fff; font-weight: 700; }
-      #teams { color: var(--ink-soft); font-size: 0.92rem; margin-top: 0.6rem; }
+      #profile .meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; align-items: baseline; color: var(--ink-soft); margin: 0.2rem 0 0; font-variant-numeric: tabular-nums; }
+      .level { padding: 0 0.5rem; border-radius: 0.3rem; background: var(--ink); color: #fff; font-weight: 700; }
+
+      /* teams: name, size and members on one quiet row each */
+      .team-list, .history-list { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
+      .team { display: grid; grid-template-columns: 1fr auto; gap: 0 0.5rem; padding-top: 0.45rem; border-top: 1px solid var(--line); }
+      .team-name { font-weight: 700; }
+      .team-size { color: var(--ink-soft); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+      .team-members { grid-column: 1 / -1; color: var(--ink-soft); font-size: 0.9rem; }
 
       /* monsters: the element is the colour, the card is a quiet row */
       .grid { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
       .card {
         display: flex; gap: 0.75rem; align-items: center; padding: 0.55rem 0.75rem 0.55rem 0.6rem;
-        background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 0.4rem;
+        background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 0.35rem;
       }
       .card[data-element="fire"] { border-left-color: var(--fire); }
       .card[data-element="water"] { border-left-color: var(--water); }
@@ -85,8 +96,20 @@
       .card[data-element="air"] { border-left-color: var(--air); }
       .card[data-element="earth"] { border-left-color: var(--earth); }
       .card img { width: 52px; height: 52px; border-radius: 0.35rem; flex: none; }
-      .card .title { font-weight: 700; }
-      .card .stats { color: var(--ink-soft); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+      .card p { margin: 0; }
+      .card .title { display: flex; gap: 0.5rem; align-items: baseline; font-weight: 700; }
+      .card .element { color: var(--ink-soft); font-weight: 400; font-size: 0.85rem; }
+      .stats { display: flex; flex-wrap: wrap; gap: 0.15rem 0.85rem; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+      .stat abbr { text-decoration: none; color: var(--ink-soft); margin-right: 0.25rem; }
+
+      /* history: newest first, the outcome carries the colour */
+      .history-entry { display: grid; grid-template-columns: auto auto 1fr; gap: 0 0.4rem; align-items: baseline; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+      .history-id { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+      .outcome { font-weight: 700; }
+      .history-entry.win .outcome { color: var(--win); }
+      .history-entry.loss .outcome { color: var(--loss); }
+      .history-detail { grid-column: 1 / -1; color: var(--ink-soft); font-size: 0.9rem; }
+      .colophon { margin-top: 2.5rem; color: var(--ink-soft); font-size: 0.8rem; }
 
       /* the one memorable element: the encounter ticket */
       #result-section { background: var(--ink); color: #f2f7f6; border-radius: 0.5rem; padding: 1.25rem; }
@@ -104,7 +127,6 @@
       .bar.threshold > span { background: #b9cbd2; }
       .ticket-foot { color: #cfdde2; font-size: 0.95rem; margin: 0; }
 
-      #history { white-space: pre-wrap; color: var(--ink-soft); font-variant-numeric: tabular-nums; margin: 0.6rem 0; }
       .empty { color: var(--ink-soft); }
 
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -114,12 +136,12 @@
     <div class="page">
       <header class="masthead">
         <h1>Monster Tamers</h1>
-        <p>Talks only to the API gateway on <code id="api-base-label"></code></p>
+        <p>Collect monsters, put three of them in a team, and win encounters to earn new ones.</p>
       </header>
       <p id="status" class="error" role="status" aria-live="polite"></p>
 
       <section id="auth-section" class="panel">
-        <h2>Sign in to play</h2>
+        <h2>Sign in</h2>
         <div class="row">
           <input id="username" placeholder="Username" autocomplete="username" aria-label="Username" />
           <input id="password" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password" />
@@ -145,7 +167,7 @@
               <button id="create-team">Create team</button>
             </div>
             <p class="hint">A new team takes your first three monsters.</p>
-            <div id="teams"></div>
+            <ul id="teams" class="team-list"></ul>
           </section>
 
           <section id="encounter-section" class="panel" hidden>
@@ -166,25 +188,26 @@
           </section>
 
           <section id="collection-section" hidden>
-            <h2>My collection</h2>
+            <h2>Your monsters</h2>
             <div id="collection" class="grid"></div>
           </section>
 
           <section id="history-section" hidden>
             <h2>Encounter history</h2>
             <div class="row">
-              <button id="refresh-history">Newest</button>
+              <button id="refresh-history">Latest</button>
               <button id="older-history" disabled>Older</button>
             </div>
-            <div id="history"></div>
+            <ul id="history" class="history-list"></ul>
           </section>
 
-          <section id="catalogue-section" hidden>
-            <h2>All monsters</h2>
+          <section id="catalogue-section">
+            <h2 id="catalogue-title">Monsters you can meet</h2>
             <div id="catalogue" class="grid"></div>
           </section>
         </div>
       </div>
+      <footer class="colophon">Connected to <span id="api-base-label"></span></footer>
     </div>
     <script src="api.js"></script>
     <script src="views.js"></script>

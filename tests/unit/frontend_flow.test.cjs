@@ -23,7 +23,7 @@ function node(tag = "div") {
   return n;
 }
 
-function browser(routes) {
+function browser(routes, token = "token") {
   const elements = new Map();
   const requests = [];
   const element = (id) => {
@@ -39,7 +39,7 @@ function browser(routes) {
   const context = vm.createContext({
     fetch,
     document: { getElementById: element, createElement: node },
-    sessionStorage: { getItem: () => "token", setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: () => token, setItem() {}, removeItem() {} },
     Option: function Option(text, value) { return { text, value }; },
     AbortController, setTimeout, clearTimeout,
   });
@@ -124,4 +124,22 @@ test("monster cards carry their element and never parse server text as HTML", ()
   assert.equal(card.dataset.element, "water");
   assert.match(card.textContent, /<img onerror=x>/);
   assert.equal(card.children.filter((c) => c.tag === "img").length, 1);
+});
+
+
+test("signed out, only the public catalogue is loaded and shown", async () => {
+  const { element, requests, ready } = browser(routes(false), "");
+  await ready();
+  assert.deepEqual(requests, ["GET /monsters"]);
+  assert.equal(element("catalogue").children.length, 2);
+});
+
+test("a team row names its members from the collection already on the page", async () => {
+  const { context } = browser(routes(false));
+  const row = vm.runInContext(
+    'renderTeam({ name: "A", member_ids: [1, 9], max_size: 3 }, [{ player_monster_id: 1, name: "Cinderpup" }])',
+    context,
+  );
+  assert.match(row.textContent, /Cinderpup, #9/);
+  assert.match(row.textContent, /2 of 3/);
 });
