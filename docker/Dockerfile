@@ -13,9 +13,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Pick up Debian security fixes published after the base image was built.
+# Pick up every Debian security fix published after the base image was built (not one package at
+# a time: a scan found libzstd1 after zlib1g). Upgrades only what is installed, adds nothing.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
+    && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt /tmp/requirements.txt

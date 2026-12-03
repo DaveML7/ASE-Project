@@ -119,3 +119,18 @@ def test_the_audit_log_cannot_be_forged_and_shows_the_client_address(auth_servic
         and "ip=" in caplog.text
         and len(caplog.text.strip().splitlines()) == 1
     )
+
+
+def test_token_answers_are_never_cached(auth_service):
+    """RFC 6749 section 5.1: Cache-Control no-store and Pragma no-cache on a token answer."""
+    from werkzeug.security import generate_password_hash
+
+    auth_service.db.select.return_value = [
+        {"password_hash": generate_password_hash("Passw0rd!x"), "player_id": PLAYER}
+    ]
+    response = auth_service.app.test_client().post(
+        "/auth/login", json={"username": "ash", "password": "Passw0rd!x"}
+    )
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Pragma"] == "no-cache"

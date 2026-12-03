@@ -46,6 +46,9 @@ def _credentials_body():
     return (username.lower() if username.isascii() else username), password
 
 
+# RFC 6749 section 5.1: an answer carrying a token is never cached (Cache-Control: no-store is
+# set for every answer by the shared security headers).
+TOKEN_RESPONSE_HEADERS = {"Pragma": "no-cache"}
 ADDRESS_PATTERN = re.compile(r"[0-9a-fA-F:.]{1,45}")
 
 
@@ -102,11 +105,15 @@ def login():
         audit.warning("login failed user=%s ip=%s", _loggable(username), _client_address())
         return error(401, "invalid username or password")
     audit.info("login ok user=%s ip=%s", username, _client_address())
-    return {
-        "access_token": issue_token(str(rows[0]["player_id"]), username),
-        "token_type": "Bearer",
-        "expires_in": JWT_TTL_SECONDS,
-    }
+    return (
+        {
+            "access_token": issue_token(str(rows[0]["player_id"]), username),
+            "token_type": "Bearer",
+            "expires_in": JWT_TTL_SECONDS,
+        },
+        200,
+        TOKEN_RESPONSE_HEADERS,
+    )
 
 
 @app.get("/auth/me")

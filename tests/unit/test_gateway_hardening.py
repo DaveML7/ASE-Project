@@ -417,3 +417,16 @@ def test_waiters_do_not_retry_a_failed_first_load_one_after_another():
         thread.join()
     assert outcomes == ["503"] * 6 and len(calls) == 1
     assert time.monotonic() - started < 3  # one slow fetch, not six in a row
+
+
+def test_every_route_has_a_baseline_limit_per_player_and_per_anonymous_address(gateway):
+    """OWASP API4: no route may be called without limit; the specific limits stay stricter."""
+    from throttling import Throttle
+
+    throttle = Throttle(limits={**gateway.throttle.limits, "player": 3, "public_ip": 2})
+    assert [throttle.retry_after("teams", "GET", "", "1.1.1.1", "p1", None) for _ in range(4)][
+        -1
+    ] > 0
+    assert throttle.retry_after("teams", "GET", "", "1.1.1.1", "p2", None) == 0  # per player
+    codes = [throttle.retry_after("monsters", "GET", "", "9.9.9.9", "", None) for _ in range(3)]
+    assert codes[:2] == [0, 0] and codes[2] > 0

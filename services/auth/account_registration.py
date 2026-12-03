@@ -58,7 +58,7 @@ def register_account(db, call_service, username: str, password: str):
         return error(503, "could not create player, retry registration with the same credentials")
     db.update("credentials", credential["id"], {"registration_complete": True})
 
-    return created(
+    response = created(
         {
             "player_id": player_id,
             "username": username,
@@ -68,3 +68,5 @@ def register_account(db, call_service, username: str, password: str):
         },
         "/players/me",
     )
+    response.headers["Pragma"] = "no-cache"  # RFC 6749 section 5.1: a token is never cached
+    return response

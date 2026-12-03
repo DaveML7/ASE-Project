@@ -28,7 +28,7 @@ def rebuild_answer(upstream, service: str, path: str) -> Response:
         upstream.content, upstream.status_code, content_type=upstream.headers.get("Content-Type")
     )
     # Services mark private data `no-store` and the public artwork cacheable: keep their choice.
-    for header in ("Cache-Control", "ETag", "Retry-After"):
+    for header in ("Cache-Control", "Pragma", "ETag", "Retry-After"):
         if header in upstream.headers:
             response.headers[header] = upstream.headers[header]
     if "Location" in upstream.headers:  # services answer with their own path: add the API prefix
