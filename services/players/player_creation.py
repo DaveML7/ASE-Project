@@ -9,7 +9,7 @@ from ase_common import DbError, error
 STARTER_MONSTERS = 3
 
 
-def _summary(db, player_id: str, username: str, starters: list[int]) -> dict:
+def _summary(player_id: str, username: str, starters: list[int]) -> dict:
     return {"player_id": player_id, "username": username, "starter_monsters": starters}
 
 
@@ -20,7 +20,7 @@ def _already_provisioned(db, player_id: str, username: str):
     rows = db.select(
         "player_monsters", player_id=player_id, source="starter", limit=STARTER_MONSTERS
     )
-    return _summary(db, player_id, username, [row["monster_id"] for row in rows])
+    return _summary(player_id, username, [row["monster_id"] for row in rows])
 
 
 def provision_player(db, player_id: str, username: str):
@@ -46,4 +46,4 @@ def provision_player(db, player_id: str, username: str):
         if exc.conflicts_with("players_pkey") or exc.conflicts_with("players_username_key"):
             return _already_provisioned(db, player_id, username)
         raise
-    return _summary(db, player_id, username, [monster["id"] for monster in starters]), 201
+    return _summary(player_id, username, [monster["id"] for monster in starters]), 201

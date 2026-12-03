@@ -1,5 +1,7 @@
 """One shape for every error response: {"error": <reason phrase>, "message": ...}."""
 
+from flask import jsonify
+
 PHRASES = {
     400: "Bad Request",
     401: "Unauthorized",
@@ -25,8 +27,6 @@ def error(status: int, message: str, **extra):
 
 def created(payload, location: str):
     """A 201 answer with the `Location` of the new resource (the gateway adds its API prefix)."""
-    from flask import jsonify
-
     response = jsonify(payload)
     response.status_code = 201
     response.headers["Location"] = location

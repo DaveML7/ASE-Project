@@ -107,7 +107,11 @@ def proxy(service: str, path: str):
         timeout=(CONNECT_TIMEOUT, UPSTREAM_TIMEOUT),
         params=request.args,
         data=request.get_data(),
-        headers={n: request.headers[n] for n in FORWARDED_HEADERS if n in request.headers},
+        headers={
+            **{n: request.headers[n] for n in FORWARDED_HEADERS if n in request.headers},
+            # set here, never taken from the client: services use it only for their audit log
+            "X-Forwarded-For": request.remote_addr or "unknown",
+        },
         allow_redirects=False,
     )
     if (service, request.method, path) == (

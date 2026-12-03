@@ -109,7 +109,13 @@ def test_no_service_credential_is_forwarded(gateway, auth_header):
     response = gateway.app.test_client().get("/api/v1/players/me", headers=auth_header)
     assert response.status_code == 200
     forwarded = gateway.session.calls[0]["headers"]
-    assert set(forwarded) <= {"Authorization", "Content-Type", "Accept", "X-Request-ID"}
+    assert set(forwarded) <= {
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "X-Request-ID",
+        "X-Forwarded-For",
+    }
     assert forwarded["Authorization"] == auth_header["Authorization"]
     assert gateway.session.calls[0]["url"] == "https://players:5002/players/me"
 
@@ -123,6 +129,7 @@ def test_client_cannot_inject_internal_headers(gateway, auth_header):
         "Content-Type",
         "Accept",
         "X-Request-ID",
+        "X-Forwarded-For",
     }
 
 
@@ -362,3 +369,51 @@ def test_the_gateway_puts_its_prefix_on_the_location_of_a_created_resource(gatew
         FakeResponse.headers = {"Content-Type": "application/json"}
         FakeResponse.status_code = 200
     assert response.headers["Location"] == "/api/v1/teams/7"
+
+
+def test_the_gateway_tells_services_the_client_address_and_keeps_retry_after(gateway, auth_header):
+    FakeResponse.headers = {"Content-Type": "application/json", "Retry-After": "11"}
+    FakeResponse.status_code = 503
+    try:
+        response = gateway.app.test_client().get(
+            "/api/v1/players/me", headers={**auth_header, "X-Forwarded-For": "6.6.6.6"}
+        )
+    finally:
+        FakeResponse.headers = {"Content-Type": "application/json"}
+        FakeResponse.status_code = 200
+    assert response.headers["Retry-After"] == "11"
+    forwarded = gateway.session.calls[0]["headers"]["X-Forwarded-For"]
+    assert forwarded != "6.6.6.6"  # set by the gateway from the connection, not by the client
+
+
+def test_waiters_do_not_retry_a_failed_first_load_one_after_another():
+    """Review finding: with auth down at start, each queued thread used to run its own slow fetch."""
+    import threading
+    import time
+
+    from revocation import RevocationList, RevocationUnavailable
+
+    calls = []
+
+    def slow_failing_fetch():
+        calls.append(1)
+        time.sleep(1.2)  # longer than the 1 s first-retry interval
+        raise ConnectionError("auth is down")
+
+    revocations = RevocationList(slow_failing_fetch, refresh_seconds=5)
+    outcomes = []
+
+    def ask():
+        try:
+            revocations.is_revoked("x")
+        except RevocationUnavailable:
+            outcomes.append("503")
+
+    threads = [threading.Thread(target=ask) for _ in range(6)]
+    started = time.monotonic()
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert outcomes == ["503"] * 6 and len(calls) == 1
+    assert time.monotonic() - started < 3  # one slow fetch, not six in a row

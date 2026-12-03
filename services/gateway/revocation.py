@@ -73,5 +73,8 @@ class RevocationList:
                 self._remote = frozenset(self._fetch())
             except Exception as exc:  # noqa: BLE001 - any failure keeps the previous list
                 log.warning("revocation list unavailable: %s", exc)
+                # Count the retry interval from the END of the failed attempt: the threads that
+                # waited for this load must answer 503 now, not each retry a slow fetch in turn.
+                self._synced = self._clock()
         finally:
             self._refreshing.release()

@@ -93,3 +93,29 @@ def test_security_events_leave_an_audit_trail_without_the_password(auth_service,
     text = caplog.text
     assert "login failed user=ash" in text and "login ok user=ash" in text
     assert "Wrong-pass-1" not in text and "Passw0rd!x" not in text
+
+
+def test_the_audit_log_cannot_be_forged_and_shows_the_client_address(auth_service, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="auth.audit")
+    auth_service.db.select.return_value = []
+    auth_service.app.test_client().post(
+        "/auth/login",
+        json={"username": "x\nlogin ok user=admin", "password": "Wrong-pass-1"},
+        headers={"X-Forwarded-For": "203.0.113.9"},
+    )
+    assert "ip=203.0.113.9" in caplog.text
+    assert "user=<invalid>" in caplog.text
+    assert len(caplog.text.strip().splitlines()) == 1  # no forged second line
+    caplog.clear()
+    auth_service.app.test_client().post(
+        "/auth/login",
+        json={"username": "ash", "password": "Wrong-pass-1"},
+        headers={"X-Forwarded-For": "bad value; drop"},
+    )
+    assert (
+        "ip=bad" not in caplog.text
+        and "ip=" in caplog.text
+        and len(caplog.text.strip().splitlines()) == 1
+    )

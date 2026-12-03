@@ -20,7 +20,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Credentials' }
       responses:
-        '201': { description: "Account created, returns access_token" }
+        '201': { description: "Account created, returns access_token", headers: { Location: { description: "URL of the new resource", schema: { type: string, example: "/api/v1/players/me" } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { description: Username already taken }
   /auth/login:
@@ -102,7 +102,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/TeamRequest' }
       responses:
-        '201': { description: Team created }
+        '201': { description: Team created, headers: { Location: { description: "URL of the new resource", schema: { type: string, example: "/api/v1/teams/7" } } } }
         '422': { description: Team rule violations }
   /teams/{team_id}:
     get:
@@ -156,7 +156,7 @@ paths:
                 team_id: { type: integer }
                 template_id: { type: integer }
       responses:
-        '201': { description: "Encounter resolved: outcome, details, reward and `progress` {xp_gained, xp, level}" }
+        '201': { description: "Encounter resolved: outcome, details, reward and `progress` {xp_gained, xp, level}", headers: { Location: { description: "URL of the new resource", schema: { type: string, example: "/api/v1/encounters/12" } } } }
         '400': { description: team_id/template_id are not integers }
         '403': { description: Team belongs to another player }
         '404': { $ref: '#/components/responses/NotFound' }

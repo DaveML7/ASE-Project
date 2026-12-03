@@ -45,6 +45,22 @@ def _credentials_body():
     return (username.lower() if username.isascii() else username), password
 
 
+ADDRESS_PATTERN = re.compile(r"[0-9a-fA-F:.]{1,45}")
+
+
+def _loggable(username: str) -> str:
+    """A name that is safe to write in a log line: a valid username, or a placeholder (an
+    attacker-chosen name could contain a newline and forge further log lines)."""
+    return username if USERNAME_PATTERN.fullmatch(username) else "<invalid>"
+
+
+def _client_address() -> str:
+    """The player's address as the gateway saw it (`X-Forwarded-For`, which the gateway sets
+    itself and which only the gateway can reach us with), else the direct peer."""
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    return forwarded if ADDRESS_PATTERN.fullmatch(forwarded) else str(request.remote_addr)
+
+
 @app.post("/auth/register")
 def register():
     username, password = _credentials_body()
@@ -77,9 +93,9 @@ def login():
     password_ok = password_ok and len(password) <= MAX_PASSWORD_LENGTH
     if not rows or not password_ok:
         # Audit trail (STRIDE "repudiation"): who failed, from where, never the password.
-        audit.warning("login failed user=%s ip=%s", username[:32], request.remote_addr)
+        audit.warning("login failed user=%s ip=%s", _loggable(username), _client_address())
         return error(401, "invalid username or password")
-    audit.info("login ok user=%s ip=%s", username, request.remote_addr)
+    audit.info("login ok user=%s ip=%s", username, _client_address())
     return {
         "access_token": issue_token(str(rows[0]["player_id"]), username),
         "token_type": "Bearer",
