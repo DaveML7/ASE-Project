@@ -28,10 +28,16 @@ class Throttle:
     lock a victim out). Registration is limited per client, encounters per player."""
 
     def __init__(self, limiter: RateLimiter | None = None, limits: dict | None = None):
+        """Create the throttle.
+
+        :param limiter: counter store (a fresh one by default)
+        :param limits: requests per minute for each rule (the configured ones by default)
+        """
         self.limiter = limiter or RateLimiter()
         self.limits = limits or LIMITS
 
     def _checks(self, service: str, method: str, path: str, client: str, player_id: str, body):
+        """The (counter key, limit) pairs that apply to this request."""
         route = (service, method, path)
         if route == ("auth", "POST", "login"):
             return [

@@ -15,6 +15,8 @@ FILTER_OPS = {"eq", "gt", "in"}
 
 @dataclass(frozen=True)
 class Filter:
+    """One parsed condition: operator, column and value."""
+
     op: str
     column: str
     value: object  # a scalar, or a list of ints for `in`
@@ -22,6 +24,8 @@ class Filter:
 
 @dataclass(frozen=True)
 class Query:
+    """A parsed select: filters, ordering and limit."""
+
     filters: tuple
     order_column: str = "id"
     descending: bool = False
@@ -29,12 +33,14 @@ class Query:
 
 
 def require_object(value, field):
+    """Abort with 400 unless `value` is a JSON object."""
     if not isinstance(value, dict):
         abort(400, f"{field} must be an object")
     return value
 
 
 def row_id(table: str, value):
+    """A valid row id for the table (a UUID for players, a positive 63-bit integer elsewhere), or a 400."""
     if table == "players":
         if isinstance(value, str):
             try:
@@ -51,12 +57,14 @@ def row_id(table: str, value):
 
 
 def check_columns(table_name: str, columns, allowed) -> None:
+    """Abort with 400 if any column is not in the allowed set."""
     unknown = [column for column in columns if column not in allowed]
     if unknown:
         abort(400, f"unknown column(s) for '{table_name}': {', '.join(unknown)}")
 
 
 def write_values(table_name: str, spec: Table, values, allowed) -> dict:
+    """The values of an insert or update after checking columns, types and sizes."""
     require_object(values, "values")
     if not values:
         abort(400, "values must not be empty")
@@ -75,6 +83,7 @@ def write_values(table_name: str, spec: Table, values, allowed) -> dict:
 
 
 def _filter(table_name: str, spec: Table, key: str, value) -> Filter:
+    """One filter from a `<op>.<column>=value` query parameter."""
     op, _, column = key.partition(".")
     if op not in FILTER_OPS:
         abort(400, f"unknown filter '{key}'")
@@ -95,6 +104,7 @@ def _filter(table_name: str, spec: Table, key: str, value) -> Filter:
 
 
 def parse_filters(table_name: str, spec: Table, params) -> tuple:
+    """All the filters of a query string, checked against the table's filterable columns."""
     return tuple(
         _filter(table_name, spec, key, value)
         for key, value in require_object(params, "filters").items()
@@ -102,6 +112,7 @@ def parse_filters(table_name: str, spec: Table, params) -> tuple:
 
 
 def parse_query(table_name: str, spec: Table, params) -> Query:
+    """A full query (filters, order_by, limit) from the query string; limit is capped."""
     params = require_object(params, "filters").copy()
     order_by = params.pop("order_by", "id")
     if not isinstance(order_by, str):
@@ -121,6 +132,7 @@ def parse_query(table_name: str, spec: Table, params) -> Query:
 
 
 def increment_args(table_name: str, spec: Table, column, by):
+    """The (column, amount) of an increment after checking the column and the size of the amount."""
     if not isinstance(column, str) or column not in spec.incrementable:
         abort(400, f"'{table_name}.{column}' cannot be incremented")
     if not isinstance(by, int) or isinstance(by, bool) or abs(by) > MAX_INCREMENT:

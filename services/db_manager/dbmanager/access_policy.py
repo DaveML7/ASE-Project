@@ -15,6 +15,8 @@ from flask import abort
 
 @dataclass(frozen=True)
 class Table:
+    """What the db-manager knows about one table: owner schema and the column sets for each operation."""
+
     schema: str  # owner service's schema
     writable: frozenset  # columns accepted on INSERT
     updatable: frozenset = frozenset()  # columns accepted on PATCH
@@ -26,10 +28,12 @@ class Table:
 
     @property
     def filterable(self) -> frozenset:
+        """Columns a caller may filter or order by (the encrypted ones never)."""
         return (self.writable | {"id"} | self.extra_filters) - self.encrypted
 
 
 def _t(schema, writable, **kwargs):
+    """Shorthand to declare a Table with its column sets."""
     kwargs = {k: frozenset(v) if isinstance(v, (set, list)) else v for k, v in kwargs.items()}
     return Table(schema, frozenset(writable), **kwargs)
 
@@ -135,6 +139,7 @@ def role_for(caller: str) -> str:
 
 
 def authorize(caller: str, table, action) -> None:
+    """Abort with 403 unless `caller` may perform `action` on `table`."""
     if (
         not isinstance(table, str)
         or not isinstance(action, str)
@@ -144,6 +149,7 @@ def authorize(caller: str, table, action) -> None:
 
 
 def table_spec(table: str) -> Table:
+    """The declaration of a table, or a 404 for an unknown table name."""
     spec = TABLES.get(table)
     if spec is None:
         abort(403, f"unknown table '{table}'")

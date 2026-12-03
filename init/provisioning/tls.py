@@ -13,6 +13,7 @@ from .layout import CA_YEARS, LEAF_DAYS, RENEW_BEFORE, TLS_SERVICES, master, roo
 
 
 def _load_ca():
+    """The project certificate authority, created on the first run."""
     key_path, cert_path = master() / "ca.key", master() / "ca.crt"
     if key_path.exists() and cert_path.exists():
         key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
@@ -52,6 +53,7 @@ def _load_ca():
 
 
 def _needs_certificate(service: str) -> bool:
+    """True if the service has no valid certificate (missing, expiring or from another CA)."""
     path = root() / service / "tls.crt"
     if not path.exists() or not (root() / service / "tls.key").exists():
         return True
@@ -60,6 +62,7 @@ def _needs_certificate(service: str) -> bool:
 
 
 def provision_certificates() -> None:
+    """Issue a TLS certificate for every service that needs one."""
     ca_key, ca_cert = _load_ca()
     ca_pem = ca_cert.public_bytes(serialization.Encoding.PEM)
     for service in TLS_SERVICES:

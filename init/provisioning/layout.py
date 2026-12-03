@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 def root() -> Path:
+    """The runtime volume that receives one directory per service."""
     return Path(os.getenv("RUNTIME_DIR", "/runtime"))
 
 

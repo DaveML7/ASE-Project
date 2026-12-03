@@ -35,6 +35,7 @@ MAX_PASSWORD_LENGTH = 128  # scrypt cost must not depend on attacker-sized input
 
 
 def _credentials_body():
+    """The (username, password) of the request: strings only, name trimmed and lower-cased."""
     body = json_object()
     username, password = body.get("username", ""), body.get("password", "")
     if not isinstance(username, str) or not isinstance(password, str):
@@ -63,6 +64,7 @@ def _client_address() -> str:
 
 @app.post("/auth/register")
 def register():
+    """POST /auth/register: validate the credentials and create the account."""
     username, password = _credentials_body()
     if not USERNAME_PATTERN.match(username):
         return error(
@@ -79,6 +81,7 @@ def register():
 
 @app.post("/auth/login")
 def login():
+    """POST /auth/login: check the password (same answer and cost for an unknown user) and issue a token."""
     username, password = _credentials_body()
     # A name that cannot exist (wrong shape, oversized, NUL) never reaches the database; it
     # still pays for one hash check below, so the answer and the cost stay the same.
@@ -106,6 +109,7 @@ def login():
 @app.get("/auth/me")
 @require_jwt
 def me():
+    """GET /auth/me: who the presented token belongs to."""
     return jsonify(player_id=g.player_id, username=g.username)
 
 

@@ -19,6 +19,11 @@ class SecretError(RuntimeError):
 
 @cache
 def read_secret(name: str, min_length: int = 32) -> str:
+    """Read a secret from `<NAME>_FILE`, else from the environment, and refuse weak values.
+
+    :param min_length: shortest acceptable value
+    :raises SecretError: missing, unreadable, too short or a known placeholder
+    """
     path = os.getenv(f"{name}_FILE")
     if path:
         try:

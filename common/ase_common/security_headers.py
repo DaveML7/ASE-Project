@@ -20,6 +20,7 @@ CHALLENGE = 'Bearer realm="monster-tamers"'
 
 
 def apply_security_headers(response):
+    """After-request hook: security headers on every answer, the Bearer challenge on a 401, no media type on 204/304, and the request id."""
     for header, value in SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
     if response.status_code in (204, 304):

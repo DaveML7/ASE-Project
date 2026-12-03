@@ -16,6 +16,7 @@ def assign_request_id() -> None:
 
 
 def current_request_id() -> str:
+    """The id of the request being handled, or `-` outside a request."""
     return getattr(g, "request_id", "-")
 
 

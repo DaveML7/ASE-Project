@@ -49,6 +49,7 @@ HANDLERS = {
 
 
 def _arguments(name: str, table: str, operation: dict) -> tuple:
+    """The validated arguments a batch operation passes to its repository handler."""
     spec = TABLES[table]
     if name == "insert":
         return (validation.write_values(table, spec, operation.get("values"), spec.writable),)

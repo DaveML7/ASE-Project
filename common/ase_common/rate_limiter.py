@@ -17,7 +17,13 @@ MAX_KEYS = 50_000  # hard cap: an attacker cannot grow the table forever
 
 
 class RateLimiter:
+    """Sliding-window counter per key, in memory and bounded."""
+
     def __init__(self, clock=time.monotonic):
+        """Create an empty limiter.
+
+        :param clock: monotonic time source (replaced in tests)
+        """
         self._hits: dict[str, deque] = {}
         self._lock = threading.Lock()
         self._clock = clock
@@ -38,6 +44,7 @@ class RateLimiter:
             return 0.0
 
     def _sweep(self, now: float, window: float) -> None:
+        """Drop the keys with no recent hit; if still full, drop the oldest half."""
         self._last_sweep = now
         for key in [k for k, hits in self._hits.items() if not hits or now - hits[-1] >= window]:
             del self._hits[key]
@@ -46,4 +53,5 @@ class RateLimiter:
                 del self._hits[key]
 
     def __len__(self) -> int:
+        """Number of keys currently tracked."""
         return len(self._hits)

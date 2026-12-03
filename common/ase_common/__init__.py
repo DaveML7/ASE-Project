@@ -4,8 +4,9 @@ from .api_responses import created, error
 from .app_factory import create_app
 from .concurrent_calls import run_concurrently
 from .config import CA_CERT, JWT_TTL_SECONDS, SERVICE_URLS
+from .db_errors import retry_on_conflict
 from .db_manager_client import DB, DbError
-from .http_cache import cacheable_json
+from .http_cache import cacheable, cacheable_json
 from .key_store import KeyError_, clear_cache, jwt_public_key, service_private_key
 from .monster_serializer import collection_entry, monster_public
 from .rate_limiter import RateLimiter
@@ -17,7 +18,7 @@ from .service_client import call_service, peer_session
 from .service_identity import require_service, service_token
 from .url_converters import is_row_id
 from .user_tokens import bearer_token, decode_token, issue_token, require_jwt
-from .view_decorators import owned_resource, with_json_body
+from .view_decorators import loopback_only, owned_resource, with_json_body
 
 __all__ = [
     "CA_CERT",
@@ -32,6 +33,7 @@ __all__ = [
     "RateLimiter",
     "SecretError",
     "bearer_token",
+    "cacheable",
     "cacheable_json",
     "created",
     "call_service",
@@ -43,6 +45,7 @@ __all__ = [
     "guarded_request",
     "issue_token",
     "json_object",
+    "loopback_only",
     "jwt_public_key",
     "monster_public",
     "owned_resource",
@@ -51,6 +54,7 @@ __all__ = [
     "peer_session",
     "read_secret",
     "require_jwt",
+    "retry_on_conflict",
     "require_service",
     "require_string",
     "run_concurrently",

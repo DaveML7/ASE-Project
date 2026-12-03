@@ -13,6 +13,8 @@ CLIENT_OUTCOMES = {404: "not found", 409: "the request conflicts with the curren
 
 
 def register_error_handlers(app) -> None:
+    """Make every failure of the app leave as the JSON shape `{"error", "message"}` with the right status."""
+
     @app.errorhandler(HTTPException)
     def http_error(exc: HTTPException):
         return jsonify(error=exc.name, message=exc.description), exc.code

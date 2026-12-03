@@ -18,10 +18,12 @@ class RowIdConverter(BaseConverter):
     regex = r"[0-9]{1,19}"
 
     def to_python(self, value: str) -> int:
+        """The id as an int; a value outside 1..2**63-1 does not match the route (404)."""
         number = int(value)
         if not is_row_id(number):
             raise ValidationError()
         return number
 
     def to_url(self, value) -> str:
+        """The id as it appears in a URL."""
         return str(value)

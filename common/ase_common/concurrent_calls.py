@@ -10,6 +10,7 @@ MAX_WORKERS = 8  # bounded: a burst can never create an unbounded number of thre
 
 
 def _pool() -> ThreadPoolExecutor:
+    """The shared, lazily created thread pool."""
     global _executor
     with _lock:
         if _executor is None:

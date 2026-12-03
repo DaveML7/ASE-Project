@@ -14,6 +14,7 @@ _lock = Lock()
 
 
 def get_pool() -> pool.ThreadedConnectionPool:
+    """The one thread-safe connection pool (created on first use, TLS verified)."""
     global _pool
     with _lock:
         if _pool is None:

@@ -37,6 +37,7 @@ FORWARDED_HEADERS = ("Authorization", "Content-Type", "Accept", "If-None-Match")
 
 
 def _fetch_revoked() -> list[str]:
+    """Ask the auth service for the ids of the revoked, still unexpired tokens."""
     response = call_service("auth", "GET", "/internal/revoked", timeout=REVOCATION_TIMEOUT)
     if response.status_code != 200:
         raise RuntimeError(f"revocation list refused: {response.status_code}")
@@ -70,6 +71,7 @@ def _authenticate() -> tuple[dict | None, tuple | None]:
 @app.route("/api/v1/<service>/", defaults={"path": ""}, methods=METHODS, strict_slashes=False)
 @app.route("/api/v1/<service>/<path:path>", methods=METHODS, strict_slashes=False)
 def proxy(service: str, path: str):
+    """Forward a documented route: authenticate, rate-limit, call the owning service and rebuild its answer."""
     if request.method == "OPTIONS":
         return "", 204, {"Access-Control-Max-Age": "600"}  # let the browser reuse the preflight
 

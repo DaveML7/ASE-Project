@@ -13,6 +13,7 @@ _peer_lock = threading.Lock()
 
 
 def peer_session() -> requests.Session:
+    """The pooled HTTPS session shared by all calls to other services."""
     global _peer_session
     with _peer_lock:
         if _peer_session is None:

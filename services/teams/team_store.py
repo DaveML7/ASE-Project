@@ -7,17 +7,26 @@ NAME_MAX = 40
 
 
 class TeamStore:
+    """Reads teams and their members through the db client."""
+
     def __init__(self, get_db):
+        """Create the store.
+
+        :param get_db: function returning the db client (looked up at call time)
+        """
         self._get_db = get_db  # resolved at call time (the module-level client can be swapped)
 
     @property
     def db(self):
+        """The current db client."""
         return self._get_db()
 
     def load(self, team_id: int) -> dict | None:
+        """A team row by id, or None."""
         return self.db.get("teams", team_id)
 
     def of_player(self, player_id: str) -> list[dict]:
+        """The player's team rows, oldest first."""
         return self.db.select("teams", player_id=player_id, order_by="id", limit=TEAMS_PER_PLAYER)
 
     def payloads(self, teams: list[dict]) -> list[dict]:
@@ -41,6 +50,7 @@ class TeamStore:
         ]
 
     def payload(self, team: dict) -> dict:
+        """The client view of one team."""
         return self.payloads([team])[0]
 
 
@@ -54,6 +64,7 @@ def owned_monster_ids(player_id: str) -> set[int]:
 
 
 def member_ids_from(body: dict) -> list[int] | None:
+    """The `member_ids` of a request body if it is a list of integers, else None."""
     member_ids = body.get("member_ids")
     if not isinstance(member_ids, list) or not all(
         isinstance(member, int) and not isinstance(member, bool) for member in member_ids

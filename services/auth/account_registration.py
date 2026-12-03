@@ -13,6 +13,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 
 def register_account(db, call_service, username: str, password: str):
+    """Create an account in two steps (credential, then player) and finish only when both exist.
+
+    :param db: db-manager client
+    :param call_service: function used to call the players service
+    :return: a 201 with the token, 409 if the name is taken, 503 if the player could not be created
+    """
     rows = db.select("credentials", username=username, limit=1)
     if rows:
         credential = rows[0]

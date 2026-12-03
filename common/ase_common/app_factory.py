@@ -2,10 +2,9 @@
 
 from datetime import date, datetime
 
-from flask import Flask, request
+from flask import Flask
 from flask.json.provider import DefaultJSONProvider
 
-from .api_responses import error
 from .error_handlers import register_error_handlers
 from .key_store import jwt_private_key, jwt_public_key, service_private_key
 from .request_context import assign_request_id
@@ -13,8 +12,7 @@ from .request_parsing import reject_nul_bytes
 from .secret_files import read_secret
 from .security_headers import apply_security_headers
 from .url_converters import RowIdConverter
-
-LOOPBACK = {"127.0.0.1", "::1"}
+from .view_decorators import loopback_only
 
 
 class SafeJSONProvider(DefaultJSONProvider):
@@ -31,6 +29,7 @@ class SafeJSONProvider(DefaultJSONProvider):
         return DefaultJSONProvider.default(value)
 
     def loads(self, s, **kwargs):
+        """Parse JSON; a nesting too deep for the interpreter is reported as invalid JSON (ValueError)."""
         try:
             return super().loads(s, **kwargs)
         except RecursionError as exc:
@@ -65,11 +64,11 @@ def create_app(
     app.url_map.converters["id"] = RowIdConverter
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
-    @app.get("/health")
     def health():
-        if not public_health and request.remote_addr not in LOOPBACK:
-            return error(404, "not found")
+        """Liveness probe used by the container healthcheck."""
         return {"status": "ok"}
+
+    app.get("/health")(health if public_health else loopback_only(health))
 
     register_error_handlers(app)
     app.before_request(assign_request_id)

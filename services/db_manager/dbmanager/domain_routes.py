@@ -12,6 +12,7 @@ bp = Blueprint("domain", __name__)
 
 
 def _team_members(body: dict) -> list[int]:
+    """The `member_ids` of a team request: 1-3 distinct, valid player-monster ids."""
     members = body.get("member_ids")
     if not isinstance(members, list) or not 1 <= len(members) <= domain_operations.MAX_TEAM_SIZE:
         abort(400, "member_ids must contain one to three IDs")
@@ -26,6 +27,7 @@ def _team_members(body: dict) -> list[int]:
 @bp.put("/db/teams/<team_id>/slots")
 @require_service("teams")
 def replace_team_slots(team_id: str):
+    """PUT /db/teams/<id>/slots: rename a team and replace its members in one transaction."""
     team_id = validation.row_id("teams", team_id)
     body = json_object()
     members = _team_members(body)
@@ -39,6 +41,7 @@ def replace_team_slots(team_id: str):
 @bp.post("/db/teams/with-slots")
 @require_service("teams")
 def create_team():
+    """POST /db/teams/with-slots: create a team and its members in one transaction."""
     body = json_object()
     player_id = validation.row_id("players", body.get("player_id"))
     members = _team_members(body)
@@ -52,6 +55,7 @@ def create_team():
 @bp.delete("/db/revoked_tokens/expired")
 @require_service("auth")
 def purge_revocations():
+    """DELETE /db/revoked_tokens/expired: remove the revocations whose token has expired."""
     with transaction(g.caller) as cursor:
         return jsonify(deleted=domain_operations.purge_expired_revocations(cursor))
 
@@ -59,6 +63,7 @@ def purge_revocations():
 @bp.get("/db/encounters/history")
 @require_service("history")
 def encounter_history():
+    """GET /db/encounters/history: a page of one player's encounters, newest first."""
     authorize(g.caller, "encounters", "select")
     player_id = validation.row_id("players", request.args.get("player_id"))
     before = request.args.get("before")

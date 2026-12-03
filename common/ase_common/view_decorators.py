@@ -2,7 +2,7 @@
 
 from functools import wraps
 
-from flask import g
+from flask import abort, g, request
 
 from .request_parsing import json_object
 
@@ -38,3 +38,19 @@ def owned_resource(loader, *, not_found: str, key: str):
         return wrapper
 
     return decorator
+
+
+LOOPBACK_ADDRESSES = frozenset({"127.0.0.1", "::1"})
+
+
+def loopback_only(view):
+    """Answer 404 unless the caller is the container itself: health probes must not be a
+    way for other containers (or anyone on the network) to explore a service."""
+
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if request.remote_addr not in LOOPBACK_ADDRESSES:
+            abort(404)
+        return view(*args, **kwargs)
+
+    return wrapper

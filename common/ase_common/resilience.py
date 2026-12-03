@@ -28,6 +28,11 @@ class CircuitOpen(RuntimeError):
     """The target failed repeatedly: the call was refused without being attempted."""
 
     def __init__(self, target: str, retry_after: float):
+        """Build the refusal.
+
+        :param target: the service whose circuit is open
+        :param retry_after: seconds until a trial call is allowed
+        """
         super().__init__(f"{target} is unavailable, retry in {retry_after:.0f}s")
         self.target = target
         self.retry_after = retry_after
@@ -41,6 +46,13 @@ class CircuitBreaker:
     """
 
     def __init__(self, target: str, failures: int, reset_after: float, clock=time.monotonic):
+        """Create a closed circuit.
+
+        :param target: name of the protected service
+        :param failures: consecutive failures that open the circuit
+        :param reset_after: seconds before one trial call is let through
+        :param clock: monotonic time source (replaced in tests)
+        """
         self.target, self.failures, self.reset_after, self._clock = (
             target,
             failures,
@@ -53,6 +65,7 @@ class CircuitBreaker:
         self._trial_running = False
 
     def before_call(self) -> None:
+        """Let the call through, or raise CircuitOpen while the circuit is open (or its trial is running)."""
         with self._lock:
             if self._opened_at is None:
                 return
@@ -62,10 +75,12 @@ class CircuitBreaker:
             self._trial_running = True  # half-open: this call is the trial
 
     def success(self) -> None:
+        """Record a good answer: the circuit closes and the failure count restarts."""
         with self._lock:
             self._count, self._opened_at, self._trial_running = 0, None, False
 
     def failure(self) -> None:
+        """Record a failed call; opens the circuit after enough failures, or re-opens it after a failed trial."""
         with self._lock:
             self._count += 1
             self._trial_running = False
@@ -76,6 +91,7 @@ class CircuitBreaker:
 
     @property
     def is_open(self) -> bool:
+        """True while calls are being refused."""
         return self._opened_at is not None
 
 
@@ -84,6 +100,7 @@ _breakers_lock = threading.Lock()
 
 
 def breaker_for(target: str) -> CircuitBreaker:
+    """The one breaker of a target service (created on first use)."""
     with _breakers_lock:
         if target not in _breakers:
             _breakers[target] = CircuitBreaker(target, BREAKER_FAILURES, BREAKER_RESET)

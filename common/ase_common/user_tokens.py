@@ -18,6 +18,7 @@ VERIFY_ERRORS = (jwt.PyJWTError, KeyError_, ValueError, TypeError)
 
 
 def issue_token(player_id: str, username: str) -> str:
+    """Sign a user token (EdDSA, with iss, aud, jti, iat and exp) for a player."""
     now = datetime.now(timezone.utc)
     payload = {
         "sub": player_id,
@@ -32,6 +33,10 @@ def issue_token(player_id: str, username: str) -> str:
 
 
 def decode_token(token: str) -> dict:
+    """Verify a user token and return its claims.
+
+    :raises jwt.PyJWTError: bad signature, expired, wrong issuer or audience, or a missing claim
+    """
     return jwt.decode(
         token,
         jwt_public_key(),
@@ -43,6 +48,7 @@ def decode_token(token: str) -> dict:
 
 
 def bearer_token() -> str:
+    """The token of the `Authorization: Bearer` header, or an empty string."""
     header = request.headers.get("Authorization", "")
     return header.removeprefix("Bearer ").strip() if header.startswith("Bearer ") else ""
 

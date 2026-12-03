@@ -35,6 +35,7 @@ def _collection(player_id: str) -> list[dict]:
 @require_service("auth")
 @with_json_body
 def create_player(body):
+    """POST /internal/players (auth only): create the player and the starter monsters."""
     if not isinstance(body.get("username"), str) or not body["username"].strip():
         return error(400, "player_id and username are required")
     try:
@@ -50,6 +51,7 @@ def create_player(body):
 @require_service("teams", "encounters")
 @require_jwt
 def internal_collection(player_id: str):
+    """GET /internal/players/<id>/monsters: a collection read for another service, with the owner's token."""
     # The caller must hold the OWNER's own token: a service cannot read anyone else's data.
     if g.player_id != player_id:
         return error(403, "the token does not belong to that player")
@@ -59,6 +61,7 @@ def internal_collection(player_id: str):
 @app.get("/players/me")
 @require_jwt
 def profile():
+    """GET /players/me: profile and progress of the caller."""
     player = db.get("players", g.player_id)
     if player is None:
         return error(404, "player profile not found")
@@ -77,6 +80,7 @@ def profile():
 @require_jwt
 @with_json_body
 def update_profile(body):
+    """PATCH /players/me: change the avatar and the faction."""
     changes = {}
     if "avatar" in body:
         avatar = body["avatar"]
@@ -106,4 +110,5 @@ def update_profile(body):
 @app.get("/players/me/monsters")
 @require_jwt
 def collection():
+    """GET /players/me/monsters: the caller's collection with each monster's characteristics."""
     return jsonify(_collection(g.player_id))

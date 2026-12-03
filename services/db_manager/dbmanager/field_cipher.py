@@ -26,24 +26,41 @@ class CryptoError(RuntimeError):
 
 
 class FieldCipher:
+    """AES-256-GCM encryption of single column values."""
+
     def __init__(self, key: bytes):
+        """Create the cipher.
+
+        :param key: 32 raw bytes (AES-256)
+        :raises CryptoError: the key has the wrong length
+        """
         if len(key) != KEY_BYTES:
             raise CryptoError(f"data encryption key must be {KEY_BYTES} bytes (AES-256)")
         self._aead = AESGCM(key)
 
     @classmethod
     def from_base64(cls, encoded: str) -> "FieldCipher":
+        """Build a cipher from a base64-encoded 32-byte key."""
         try:
             return cls(base64.b64decode(encoded, validate=True))
         except (binascii.Error, ValueError) as exc:
             raise CryptoError("data encryption key is not valid base64") from exc
 
     def encrypt(self, plaintext: str, context: str) -> str:
+        """Encrypt a value for storage.
+
+        :param context: `table.column`, bound to the ciphertext so it cannot be moved to another column
+        """
         nonce = os.urandom(NONCE_BYTES)
         sealed = self._aead.encrypt(nonce, plaintext.encode(), context.encode())
         return PREFIX + base64.b64encode(nonce + sealed).decode()
 
     def decrypt(self, token: str, context: str) -> str:
+        """Decrypt a stored value.
+
+        :param context: the `table.column` it was encrypted for
+        :raises CryptoError: not encrypted, tampered with, or from another column
+        """
         if not token.startswith(PREFIX):
             raise CryptoError(f"{context} is not stored encrypted")
         try:

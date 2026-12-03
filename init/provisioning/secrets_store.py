@@ -9,12 +9,14 @@ from .layout import SECRET_AUDIENCE, master, root
 
 
 def _generate_secret(name: str) -> str:
+    """A new random secret of the length the named secret needs."""
     if name == "data_encryption_key":
         return base64.b64encode(os.urandom(32)).decode()  # AES-256
     return secrets.token_urlsafe(48)
 
 
 def provision_secrets() -> None:
+    """Create every missing secret and place it only in the directories of the services that need it."""
     (root() / "db-manager" / "postgres_password").unlink(missing_ok=True)
     for name, audience in SECRET_AUDIENCE.items():
         copy = master() / name

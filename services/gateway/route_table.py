@@ -56,4 +56,5 @@ def allowed_methods(service: str, path: str) -> list[str]:
 
 
 def is_public(service: str, method: str, path: str) -> bool:
+    """True for the routes that need no token (register, login, the catalogue)."""
     return (service, path) in PUBLIC or (service in PUBLIC_GET_SERVICES and method == "GET")

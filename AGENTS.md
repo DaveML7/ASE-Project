@@ -28,6 +28,10 @@ pip-audit -r requirements.txt               # vulnerable dependencies
   and for an invalid request, a 401 test, and an ownership check when it touches player data.
 * Permissions live in `services/db_manager/dbmanager/access_policy.py` only; the SQL grants are generated.
 * Dependencies are pinned to an exact version.
+* Every public class and function has a short Javadoc-style docstring (what it does, `:param`/`:return:`
+  only where they add something); Ruff enforces it. Module names say what the module is for.
+* Repeated endpoint boilerplate belongs in a decorator of `ase_common` (`require_jwt`, `with_json_body`,
+  `owned_resource`, `cacheable`, `retry_on_conflict`, `loopback_only`), not copied into views.
 
 ## Do not
 * Disable TLS verification, add `verify=False`, `shell=True`, string-built SQL or `eval`.

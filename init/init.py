@@ -30,6 +30,7 @@ __all__ = ["ALLOWED_CALLERS", "CALLERS", "DOMAIN_SERVICES", "JWT_VERIFIERS", "ma
 
 
 def main() -> None:
+    """Run the whole provisioning: secrets, certificates and identity keys (idempotent)."""
     root().mkdir(parents=True, exist_ok=True)
     master().mkdir(parents=True, exist_ok=True)
     master().chmod(0o700)

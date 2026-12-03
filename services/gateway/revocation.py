@@ -19,6 +19,8 @@ class RevocationUnavailable(RuntimeError):
 
 
 class RevocationList:
+    """Token ids refused by the gateway: the auth service's list plus the logouts seen here."""
+
     def __init__(
         self,
         fetch: Callable[[], list[str]],
@@ -26,6 +28,13 @@ class RevocationList:
         clock=time.monotonic,
         wall_clock=time.time,
     ):
+        """Create a list that is not loaded yet.
+
+        :param fetch: function returning the revoked token ids
+        :param refresh_seconds: how often the list is reloaded
+        :param clock: monotonic time source
+        :param wall_clock: wall time source, used to expire local entries
+        """
         self._fetch, self._every = fetch, refresh_seconds
         self._clock, self._wall = clock, wall_clock
         self._remote: frozenset[str] | None = None
@@ -35,6 +44,10 @@ class RevocationList:
         self._state = threading.Lock()
 
     def is_revoked(self, jti: str) -> bool:
+        """True if the token id is revoked.
+
+        :raises RevocationUnavailable: the list has never been loaded, so nothing can be trusted
+        """
         self._refresh_if_due()
         remote = self._remote
         if remote is None:
@@ -43,6 +56,7 @@ class RevocationList:
             return jti in remote or jti in self._local
 
     def revoke_locally(self, jti: str, expires_at: int) -> None:
+        """Refuse a token at once (a logout passed through this gateway) until it expires."""
         with self._state:
             self._local[jti] = expires_at
 

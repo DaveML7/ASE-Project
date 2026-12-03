@@ -10,10 +10,12 @@ STARTER_MONSTERS = 3
 
 
 def _summary(player_id: str, username: str, starters: list[int]) -> dict:
+    """The answer of a provisioning: ids and starter monsters."""
     return {"player_id": player_id, "username": username, "starter_monsters": starters}
 
 
 def _already_provisioned(db, player_id: str, username: str):
+    """The existing player's summary, or 409 if the id belongs to another name."""
     player = db.get("players", player_id)
     if player is None or player["username"] != username:
         return error(409, "player identity already in use")

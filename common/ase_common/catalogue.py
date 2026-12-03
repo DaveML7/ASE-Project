@@ -23,15 +23,21 @@ class Catalogue:
     """
 
     def __init__(self, load):
+        """Create an empty cache.
+
+        :param load: zero-argument function that reads the whole catalogue from the database
+        """
         self._load = load
         self._lock = threading.Lock()
         self._cached: tuple[float, list[dict], dict[int, dict]] | None = None
 
     def _fresh(self, now: float):
+        """The cached snapshot if it is younger than the TTL, else None."""
         cached = self._cached
         return cached if cached is not None and now - cached[0] <= CATALOGUE_TTL else None
 
     def _snapshot(self) -> tuple[list[dict], dict[int, dict]]:
+        """Current (list, index by id); reloads under a lock, or serves the stale copy if the reload fails."""
         now = time.monotonic()
         fresh = self._fresh(now)
         if fresh is not None:
@@ -54,7 +60,9 @@ class Catalogue:
             return rows, self._cached[2]
 
     def all(self) -> list[dict]:
+        """All monsters, ordered as loaded."""
         return self._snapshot()[0]
 
     def by_id(self) -> dict[int, dict]:
+        """All monsters indexed by id (O(1) lookup)."""
         return self._snapshot()[1]

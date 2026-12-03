@@ -15,6 +15,7 @@ def write(path: Path, data: bytes | str) -> None:
 
 
 def pem_private(key) -> bytes:
+    """A private key as unencrypted PKCS8 PEM bytes."""
     return key.private_bytes(
         serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8,
@@ -23,6 +24,7 @@ def pem_private(key) -> bytes:
 
 
 def pem_public(key) -> bytes:
+    """A public key as SubjectPublicKeyInfo PEM bytes."""
     return key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     )

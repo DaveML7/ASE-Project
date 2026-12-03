@@ -14,6 +14,7 @@ EXPOSED_HEADERS = ("Link", "ETag", "Location", "Retry-After")
 
 
 def too_many(wait: int):
+    """A 429 answer with `Retry-After`."""
     body, status = error(429, "too many requests, slow down")
     response = jsonify(body)
     response.status_code = status

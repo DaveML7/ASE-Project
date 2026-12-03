@@ -33,6 +33,7 @@ def db_endpoint(action: str):
 @bp.get("/db/<table>")
 @db_endpoint("select")
 def select(table: str):
+    """GET /db/<table>: rows matching the filters in the query string."""
     query = validation.parse_query(table, table_spec(table), request.args.to_dict())
     with transaction(g.caller) as cursor:
         return jsonify(repository.select(cursor, table, query))
@@ -41,6 +42,7 @@ def select(table: str):
 @bp.get("/db/<table>/count")
 @db_endpoint("select")
 def count(table: str):
+    """GET /db/<table>/count: number of matching rows."""
     filters = validation.parse_filters(table, table_spec(table), request.args.to_dict())
     with transaction(g.caller) as cursor:
         return jsonify(count=repository.count(cursor, table, filters))
@@ -49,6 +51,7 @@ def count(table: str):
 @bp.get("/db/<table>/<row_id>")
 @db_endpoint("select")
 def select_one(table: str, row_id: str):
+    """GET /db/<table>/<id>: one row, or 404."""
     row_id = validation.row_id(table, row_id)
     with transaction(g.caller) as cursor:
         row = repository.select_one(cursor, table, row_id)
@@ -60,6 +63,7 @@ def select_one(table: str, row_id: str):
 @bp.post("/db/<table>")
 @db_endpoint("insert")
 def insert(table: str):
+    """POST /db/<table>: insert one row."""
     spec = table_spec(table)
     values = validation.write_values(table, spec, request.get_json(silent=True), spec.writable)
     with transaction(g.caller) as cursor:
@@ -70,6 +74,7 @@ def insert(table: str):
 @bp.patch("/db/<table>/<row_id>")
 @db_endpoint("update")
 def update(table: str, row_id: str):
+    """PATCH /db/<table>/<id>: change the updatable columns of one row."""
     spec = table_spec(table)
     row_id = validation.row_id(table, row_id)
     values = validation.write_values(table, spec, request.get_json(silent=True), spec.updatable)
@@ -83,6 +88,7 @@ def update(table: str, row_id: str):
 @bp.delete("/db/<table>/<row_id>")
 @db_endpoint("delete")
 def delete(table: str, row_id: str):
+    """DELETE /db/<table>/<id>: remove one row, or 404."""
     row_id = validation.row_id(table, row_id)
     with transaction(g.caller) as cursor:
         deleted = repository.delete(cursor, table, row_id)

@@ -17,6 +17,8 @@ CLIENT_TYPE_CODES = {errorcodes.DATATYPE_MISMATCH, errorcodes.UNDEFINED_FUNCTION
 
 
 def register_database_errors(app) -> None:
+    """Map database and encryption failures to 400, 403, 409, 503 or 500 JSON answers."""
+
     @app.errorhandler(CryptoError)
     def crypto_error(exception: CryptoError):
         app.logger.error("field encryption failure: %s", exception)
