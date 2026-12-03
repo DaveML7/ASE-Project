@@ -1,5 +1,6 @@
 """auth: registration, login and JWT issuing (US-01, US-02)."""
 
+import logging
 import re
 import uuid
 from datetime import datetime, timezone
@@ -16,10 +17,11 @@ from ase_common import (
     require_jwt,
     require_service,
 )
-from flask import abort, g, jsonify
+from flask import abort, g, jsonify, request
 from registration import register_account
 from werkzeug.security import check_password_hash, generate_password_hash
 
+audit = logging.getLogger("auth.audit")
 app = create_app("auth", required_keys=("service", "jwt_public", "jwt_private"))
 db = DB()
 
@@ -74,7 +76,10 @@ def login():
     password_ok = check_password_hash(stored, password[: MAX_PASSWORD_LENGTH + 1])
     password_ok = password_ok and len(password) <= MAX_PASSWORD_LENGTH
     if not rows or not password_ok:
+        # Audit trail (STRIDE "repudiation"): who failed, from where, never the password.
+        audit.warning("login failed user=%s ip=%s", username[:32], request.remote_addr)
         return error(401, "invalid username or password")
+    audit.info("login ok user=%s ip=%s", username, request.remote_addr)
     return {
         "access_token": issue_token(str(rows[0]["player_id"]), username),
         "token_type": "Bearer",
@@ -100,6 +105,7 @@ def logout():
     except DbError as exc:
         if not exc.conflicts_with("revoked_tokens_jti_key"):
             raise
+    audit.info("logout user=%s", g.username)
     try:  # housekeeping only: a failure here must never fail the logout itself
         db.purge_expired_revocations()
     except Exception:

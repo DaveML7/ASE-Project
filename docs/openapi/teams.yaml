@@ -20,6 +20,8 @@ paths:
         '400': { description: member_ids is not a list of integers }
         '422': { description: Rule violations }
   /teams/{team_id}:
+    parameters:
+      - { name: team_id, in: path, required: true, schema: { type: integer } }
     get:
       summary: Team details
       responses:
@@ -36,17 +38,21 @@ paths:
         '204': { description: Deleted }
         '404': { description: Not found or not owned }
   /teams/{team_id}/validate:
+    parameters:
+      - { name: team_id, in: path, required: true, schema: { type: integer } }
     post:
       summary: Validate a stored team
       responses:
         '200': { description: valid + violations }
         '404': { description: Not found or not owned }
   /internal/teams/{team_id}:
+    parameters:
+      - { name: team_id, in: path, required: true, schema: { type: integer } }
     get:
       summary: Team plus owning player, for the encounters service
       responses:
         '200': { description: Team }
-        '403': { description: Missing, invalid or not-allowed service identity, or the owner's token is for another player }
+        '403': { description: "Missing, invalid or not-allowed service identity, or the owner's token is for another player" }
         '404': { description: Team not found }
 components:
   securitySchemes:

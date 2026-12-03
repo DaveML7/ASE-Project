@@ -1,0 +1,40 @@
+# AGENTS.md - how to work on this repository (humans and AI agents)
+
+Monster Tamers: a Python/Flask microservice backend (gateway, auth, players, monsters, teams,
+encounters, history, db-manager) on PostgreSQL, run with Docker Compose. Read `README.md` and
+`docs/architecture.md` first.
+
+## Commands
+```bash
+pip install -r requirements-dev.txt         # tools, pinned
+pip install ./common                        # the shared library
+ruff format . && ruff check .               # style, one configuration (ruff.toml)
+python -m pytest -q                         # unit tests (no Docker needed)
+docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q          # + live tests
+python tests/api/build_collections.py       # regenerate docs/postman (CI checks it is in sync)
+python tools/build_db_access.py             # regenerate db/app-access.sql from the policy
+bandit -q -r common services init -x 'services/*/test_*.py'   # static security analysis
+pip-audit -r requirements.txt               # vulnerable dependencies
+```
+
+## Rules
+* One responsibility per module; services own their data (own PostgreSQL schema and role) and talk
+  only through HTTPS APIs. Never read another service's tables.
+* Every input is validated in the service that receives it (not only at the gateway). Every error is
+  the JSON shape `{"error", "message"}`; a client mistake is a 4xx, never a 500.
+* No secret, key or certificate in the repository or in an image: `init/` generates them at run time.
+* A new endpoint needs: OpenAPI entry (`docs/openapi`, validated by a test), a Postman test for a valid
+  and for an invalid request, a 401 test, and an ownership check when it touches player data.
+* Permissions live in `services/db_manager/dbmanager/policy.py` only; the SQL grants are generated.
+* Dependencies are pinned to an exact version.
+
+## Do not
+* Disable TLS verification, add `verify=False`, `shell=True`, string-built SQL or `eval`.
+* Weaken or delete a test to make it pass; fix the code.
+* Commit `.env`, keys, `*.bundle` or build artefacts.
+
+## Definition of done
+Ruff clean, unit and live tests green, Newman collections green, bandit and pip-audit clean, the
+documentation (README, `docs/`) updated, `THREAT_MODEL.md` updated if a trust boundary, an actor or an
+asset changed. A person reads the diff: a green CI is evidence, not proof.

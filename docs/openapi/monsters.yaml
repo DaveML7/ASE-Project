@@ -13,7 +13,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 200 } }
       responses:
         '200': { description: Catalogue, headers: { ETag: { schema: { type: string } }, Cache-Control: { schema: { type: string } } } }
-        '304': { description: Not modified, the cached copy is still valid }
+        '304': { description: "Not modified, the cached copy is still valid" }
         '400': { description: limit is not an integer }
   /monsters/{monster_id}:
     get:
@@ -26,6 +26,8 @@ paths:
         '304': { description: Not modified }
         '404': { description: Unknown monster }
   /monsters/{monster_id}/image:
+    parameters:
+      - { name: monster_id, in: path, required: true, schema: { type: integer } }
     get:
       summary: Deterministic SVG artwork
       responses:

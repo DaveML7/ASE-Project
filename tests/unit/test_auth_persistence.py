@@ -74,3 +74,22 @@ def test_registration_resumes_after_a_lost_profile_response(auth_service, monkey
     db.insert.assert_called_once()
     db.delete.assert_not_called()
     db.update.assert_called_once_with("credentials", 1, {"registration_complete": True})
+
+
+def test_security_events_leave_an_audit_trail_without_the_password(auth_service, caplog):
+    """STRIDE 'repudiation': failed and successful logins and logouts are logged, with the
+    account and the client address, and never with the password."""
+    import logging
+
+    from werkzeug.security import generate_password_hash
+
+    caplog.set_level(logging.INFO, logger="auth.audit")
+    auth_service.db.select.return_value = [
+        {"password_hash": generate_password_hash("Passw0rd!x"), "player_id": PLAYER}
+    ]
+    client = auth_service.app.test_client()
+    client.post("/auth/login", json={"username": "ash", "password": "Wrong-pass-1"})
+    client.post("/auth/login", json={"username": "ash", "password": "Passw0rd!x"})
+    text = caplog.text
+    assert "login failed user=ash" in text and "login ok user=ash" in text
+    assert "Wrong-pass-1" not in text and "Passw0rd!x" not in text

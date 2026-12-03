@@ -39,7 +39,7 @@ paths:
           description: Clamped to 1–500.
       responses:
         '200': { description: Rows }
-        '400': { description: Invalid filter, order or limit }
+        '400': { description: "Invalid filter, order or limit" }
         '403': { description: Invalid service identity or forbidden role/table/operation }
         '503': { description: Database unavailable }
     post:
@@ -84,7 +84,7 @@ paths:
       description: Player profile updates may change avatar and faction only.
       responses:
         '200': { description: Updated row }
-        '400': { description: Invalid ID, values or columns }
+        '400': { description: "Invalid ID, values or columns" }
         '404': { description: Row not found }
         '409': { description: Constraint violation }
     delete:
@@ -103,7 +103,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 201, default: 51 } }
       responses:
         '200': { description: Encounter rows for the player }
-        '400': { description: Invalid player ID, limit, or cursor }
+        '400': { description: "Invalid player ID, limit, or cursor" }
         '403': { description: Caller is not the history service }
   /db/teams/{id}/slots:
     put:
@@ -126,7 +126,7 @@ paths:
                   items: { type: integer, format: int64 }
                 name: { type: string, maxLength: 40, nullable: true }
       responses:
-        '200': { description: Team ID, name and member IDs in slot order }
+        '200': { description: "Team ID, name and member IDs in slot order" }
         '400': { description: Malformed request }
         '404': { description: Team not found }
         '409': { description: Members do not belong to the team owner or a constraint was violated }

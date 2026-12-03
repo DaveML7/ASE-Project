@@ -20,7 +20,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Credentials' }
       responses:
-        '201': { description: Account created, returns access_token }
+        '201': { description: "Account created, returns access_token" }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { description: Username already taken }
   /auth/login:
@@ -34,6 +34,18 @@ paths:
             schema: { $ref: '#/components/schemas/Credentials' }
       responses:
         '200': { description: Returns access_token }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/me:
+    get:
+      summary: Identity contained in the presented token
+      responses:
+        '200': { description: "player_id and username of the token's owner" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      summary: Revoke the presented token (it stops working at once)
+      responses:
+        '204': { description: Token revoked }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /players/me:
     get:

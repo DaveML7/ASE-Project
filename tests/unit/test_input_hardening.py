@@ -381,3 +381,22 @@ def test_db_manager_outcomes_are_not_reported_as_outages():
     assert client.get("/raise/409").status_code == 409
     assert client.get("/raise/400").status_code == 502
     assert client.get("/raise/503").status_code == 502
+
+
+def test_every_401_carries_the_bearer_challenge():
+    """RFC 6750 section 3: a 401 tells the client which authentication scheme to use."""
+    from ase_common import create_app, error
+
+    app = create_app("probe6", required_keys=())
+
+    @app.get("/no")
+    def no():
+        return error(401, "missing bearer token")
+
+    @app.get("/yes")
+    def yes():
+        return {"ok": True}
+
+    client = app.test_client()
+    assert client.get("/no").headers["WWW-Authenticate"].startswith("Bearer")
+    assert "WWW-Authenticate" not in client.get("/yes").headers

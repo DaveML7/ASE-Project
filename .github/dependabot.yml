@@ -1,0 +1,27 @@
+# Keeps the dependencies and the base images up to date (Lab 9: "Dependabot is on").
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule: { interval: weekly }
+  - package-ecosystem: pip
+    directory: "/init"
+    schedule: { interval: weekly }
+  - package-ecosystem: pip
+    directory: "/tests/locust"
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: "/docker"
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: "/init"
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: "/db"
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: "/frontend"
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly }

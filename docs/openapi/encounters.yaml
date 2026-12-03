@@ -34,6 +34,8 @@ paths:
   /encounters/{encounter_id}:
     get:
       summary: Encounter details
+      parameters:
+        - { name: encounter_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
       security: [{ bearerAuth: [] }]
       responses:
         '200': { description: Encounter }

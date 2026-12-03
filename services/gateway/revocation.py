@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 
 log = logging.getLogger("gateway.revocation")
+FIRST_RETRY = 1.0  # seconds before retrying a first load that failed
 
 
 class RevocationUnavailable(RuntimeError):
@@ -51,13 +52,18 @@ class RevocationList:
 
     def _refresh_if_due(self) -> None:
         """Reload at most every few seconds, in ONE thread; the others keep using the old
-        list. If the auth service is unreachable the previous list is kept."""
-        if self._clock() - self._synced < self._every:
-            return
-        if not self._refreshing.acquire(blocking=False):
-            return
-        try:
+        list. Before the first successful load there is no old list: the other threads wait
+        for that load (instead of answering 503) and a failed first load is retried soon."""
+        if self._remote is not None:
             if self._clock() - self._synced < self._every:
+                return
+            if not self._refreshing.acquire(blocking=False):
+                return
+        else:
+            self._refreshing.acquire()  # cold start: wait for the loader, do not fail at once
+        try:
+            interval = self._every if self._remote is not None else min(self._every, FIRST_RETRY)
+            if self._clock() - self._synced < interval:
                 return
             self._synced = self._clock()  # even on failure: do not hammer a failing service
             with self._state:

@@ -1,0 +1,9 @@
+# Local checks before every commit (Lab 13). Same Ruff version as requirements-dev.txt and CI.
+#   pip install -r requirements-dev.txt && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format

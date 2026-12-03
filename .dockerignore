@@ -1,0 +1,21 @@
+# Build context of the services (docker/Dockerfile, context "."): only what the images need.
+# Keeps the context small, avoids needless cache invalidation and accidental secrets
+# (this is NOT a secret-management mechanism: no secret lives in the repository anyway).
+.git
+.github
+.vscode
+.hypothesis
+.pytest_cache
+.ruff_cache
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+docs
+tests
+tools
+frontend
+init
+db
+*.bundle
+*.zip

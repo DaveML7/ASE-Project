@@ -15,8 +15,14 @@ SECURITY_HEADERS = {
 }
 
 
+# RFC 6750 section 3: a 401 must say which scheme the client has to use.
+CHALLENGE = 'Bearer realm="monster-tamers"'
+
+
 def apply_security_headers(response):
     for header, value in SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
+    if response.status_code == 401:
+        response.headers.setdefault("WWW-Authenticate", CHALLENGE)
     response.headers[REQUEST_ID_HEADER] = getattr(g, "request_id", "-")
     return response

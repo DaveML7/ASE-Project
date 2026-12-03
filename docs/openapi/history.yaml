@@ -32,7 +32,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/HistoryEntry' }
         '400': { description: Invalid limit or cursor }
-        '401': { description: Missing, invalid, or expired token }
+        '401': { description: "Missing, invalid, or expired token" }
   /history/{encounter_id}:
     get:
       summary: One past encounter with the full snapshot
@@ -52,8 +52,8 @@ paths:
                   - type: object
                     required: [details]
                     properties:
-                      details: { type: object, description: Snapshot as recorded, or empty if no object was stored. }
-        '401': { description: Missing, invalid, or expired token }
+                      details: { type: object, description: "Snapshot as recorded, or empty if no object was stored." }
+        '401': { description: "Missing, invalid, or expired token" }
         '404': { description: Not found or not owned }
 components:
   securitySchemes:

@@ -299,3 +299,47 @@ def test_padding_or_case_does_not_open_a_fresh_login_counter(gateway):
         for i in range(limit + 2)
     ]
     assert codes[:limit] == [200] * limit and codes[-1] == 429
+
+
+def test_requests_arriving_during_the_first_revocation_load_wait_instead_of_failing():
+    """Found with the load test: right after a start, parallel first requests got 503 while one
+    thread was still loading the list. They must wait for it and succeed."""
+    import threading
+    import time
+
+    from revocation import RevocationList
+
+    def slow_fetch():
+        time.sleep(0.2)
+        return []
+
+    revocations = RevocationList(slow_fetch, refresh_seconds=5)
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(revocations.is_revoked("jti")))
+        for _ in range(12)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [False] * 12
+
+
+def test_a_failed_first_load_is_retried_within_a_second():
+    from revocation import RevocationList, RevocationUnavailable
+
+    now = [0.0]
+    calls = []
+
+    def fetch():
+        calls.append(1)
+        if len(calls) == 1:
+            raise ConnectionError("auth is still starting")
+        return ["revoked"]
+
+    revocations = RevocationList(fetch, refresh_seconds=5, clock=lambda: now[0])
+    with pytest.raises(RevocationUnavailable):
+        revocations.is_revoked("x")
+    now[0] = 1.5  # far less than the normal 5 s interval
+    assert revocations.is_revoked("revoked") is True
