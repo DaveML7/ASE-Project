@@ -29,7 +29,7 @@ class SafeJSONProvider(DefaultJSONProvider):
         return DefaultJSONProvider.default(value)
 
     def loads(self, s, **kwargs):
-        """Parse JSON; a nesting too deep for the interpreter is reported as invalid JSON (ValueError)."""
+        """Parse JSON; nesting too deep for the interpreter is invalid JSON (ValueError)."""
         try:
             return super().loads(s, **kwargs)
         except RecursionError as exc:

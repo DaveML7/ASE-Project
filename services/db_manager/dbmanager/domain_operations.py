@@ -1,4 +1,4 @@
-"""The two operations that are more than one generic statement."""
+"""Operations that are more than one generic statement, each run inside the caller's transaction."""
 
 from flask import abort
 from psycopg2 import sql

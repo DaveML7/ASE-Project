@@ -81,7 +81,10 @@ def register():
 
 @app.post("/auth/login")
 def login():
-    """POST /auth/login: check the password (same answer and cost for an unknown user) and issue a token."""
+    """POST /auth/login: check the password and issue a token.
+
+    An unknown user gets the same answer, and costs the same hash check, as a wrong password.
+    """
     username, password = _credentials_body()
     # A name that cannot exist (wrong shape, oversized, NUL) never reaches the database; it
     # still pays for one hash check below, so the answer and the cost stay the same.

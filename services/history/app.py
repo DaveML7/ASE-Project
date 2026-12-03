@@ -48,7 +48,7 @@ def _cursor(value: str) -> int | None:
 @app.get("/history")
 @require_jwt
 def list_history():
-    """GET /history: the player's encounters, newest first, paged with a `Link: rel="next"` header."""
+    """GET /history: the player's encounters, newest first, paged by a `Link: rel="next"` header."""
     limit = parse_limit(default=50, maximum=200)
     before = request.args.get("before")
     cursor = _cursor(before) if before is not None else None

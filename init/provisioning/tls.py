@@ -53,7 +53,7 @@ def _load_ca():
 
 
 def _needs_certificate(service: str) -> bool:
-    """True if the service has no valid certificate (missing, expiring or from another CA)."""
+    """True if the service has no certificate and key, or its certificate is close to expiry."""
     path = root() / service / "tls.crt"
     if not path.exists() or not (root() / service / "tls.key").exists():
         return True

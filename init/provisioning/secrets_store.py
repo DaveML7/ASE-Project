@@ -16,7 +16,7 @@ def _generate_secret(name: str) -> str:
 
 
 def provision_secrets() -> None:
-    """Create every missing secret and place it only in the directories of the services that need it."""
+    """Create every missing secret and copy it only to the services that need it."""
     (root() / "db-manager" / "postgres_password").unlink(missing_ok=True)
     for name, audience in SECRET_AUDIENCE.items():
         copy = master() / name

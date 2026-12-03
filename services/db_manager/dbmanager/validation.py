@@ -40,7 +40,7 @@ def require_object(value, field):
 
 
 def row_id(table: str, value):
-    """A valid row id for the table (a UUID for players, a positive 63-bit integer elsewhere), or a 400."""
+    """A valid row id (a UUID for players, a positive 63-bit integer elsewhere), or a 400."""
     if table == "players":
         if isinstance(value, str):
             try:

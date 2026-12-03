@@ -50,7 +50,7 @@ def loopback_only(view):
     @wraps(view)
     def wrapper(*args, **kwargs):
         if request.remote_addr not in LOOPBACK_ADDRESSES:
-            abort(404)
+            abort(404, "not found")
         return view(*args, **kwargs)
 
     return wrapper

@@ -69,7 +69,7 @@ def _resolve(team: dict, template: dict, wild: dict):
 @app.post("/encounters")
 @require_jwt
 def start_encounter():
-    """POST /encounters: resolve an encounter for one of the player's teams and save its consequences."""
+    """POST /encounters: resolve an encounter for one of the caller's teams and save the result."""
     body = json_object()
     team_id, template_id = body.get("team_id"), body.get("template_id")
     if not (is_row_id(team_id) and is_row_id(template_id)):

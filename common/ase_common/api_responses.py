@@ -26,7 +26,7 @@ def error(status: int, message: str, **extra):
 
 
 def created(payload, location: str):
-    """A 201 answer with the `Location` of the new resource (the gateway adds its API prefix)."""
+    """A 201 answer with the `Location` of the new resource (the gateway adds the API prefix)."""
     response = jsonify(payload)
     response.status_code = 201
     response.headers["Location"] = location

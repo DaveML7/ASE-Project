@@ -48,7 +48,7 @@ def operations(
     reward: dict | None,
     xp: int,
 ) -> list[dict]:
-    """The transaction: encounter row, optional reward, atomic XP increment (never read-modify-write)."""
+    """The transaction: encounter row, optional reward, atomic XP increment."""
     ops = [
         {
             "op": "insert",
@@ -85,7 +85,7 @@ def resolve_and_save(
     reward_chance: float,
     public,
 ):
-    """One attempt: read the collection, resolve, persist. Returns (body, None) or (None, failure)."""
+    """One attempt: read the collection, resolve, persist; (body, None) or (None, failure)."""
     collection_response = call_service(
         "players", "GET", f"/internal/players/{player_id}/monsters", user_token=bearer_token()
     )

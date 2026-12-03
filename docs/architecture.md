@@ -109,13 +109,13 @@ Everything below lives once in `common/ase_common` and is used by every service.
 
 | Concern | Mechanism | Where |
 | --- | --- | --- |
-| A dependency is slow or down | **Circuit breaker** per target (5 failures, then 503 + `Retry-After`, one trial call after 10 s), separate connect (2 s) and read (10 s) timeouts, bounded **retry** only for safe calls (connection errors, and GET on 502/503/504) | `clients.py` (`guarded_request`) |
+| A dependency is slow or down | **Circuit breaker** per target (5 failures, then 503 + `Retry-After`, one trial call after 10 s), separate connect (2 s) and read (10 s) timeouts, bounded **retry** only for safe calls (connection errors, and GET on 502/503/504) | `resilience.py` (`guarded_request`) |
 | Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `app.py` error handlers, `db_manager` |
 | Reads of rarely changing data | **Cache-aside** with TTL, refresh under a lock (no stampede) and **stale-if-error**: the catalogue is still served while the database layer is down | `DB.catalogue()` |
 | Repeated work | service tokens are signed once per 40 s per audience; independent lookups (team + template) run concurrently on a bounded pool | `auth.py`, `concurrency.py` |
 | Memory growth | rate-limit table swept every window and hard-capped; caches hold a constant number of entries; gunicorn recycles workers (`max_requests` + jitter; off for the gateway, which keeps limiter state); containers have `mem_limit`, `pids_limit` and rotated logs | `rate_limiter.py`, `gunicorn.conf.py`, compose |
 | Bad input | one `json_object()` (non-object body is a 400, never a 500), one `parse_limit()`, explicit type checks instead of `str()` coercion | `http.py` |
-| Following one request | `X-Request-ID` is created at the edge, forwarded on every internal call, echoed in the response and printed in the access log of each service | `app.py`, `clients.py` |
+| Following one request | `X-Request-ID` is created at the edge, forwarded on every internal call, echoed in the response and printed in the access log of each service | `request_context.py`, `app_factory.py`, `resilience.py` |
 
 Patterns in use: **application factory** (`create_app`), **decorator** (`require_jwt`,
 `require_service`), **circuit breaker**, **retry with backoff**, **cache-aside with

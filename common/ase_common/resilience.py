@@ -65,7 +65,7 @@ class CircuitBreaker:
         self._trial_running = False
 
     def before_call(self) -> None:
-        """Let the call through, or raise CircuitOpen while the circuit is open (or its trial is running)."""
+        """Let the call through, or raise CircuitOpen while the circuit is open."""
         with self._lock:
             if self._opened_at is None:
                 return
@@ -80,7 +80,7 @@ class CircuitBreaker:
             self._count, self._opened_at, self._trial_running = 0, None, False
 
     def failure(self) -> None:
-        """Record a failed call; opens the circuit after enough failures, or re-opens it after a failed trial."""
+        """Record a failed call; enough failures (or a failed trial) open the circuit."""
         with self._lock:
             self._count += 1
             self._trial_running = False

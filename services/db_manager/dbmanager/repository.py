@@ -49,7 +49,7 @@ def update(cursor, table: str, row_id, values: dict) -> dict | None:
 
 
 def increment(cursor, table: str, row_id, column: str, by: int) -> dict | None:
-    """Atomically add `by` to a numeric column and return the columns the policy allows; None if no such row."""
+    """Atomically add `by` to a numeric column; the allowed columns, or None if no such row."""
     returned = TABLES[table].returned_on_increment
     cursor.execute(q.increment(table, column, returned), [by, row_id])
     row = cursor.fetchone()

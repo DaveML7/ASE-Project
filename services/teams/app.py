@@ -109,7 +109,7 @@ def validate_existing_team(team):
 @require_service("encounters")
 @require_jwt
 def internal_team(team_id: int):
-    """GET /internal/teams/<id> (encounters only): a team for an encounter, with the owner's token."""
+    """GET /internal/teams/<id> (encounters only): a team for an encounter (owner's token)."""
     team = store.load(team_id)
     if team is None:
         return error(404, "team not found")

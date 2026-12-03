@@ -71,3 +71,23 @@ def test_loopback_only_hides_a_probe_from_other_hosts():
     assert client.get("/ready", environ_overrides={"REMOTE_ADDR": "127.0.0.1"}).status_code == 200
     assert client.get("/ready", environ_overrides={"REMOTE_ADDR": "172.18.0.5"}).status_code == 404
     assert client.get("/health", environ_overrides={"REMOTE_ADDR": "172.18.0.5"}).status_code == 404
+
+
+def test_retry_on_conflict_rejects_a_pointless_attempt_count():
+    with pytest.raises(ValueError):
+        retry_on_conflict("x", attempts=0)
+
+
+def test_cacheable_lets_a_ready_error_answer_through_untouched():
+    from ase_common import error
+
+    app = create_app("probe10", required_keys=())
+
+    @app.get("/gone")
+    @cacheable(60, public=True)
+    def gone():
+        return error(404, "no such thing")
+
+    response = app.test_client().get("/gone")
+    assert response.status_code == 404 and response.json["message"] == "no such thing"
+    assert "ETag" not in response.headers

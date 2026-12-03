@@ -15,7 +15,7 @@ from flask import abort
 
 @dataclass(frozen=True)
 class Table:
-    """What the db-manager knows about one table: owner schema and the column sets for each operation."""
+    """One table as the db-manager knows it: owner schema and the columns of each operation."""
 
     schema: str  # owner service's schema
     writable: frozenset  # columns accepted on INSERT

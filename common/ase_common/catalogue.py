@@ -37,7 +37,10 @@ class Catalogue:
         return cached if cached is not None and now - cached[0] <= CATALOGUE_TTL else None
 
     def _snapshot(self) -> tuple[list[dict], dict[int, dict]]:
-        """Current (list, index by id); reloads under a lock, or serves the stale copy if the reload fails."""
+        """Current (list, index by id); reloads under a lock.
+
+        If the reload fails the stale copy is served instead.
+        """
         now = time.monotonic()
         fresh = self._fresh(now)
         if fresh is not None:

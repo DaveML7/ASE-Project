@@ -71,7 +71,7 @@ def _authenticate() -> tuple[dict | None, tuple | None]:
 @app.route("/api/v1/<service>/", defaults={"path": ""}, methods=METHODS, strict_slashes=False)
 @app.route("/api/v1/<service>/<path:path>", methods=METHODS, strict_slashes=False)
 def proxy(service: str, path: str):
-    """Forward a documented route: authenticate, rate-limit, call the owning service and rebuild its answer."""
+    """Forward a documented route: authenticate, rate-limit, call the owning service."""
     if request.method == "OPTIONS":
         return "", 204, {"Access-Control-Max-Age": "600"}  # let the browser reuse the preflight
 

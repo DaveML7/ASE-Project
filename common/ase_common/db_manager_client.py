@@ -1,6 +1,6 @@
 """Client for the db-manager: the only way a service reaches the database.
 
-`DbError` lives in `db_errors` and the cached catalogue in `catalogue`; both are re-exported here."""
+`DbError` is in `db_errors` and the cached catalogue in `catalogue`; both are re-exported."""
 
 from .catalogue import Catalogue
 from .config import SERVICE_URLS
@@ -119,7 +119,10 @@ class DB:
     def replace_team_slots(
         self, team_id: int, member_ids: list[int], name: str | None = None
     ) -> dict:
-        """Rename a team and replace its members in one transaction (ownership is checked by the db-manager)."""
+        """Rename a team and replace its members in one transaction.
+
+        The db-manager checks that the team's owner owns every monster.
+        """
         return self._call(
             "PUT", f"/db/teams/{team_id}/slots", json={"member_ids": member_ids, "name": name}
         )

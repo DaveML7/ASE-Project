@@ -51,7 +51,7 @@ def create_player(body):
 @require_service("teams", "encounters")
 @require_jwt
 def internal_collection(player_id: str):
-    """GET /internal/players/<id>/monsters: a collection read for another service, with the owner's token."""
+    """GET /internal/players/<id>/monsters: a collection read by another service (owner token)."""
     # The caller must hold the OWNER's own token: a service cannot read anyone else's data.
     if g.player_id != player_id:
         return error(403, "the token does not belong to that player")

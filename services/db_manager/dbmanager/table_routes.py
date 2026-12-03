@@ -1,7 +1,7 @@
 """Generic table routes of the db-manager: select, count, insert, update, delete.
 
 Each handler: authorise, validate, run one operation. The multi-statement operations are in
-`dedicated_routes` (one transaction each) and `batch_routes` (several generic operations)."""
+`domain_routes` (one transaction each) and `batch_routes` (several generic operations)."""
 
 from functools import wraps
 

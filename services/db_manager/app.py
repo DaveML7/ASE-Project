@@ -8,7 +8,7 @@ and executed with the PostgreSQL role of the calling service (`dbmanager.connect
 from ase_common import create_app, loopback_only
 from dbmanager.batch_routes import bp as batch_bp
 from dbmanager.connections import transaction
-from dbmanager.domain_routes import bp as dedicated_bp
+from dbmanager.domain_routes import bp as domain_bp
 from dbmanager.error_handlers import register_database_errors
 from dbmanager.table_routes import bp as generic_bp
 
@@ -18,14 +18,14 @@ app = create_app(
     required_keys=(),  # it only verifies callers; it signs nothing and never sees user tokens
 )
 register_database_errors(app)
-for blueprint in (generic_bp, dedicated_bp, batch_bp):
+for blueprint in (generic_bp, domain_bp, batch_bp):
     app.register_blueprint(blueprint)
 
 
 @app.get("/ready")
 @loopback_only
 def ready():
-    """Container healthcheck: answers only to the container itself, and proves the database works."""
+    """Container healthcheck: only for the container itself, and it proves the database works."""
     with transaction() as cursor:
         cursor.execute("SELECT 1")
     return {"status": "ok"}

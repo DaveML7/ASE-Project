@@ -6,11 +6,11 @@ changed it gets an empty `304 Not Modified` instead of the whole body.
 
 from functools import wraps
 
-from flask import jsonify, request
+from flask import Response, jsonify, request
 
 
 def cacheable_json(payload, max_age: int, *, public: bool):
-    """JSON answer with `Cache-Control` and an `ETag`; `304` when the client's `If-None-Match` matches.
+    """JSON answer with `Cache-Control` and an `ETag`; `304` if `If-None-Match` still matches.
 
     :param max_age: seconds the client may reuse it
     :param public: True if shared caches may store it (no per-user data)
@@ -28,7 +28,10 @@ def cacheable(max_age: int, *, public: bool):
     def decorator(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
-            return cacheable_json(view(*args, **kwargs), max_age, public=public)
+            result = view(*args, **kwargs)
+            if isinstance(result, (tuple, Response)):  # a ready answer (an error): not cacheable
+                return result
+            return cacheable_json(result, max_age, public=public)
 
         return wrapper
 

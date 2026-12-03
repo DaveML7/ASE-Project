@@ -28,7 +28,7 @@ LEGACY_TABLES = sorted(TABLES)  # earlier versions kept every table in `public`
 
 
 def rights(caller: str) -> dict[str, set[str]]:
-    """Every right of a caller: generic operations and dedicated endpoints, per table."""
+    """Every right of a caller: generic operations and domain endpoints, per table."""
     merged: dict[str, set[str]] = {}
     for source in (ACCESS, DEDICATED_RIGHTS):
         for table, actions in source.get(caller, {}).items():

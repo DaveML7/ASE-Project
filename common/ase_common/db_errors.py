@@ -30,6 +30,9 @@ def retry_on_conflict(constraint: str, attempts: int):
     state the conflicting request left behind.
     """
 
+    if attempts < 1:
+        raise ValueError("attempts must be at least 1")
+
     def decorator(function):
         @wraps(function)
         def wrapper(*args, **kwargs):
