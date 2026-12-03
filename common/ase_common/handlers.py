@@ -4,7 +4,7 @@ import requests
 from flask import jsonify
 from werkzeug.exceptions import HTTPException
 
-from .db_client import DbError
+from .db_errors import DbError
 from .http import error
 from .request_context import current_request_id
 from .resilience import CircuitOpen

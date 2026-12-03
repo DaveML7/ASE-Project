@@ -1,75 +1,12 @@
-"""Client for the db-manager: the only way a service reaches the database."""
+"""Client for the db-manager: the only way a service reaches the database.
 
-import logging
-import threading
-import time
+`DbError` lives in `db_errors` and the cached catalogue in `catalogue`; both are re-exported here."""
 
-import requests
-
-from .config import CATALOGUE_RETRY, CATALOGUE_TTL, SERVICE_URLS
-from .resilience import CircuitOpen, guarded_request, pooled_session
+from .catalogue import Catalogue
+from .config import SERVICE_URLS
+from .db_errors import DbError
+from .resilience import guarded_request, pooled_session
 from .service_identity import SERVICE_HEADER, service_token
-
-log = logging.getLogger("ase.db")
-
-
-class DbError(RuntimeError):
-    """The db-manager rejected or failed a persistence operation."""
-
-    def __init__(self, message: str, status_code: int | None = None, constraint: str | None = None):
-        super().__init__(message)
-        self.status_code = status_code
-        self.constraint = constraint
-
-    def conflicts_with(self, constraint: str) -> bool:
-        return self.status_code == 409 and self.constraint == constraint
-
-
-class Catalogue:
-    """The monster catalogue as a list and as an id index, cached for a short time.
-
-    The index makes `by_id` O(1) instead of scanning the list on every request. Refreshing
-    happens under a lock (one refresh, not one per thread) and, if the refresh fails, the
-    last good copy keeps being served (stale-if-error): the catalogue changes rarely, so a
-    database blip must not take the public catalogue down.
-    """
-
-    def __init__(self, load):
-        self._load = load
-        self._lock = threading.Lock()
-        self._cached: tuple[float, list[dict], dict[int, dict]] | None = None
-
-    def _fresh(self, now: float):
-        cached = self._cached
-        return cached if cached is not None and now - cached[0] <= CATALOGUE_TTL else None
-
-    def _snapshot(self) -> tuple[list[dict], dict[int, dict]]:
-        now = time.monotonic()
-        fresh = self._fresh(now)
-        if fresh is not None:
-            return fresh[1], fresh[2]
-        with self._lock:
-            now = time.monotonic()
-            fresh = self._fresh(now)
-            if fresh is not None:
-                return fresh[1], fresh[2]
-            stale = self._cached
-            try:
-                rows = self._load()
-            except (DbError, requests.RequestException, CircuitOpen):
-                if stale is None:
-                    raise
-                log.warning("catalogue refresh failed, serving the cached copy")
-                self._cached = (now - CATALOGUE_TTL + CATALOGUE_RETRY, stale[1], stale[2])
-                return stale[1], stale[2]
-            self._cached = (now, rows, {row["id"]: row for row in rows})
-            return rows, self._cached[2]
-
-    def all(self) -> list[dict]:
-        return self._snapshot()[0]
-
-    def by_id(self) -> dict[int, dict]:
-        return self._snapshot()[1]
 
 
 class DB:

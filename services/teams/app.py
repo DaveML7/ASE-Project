@@ -5,6 +5,7 @@ from ase_common import (
     DB,
     DbError,
     create_app,
+    created,
     error,
     owned_resource,
     require_jwt,
@@ -56,7 +57,7 @@ def create_team(body):
         if exc.conflicts_with("teams_per_player_limit"):
             return error(409, f"you already have {TEAMS_PER_PLAYER} teams: delete one first")
         raise
-    return jsonify(**payload, max_size=TEAM_MAX_SIZE), 201
+    return created({**payload, "max_size": TEAM_MAX_SIZE}, f"/teams/{payload['id']}")
 
 
 @app.get("/teams/<id:team_id>")

@@ -4,7 +4,10 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "../../frontend/app.js"), "utf8");
+// The page loads these scripts in this order; the tests evaluate them as one program.
+const source = ["api.js", "views.js", "history.js", "app.js"]
+  .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
+  .join("\n");
 
 // A just-enough DOM: elements remember their children and text, nothing is parsed as HTML.
 function node(tag = "div") {

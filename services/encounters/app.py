@@ -8,6 +8,7 @@ from ase_common import (
     cacheable_json,
     call_service,
     create_app,
+    created,
     error,
     is_row_id,
     json_object,
@@ -97,7 +98,7 @@ def start_encounter():
             if exc.conflicts_with(REWARD_CONSTRAINT) and attempt < MAX_ATTEMPTS:
                 continue
             raise
-        return failure if failure is not None else (jsonify(result), 201)
+        return failure if failure is not None else created(result, f"/encounters/{result['id']}")
     raise AssertionError("unreachable")  # pragma: no cover
 
 

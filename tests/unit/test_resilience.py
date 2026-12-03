@@ -9,6 +9,7 @@ from ase_common import (
     CircuitBreaker,
     CircuitOpen,
     RateLimiter,
+    catalogue,
     config,
     create_app,
     db_client,
@@ -162,7 +163,7 @@ class CatalogueDb(db_client.DB):
 
 def test_the_catalogue_is_served_stale_when_the_refresh_fails(monkeypatch):
     now = [100.0]
-    monkeypatch.setattr(db_client.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(catalogue.time, "monotonic", lambda: now[0])
     db = CatalogueDb()
     assert db.catalogue() == [{"id": 1}]
     now[0] += config.CATALOGUE_TTL + 1

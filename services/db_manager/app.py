@@ -6,9 +6,11 @@ and executed with the PostgreSQL role of the calling service (`dbmanager.databas
 """
 
 from ase_common import create_app
+from dbmanager.batch_routes import bp as batch_bp
 from dbmanager.database import transaction
+from dbmanager.dedicated_routes import bp as dedicated_bp
 from dbmanager.error_handlers import register_database_errors
-from dbmanager.routes import bp
+from dbmanager.routes import bp as generic_bp
 from flask import abort, request
 
 app = create_app(
@@ -17,7 +19,8 @@ app = create_app(
     required_keys=(),  # it only verifies callers; it signs nothing and never sees user tokens
 )
 register_database_errors(app)
-app.register_blueprint(bp)
+for blueprint in (generic_bp, dedicated_bp, batch_bp):
+    app.register_blueprint(blueprint)
 
 
 @app.get("/ready")

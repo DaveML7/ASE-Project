@@ -22,6 +22,8 @@ CHALLENGE = 'Bearer realm="monster-tamers"'
 def apply_security_headers(response):
     for header, value in SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
+    if response.status_code in (204, 304):
+        response.headers.pop("Content-Type", None)  # no body, so no media type
     if response.status_code == 401:
         response.headers.setdefault("WWW-Authenticate", CHALLENGE)
     response.headers[REQUEST_ID_HEADER] = getattr(g, "request_id", "-")

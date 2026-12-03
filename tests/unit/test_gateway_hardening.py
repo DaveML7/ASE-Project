@@ -343,3 +343,22 @@ def test_a_failed_first_load_is_retried_within_a_second():
         revocations.is_revoked("x")
     now[0] = 1.5  # far less than the normal 5 s interval
     assert revocations.is_revoked("revoked") is True
+
+
+def test_405_lists_the_allowed_methods_and_the_preflight_is_cacheable(gateway, auth_header):
+    client = gateway.app.test_client()
+    refused = client.delete("/api/v1/teams", headers=auth_header)
+    assert refused.status_code == 405 and refused.headers["Allow"] == "GET, POST"
+    preflight = client.options("/api/v1/teams")
+    assert preflight.status_code == 204 and preflight.headers["Access-Control-Max-Age"] == "600"
+
+
+def test_the_gateway_puts_its_prefix_on_the_location_of_a_created_resource(gateway, auth_header):
+    FakeResponse.headers = {"Content-Type": "application/json", "Location": "/teams/7"}
+    FakeResponse.status_code = 201
+    try:
+        response = gateway.app.test_client().post("/api/v1/teams", json={}, headers=auth_header)
+    finally:
+        FakeResponse.headers = {"Content-Type": "application/json"}
+        FakeResponse.status_code = 200
+    assert response.headers["Location"] == "/api/v1/teams/7"

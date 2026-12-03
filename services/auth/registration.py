@@ -8,7 +8,7 @@ never leaves a half-created account behind.
 import uuid
 
 import requests
-from ase_common import JWT_TTL_SECONDS, DbError, error, issue_token
+from ase_common import JWT_TTL_SECONDS, DbError, created, error, issue_token
 from werkzeug.security import check_password_hash, generate_password_hash
 
 
@@ -45,17 +45,20 @@ def register_account(db, call_service, username: str, password: str):
             "/internal/players",
             json={"player_id": player_id, "username": username},
         )
-        created = response.status_code in {200, 201}
+        player_created = response.status_code in {200, 201}
     except requests.RequestException:
-        created = False
-    if not created:
+        player_created = False
+    if not player_created:
         return error(503, "could not create player, retry registration with the same credentials")
     db.update("credentials", credential["id"], {"registration_complete": True})
 
-    return {
-        "player_id": player_id,
-        "username": username,
-        "access_token": issue_token(player_id, username),
-        "token_type": "Bearer",
-        "expires_in": JWT_TTL_SECONDS,
-    }, 201
+    return created(
+        {
+            "player_id": player_id,
+            "username": username,
+            "access_token": issue_token(player_id, username),
+            "token_type": "Bearer",
+            "expires_in": JWT_TTL_SECONDS,
+        },
+        "/players/me",
+    )

@@ -11,7 +11,7 @@ XP nor duplicate rewards (US-25), and saved progress must survive a new login
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from email.utils import parsedate_to_datetime
+from datetime import datetime
 
 import pytest
 import requests
@@ -85,7 +85,7 @@ def test_concurrent_encounters_keep_progress_consistent(http, player):
 
     history = http.get(f"{GATEWAY_URL}/history", headers=player["headers"]).json()
     assert len(history) == PARALLEL
-    created = [parsedate_to_datetime(entry["created_at"]) for entry in history]
+    created = [datetime.fromisoformat(entry["created_at"]) for entry in history]
     assert created == sorted(created, reverse=True), "history must be newest first"
 
     collection = http.get(f"{GATEWAY_URL}/players/me/monsters", headers=player["headers"]).json()

@@ -1,5 +1,7 @@
 """Flask application factory shared by every microservice."""
 
+from datetime import date, datetime
+
 from flask import Flask, request
 from flask.json.provider import DefaultJSONProvider
 
@@ -20,6 +22,13 @@ class SafeJSONProvider(DefaultJSONProvider):
     `get_json(silent=True)`), not a RecursionError that becomes a 500."""
 
     sort_keys = False
+
+    @staticmethod
+    def default(value):
+        """Dates and times travel as ISO 8601 (RFC 3339), not as an HTTP-date."""
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        return DefaultJSONProvider.default(value)
 
     def loads(self, s, **kwargs):
         try:

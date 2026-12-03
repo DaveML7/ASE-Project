@@ -5,7 +5,7 @@ from .concurrency import run_concurrently
 from .config import CA_CERT, JWT_TTL_SECONDS, SERVICE_URLS
 from .db_client import DB, DbError
 from .decorators import owned_resource, with_json_body
-from .http import error
+from .http import created, error
 from .http_cache import cacheable_json
 from .keys import KeyError_, clear_cache, jwt_public_key, service_private_key
 from .parsing import json_object, parse_limit, require_string
@@ -33,6 +33,7 @@ __all__ = [
     "SecretError",
     "bearer_token",
     "cacheable_json",
+    "created",
     "call_service",
     "clear_cache",
     "collection_entry",

@@ -4,7 +4,6 @@ from uuid import UUID
 
 from ase_common import (
     DB,
-    DbError,
     collection_entry,
     create_app,
     error,
@@ -13,11 +12,10 @@ from ase_common import (
     with_json_body,
 )
 from flask import g, jsonify
+from player_creation import provision_player
 
 app = create_app("players")
 db = DB()
-
-STARTER_MONSTERS = 3
 
 
 def _collection(player_id: str) -> list[dict]:
@@ -45,49 +43,7 @@ def create_player(body):
         return error(400, "player_id must be a UUID")
     username = body["username"].strip()
 
-    def existing_response(player):
-        if player is None or player["username"] != username:
-            return error(409, "player identity already in use")
-        starters = db.select(
-            "player_monsters", player_id=player_id, source="starter", limit=STARTER_MONSTERS
-        )
-        return {
-            "player_id": player_id,
-            "username": username,
-            "starter_monsters": [row["monster_id"] for row in starters],
-        }
-
-    existing = db.get("players", player_id)
-    if existing is not None:
-        return existing_response(existing)
-
-    starters = db.catalogue()[:STARTER_MONSTERS]
-    operations = [
-        {
-            "op": "insert",
-            "table": "players",
-            "values": {"id": player_id, "username": username},
-        }
-    ]
-    operations += [
-        {
-            "op": "insert",
-            "table": "player_monsters",
-            "values": {"player_id": player_id, "monster_id": monster["id"], "source": "starter"},
-        }
-        for monster in starters
-    ]
-    try:
-        db.batch(operations)
-    except DbError as exc:
-        if exc.conflicts_with("players_pkey") or exc.conflicts_with("players_username_key"):
-            return existing_response(db.get("players", player_id))
-        raise
-    return {
-        "player_id": player_id,
-        "username": username,
-        "starter_monsters": [monster["id"] for monster in starters],
-    }, 201
+    return provision_player(db, player_id, username)
 
 
 @app.get("/internal/players/<player_id>/monsters")

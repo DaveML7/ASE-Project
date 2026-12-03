@@ -400,3 +400,33 @@ def test_every_401_carries_the_bearer_challenge():
     client = app.test_client()
     assert client.get("/no").headers["WWW-Authenticate"].startswith("Bearer")
     assert "WWW-Authenticate" not in client.get("/yes").headers
+
+
+def test_timestamps_are_iso_8601_and_204_has_no_content_type():
+    """Contract audit: jsonify wrote datetimes as HTTP-dates; a 204 carried text/html."""
+    from datetime import date, datetime, timezone
+
+    from ase_common import create_app, created
+    from flask import jsonify
+
+    app = create_app("probe7", required_keys=())
+
+    @app.get("/when")
+    def when():
+        return jsonify(
+            at=datetime(2026, 12, 3, 11, 56, 11, tzinfo=timezone.utc), day=date(2026, 1, 2)
+        )
+
+    @app.delete("/gone")
+    def gone():
+        return "", 204
+
+    @app.post("/new")
+    def new():
+        return created({"id": 7}, "/things/7")
+
+    client = app.test_client()
+    assert client.get("/when").json == {"at": "2026-12-03T11:56:11+00:00", "day": "2026-01-02"}
+    assert "Content-Type" not in client.delete("/gone").headers
+    response = client.post("/new")
+    assert response.status_code == 201 and response.headers["Location"] == "/things/7"

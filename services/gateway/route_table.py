@@ -46,5 +46,14 @@ def match(service: str, method: str, path: str) -> tuple[bool, bool]:
     return found, False
 
 
+def allowed_methods(service: str, path: str) -> list[str]:
+    """The methods the table allows on a path (for the `Allow` header of a 405)."""
+    methods: set[str] = set()
+    for allowed, pattern in _BY_SERVICE.get(service, ()):
+        if pattern.fullmatch(path):
+            methods |= allowed
+    return sorted(methods)
+
+
 def is_public(service: str, method: str, path: str) -> bool:
     return (service, path) in PUBLIC or (service in PUBLIC_GET_SERVICES and method == "GET")
