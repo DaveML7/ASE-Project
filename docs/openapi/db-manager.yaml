@@ -105,6 +105,40 @@ paths:
         '200': { description: Encounter rows for the player }
         '400': { description: "Invalid player ID, limit, or cursor" }
         '403': { description: Caller is not the history service }
+  /db/teams/{id}/with-slots:
+    get:
+      summary: One team and its members in slot order, in a single query (teams only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: "Team row plus member_ids" }
+        '400': { description: Invalid team id }
+        '403': { description: Caller is not the teams service }
+        '404': { description: Team not found }
+  /db/teams/with-slots:
+    post:
+      summary: Create a team and its members in one transaction; the per-player limit is enforced by the database (teams only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [player_id, name, member_ids]
+              properties:
+                player_id: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 40 }
+                member_ids: { type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: { type: integer, format: int64 } }
+      responses:
+        '201': { description: "Team ID, name and member IDs" }
+        '400': { description: Malformed request }
+        '409': { description: "Team limit reached (constraint teams_per_player_limit) or members not owned" }
+  /db/revoked_tokens/expired:
+    delete:
+      summary: Remove revocations whose token has expired anyway (auth only)
+      responses:
+        '200': { description: "Number of rows deleted" }
+        '403': { description: Caller is not the auth service }
   /db/teams/{id}/slots:
     put:
       summary: Replace team slots and optionally rename the team in one transaction (teams only)

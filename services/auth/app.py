@@ -19,7 +19,7 @@ from ase_common import (
     require_service,
 )
 from flask import abort, g, jsonify, request
-from werkzeug.security import check_password_hash, generate_password_hash
+from password_hashing import hash_password, verify_password
 
 audit = logging.getLogger("auth.audit")
 app = create_app("auth", required_keys=("service", "jwt_public", "jwt_private"))
@@ -27,7 +27,7 @@ db = DB()
 
 # Verified when the username does not exist, so a login costs the same whether or
 # not the account exists (no timing oracle for user enumeration).
-DUMMY_HASH = generate_password_hash(uuid.uuid4().hex)
+DUMMY_HASH = hash_password(uuid.uuid4().hex)
 
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 MIN_PASSWORD_LENGTH = 8
@@ -98,7 +98,7 @@ def login():
     )
     stored = rows[0]["password_hash"] if rows else DUMMY_HASH
     # An oversized password is checked against the dummy hash: same cost, always refused.
-    password_ok = check_password_hash(stored, password[: MAX_PASSWORD_LENGTH + 1])
+    password_ok = verify_password(stored, password[: MAX_PASSWORD_LENGTH + 1])
     password_ok = password_ok and len(password) <= MAX_PASSWORD_LENGTH
     if not rows or not password_ok:
         # Audit trail (STRIDE "repudiation"): who failed, from where, never the password.

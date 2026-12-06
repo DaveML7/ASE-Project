@@ -22,8 +22,8 @@ class TeamStore:
         return self._get_db()
 
     def load(self, team_id: int) -> dict | None:
-        """A team row by id, or None."""
-        return self.db.get("teams", team_id)
+        """A team row with its `member_ids` (one database call), or None."""
+        return self.db.team_with_members(team_id)
 
     def of_player(self, player_id: str) -> list[dict]:
         """The player's team rows, oldest first."""
@@ -50,7 +50,14 @@ class TeamStore:
         ]
 
     def payload(self, team: dict) -> dict:
-        """The client view of one team."""
+        """The client view of one team (no query when the members came with the team)."""
+        if "member_ids" in team:
+            return {
+                "id": team["id"],
+                "name": team["name"],
+                "member_ids": list(team["member_ids"]),
+                "max_size": TEAM_MAX_SIZE,
+            }
         return self.payloads([team])[0]
 
 

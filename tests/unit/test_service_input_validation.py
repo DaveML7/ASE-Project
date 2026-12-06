@@ -76,7 +76,7 @@ def test_passwords_have_a_maximum_length(auth):
 def test_an_unknown_user_costs_a_hash_check_like_a_known_one(auth, monkeypatch):
     calls = []
     monkeypatch.setattr(
-        auth, "check_password_hash", lambda stored, password: calls.append(stored) or False
+        auth, "verify_password", lambda stored, password: calls.append(stored) or False
     )
     auth.app.test_client().post("/auth/login", json={"username": "nobody", "password": "whatever1"})
     assert calls == [auth.DUMMY_HASH]
@@ -153,6 +153,9 @@ def test_values_are_trimmed_and_blank_faction_is_cleared(players):
 class TeamsDb:
     def get(self, table, row_id):
         return {"id": row_id, "player_id": PLAYER, "name": "t"}
+
+    def team_with_members(self, team_id):
+        return {"id": team_id, "player_id": PLAYER, "name": "t", "member_ids": []}
 
     def select(self, *args, **kwargs):
         return []

@@ -134,3 +134,33 @@ def test_token_answers_are_never_cached(auth_service):
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["Pragma"] == "no-cache"
+
+
+def test_password_hashes_take_turns_so_memory_stays_bounded(monkeypatch):
+    """Load test finding: parallel scrypt hashes (32 MiB each) got the auth workers killed for
+    lack of memory. However many requests arrive at once, a worker hashes one at a time."""
+    import threading
+    import time
+
+    import password_hashing
+
+    running, peak, lock = [0], [0], threading.Lock()
+
+    def slow_hash(password):
+        with lock:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        time.sleep(0.02)
+        with lock:
+            running[0] -= 1
+        return "hash"
+
+    monkeypatch.setattr(password_hashing, "generate_password_hash", slow_hash)
+    threads = [
+        threading.Thread(target=password_hashing.hash_password, args=("x",)) for _ in range(8)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert peak[0] == password_hashing.CONCURRENT_HASHES == 1

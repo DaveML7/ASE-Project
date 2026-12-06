@@ -127,6 +127,10 @@ class DB:
             "PUT", f"/db/teams/{team_id}/slots", json={"member_ids": member_ids, "name": name}
         )
 
+    def team_with_members(self, team_id: int) -> dict | None:
+        """A team row plus its `member_ids` (one database query), or None if it does not exist."""
+        return self._call("GET", f"/db/teams/{team_id}/with-slots", allow_404=True)
+
     def create_team(self, player_id: str, name: str, member_ids: list[int]) -> dict:
         """Create a team with its members atomically (limit enforced by the database)."""
         return self._call(

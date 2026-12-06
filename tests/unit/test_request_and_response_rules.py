@@ -172,3 +172,27 @@ def test_timestamps_are_iso_8601_and_204_has_no_content_type():
     assert "Content-Type" not in client.delete("/gone").headers
     response = client.post("/new")
     assert response.status_code == 201 and response.headers["Location"] == "/things/7"
+
+
+def test_an_oversized_body_is_refused_and_drained_from_the_connection():
+    """Attack-script finding: the unread rest of a refused body broke the next request on the
+    same keep-alive connection. The 413 now reads the rest of the body first."""
+    import io
+
+    from ase_common import create_app
+
+    app = create_app("probe11", required_keys=())
+
+    @app.post("/echo")
+    def echo():
+        return {"ok": True}
+
+    body = io.BytesIO(b"x" * 200_000)
+    response = app.test_client().post(
+        "/echo",
+        input_stream=body,
+        content_type="application/json",
+        headers={"Content-Length": "200000"},
+    )
+    assert response.status_code == 413 and response.json["error"] == "Request Entity Too Large"
+    assert body.read() == b"", "the whole body was consumed"

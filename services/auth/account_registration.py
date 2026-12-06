@@ -9,7 +9,7 @@ import uuid
 
 import requests
 from ase_common import JWT_TTL_SECONDS, DbError, created, error, issue_token
-from werkzeug.security import check_password_hash, generate_password_hash
+from password_hashing import hash_password, verify_password
 
 
 def register_account(db, call_service, username: str, password: str):
@@ -22,7 +22,7 @@ def register_account(db, call_service, username: str, password: str):
     rows = db.select("credentials", username=username, limit=1)
     if rows:
         credential = rows[0]
-        if credential["registration_complete"] or not check_password_hash(
+        if credential["registration_complete"] or not verify_password(
             credential["password_hash"], password
         ):
             return error(409, "username already taken")
@@ -33,7 +33,7 @@ def register_account(db, call_service, username: str, password: str):
                 {
                     "player_id": str(uuid.uuid4()),
                     "username": username,
-                    "password_hash": generate_password_hash(password),
+                    "password_hash": hash_password(password),
                     "registration_complete": False,
                 },
             )

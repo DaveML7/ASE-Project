@@ -53,6 +53,25 @@ def create_team(cursor, player_id: str, name: str, members: list[int]) -> dict:
     return _set_members(cursor, team, members, None)
 
 
+def team_with_members(cursor, team_id: int) -> dict | None:
+    """A team row plus its `member_ids` in slot order, in ONE query; None if it does not exist."""
+    cursor.execute(
+        sql.SQL(
+            """
+            SELECT t.*, coalesce(
+                       array_agg(s.player_monster_id ORDER BY s.slot) FILTER (WHERE s.id IS NOT NULL),
+                       '{{}}') AS member_ids
+            FROM {teams} AS t LEFT JOIN {slots} AS s ON s.team_id = t.id
+            WHERE t.id = %s
+            GROUP BY t.id
+            """
+        ).format(teams=table_ref("teams"), slots=table_ref("team_slots")),
+        [team_id],
+    )
+    row = cursor.fetchone()
+    return dict(row) if row else None
+
+
 def purge_expired_revocations(cursor) -> int:
     """Delete revoked-token entries whose token has expired anyway (they can never be
     presented again), so the table does not grow for ever. Returns how many were removed."""

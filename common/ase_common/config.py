@@ -14,7 +14,8 @@ BREAKER_FAILURES = int(os.getenv("BREAKER_FAILURES", "5"))
 BREAKER_RESET = float(os.getenv("BREAKER_RESET_SECONDS", "10"))
 
 # Reference-data cache.
-CATALOGUE_TTL = float(os.getenv("CATALOGUE_TTL_SECONDS", "30"))
+# The catalogue is seed data that no endpoint changes: refresh it every few minutes, not per call.
+CATALOGUE_TTL = float(os.getenv("CATALOGUE_TTL_SECONDS", "300"))
 CATALOGUE_RETRY = 5.0  # seconds before trying again after a failed refresh
 
 # User tokens.

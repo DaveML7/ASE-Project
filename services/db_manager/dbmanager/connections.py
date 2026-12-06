@@ -1,5 +1,6 @@
 """Connections: one thread-safe pool, and one transaction per request run as the caller's role."""
 
+import os
 from contextlib import contextmanager
 from threading import Lock
 
@@ -8,6 +9,11 @@ from psycopg2 import pool, sql
 from psycopg2.extras import RealDictCursor
 
 from .access_policy import role_for
+
+# One connection per request thread of this worker, all kept open: ThreadedConnectionPool closes
+# every connection returned above `minconn`, so a smaller minimum would mean a new TLS
+# connection to PostgreSQL for most requests under load.
+POOL_SIZE = max(1, int(os.getenv("THREADS", "4")))
 
 _pool: pool.ThreadedConnectionPool | None = None
 _lock = Lock()
@@ -21,8 +27,8 @@ def get_pool() -> pool.ThreadedConnectionPool:
             # libpq reads PGHOST/PGPORT/PGDATABASE/PGUSER from the env; the password
             # comes from the secrets volume, never from an environment variable.
             _pool = pool.ThreadedConnectionPool(
-                1,
-                10,
+                POOL_SIZE,
+                POOL_SIZE,
                 password=read_secret("POSTGRES_PASSWORD", min_length=16),
                 sslmode="verify-full",
                 sslrootcert="/run/app-config/ca.crt",

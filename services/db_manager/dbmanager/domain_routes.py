@@ -24,6 +24,18 @@ def _team_members(body: dict) -> list[int]:
     return members
 
 
+@bp.get("/db/teams/<team_id>/with-slots")
+@require_service("teams")
+def team_with_members(team_id: str):
+    """GET /db/teams/<id>/with-slots: one team and its members in a single query."""
+    team_id = validation.row_id("teams", team_id)
+    with transaction(g.caller) as cursor:
+        team = domain_operations.team_with_members(cursor, team_id)
+    if team is None:
+        abort(404, "team not found")
+    return jsonify(team)
+
+
 @bp.put("/db/teams/<team_id>/slots")
 @require_service("teams")
 def replace_team_slots(team_id: str):
