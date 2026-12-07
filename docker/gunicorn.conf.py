@@ -10,6 +10,21 @@ import gunicorn.util
 # Do not advertise the server software/version in the `Server` header.
 gunicorn.SERVER = "monster-tamers"
 
+# Where and how to listen: TLS with the certificate the init job gave this container, on the
+# port named by the environment (set in the image, overridable by compose).
+bind = f"0.0.0.0:{os.getenv('PORT', '5000')}"
+certfile = "/run/app-config/tls.crt"
+keyfile = "/run/app-config/tls.key"
+
+# Services mostly wait on the network (other services, the database), so each worker serves
+# several requests at once with threads.
+workers = int(os.getenv("WORKERS", "2"))
+threads = int(os.getenv("THREADS", "4"))
+
+# Logs go to the container's stdout/stderr (collected and rotated by Docker).
+accesslog = "-"
+errorlog = "-"
+
 # Hung or very slow requests are cut instead of holding a worker forever.
 timeout = int(os.getenv("GUNICORN_TIMEOUT", "30"))
 graceful_timeout = 20

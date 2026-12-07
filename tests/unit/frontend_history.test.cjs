@@ -41,6 +41,8 @@ function browser(fetch) {
       createElement() {
         const node = {
           children: [],
+          dataset: {},
+          style: {},
           className: "",
           _text: "",
           append(...items) {

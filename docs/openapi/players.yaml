@@ -1,44 +1,410 @@
 openapi: 3.0.3
 info:
   title: Players service (internal)
-  version: 0.1.0
+  version: 1.0.0
+  description: 'Owns the player profile, the progress (experience, level) and the personal collection
+    of monsters.
+
+
+    This API is reachable only inside the Docker network: clients use the public API of the gateway, which
+    forwards the request here with the same `Authorization` header. The service checks the user token
+    itself (signature, expiry, issuer, audience), so it is safe even if reached directly.
+
+
+    Errors always have the body `{"error", "message"}`. The full description of the game, errors, rate
+    limits and caching is in the gateway''s file.'
 servers:
-  - url: https://players:5002
+- url: https://players:5002
+  description: Inside the Docker network
+tags:
+- name: Players
+  description: The signed-in player's profile, progress and collection.
+- name: Service to service
+  description: Routes used by other services only.
+security:
+- bearerAuth: []
 paths:
   /players/me:
     get:
-      summary: Profile and progress
-      security: [{ bearerAuth: [] }]
+      tags:
+      - Players
+      operationId: getProfile
+      summary: Profile and progress of the signed-in player
       responses:
-        '200': { description: Player profile }
-        '404': { description: Profile not found }
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
     patch:
-      summary: Update avatar/faction
-      security: [{ bearerAuth: [] }]
+      tags:
+      - Players
+      operationId: updateProfile
+      summary: Change the avatar and the faction
+      description: 'Only `avatar` and `faction` can be changed; any other field is ignored. A `faction`
+        of
+
+        `null` clears it. Level and experience are changed only by encounters.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+            example:
+              avatar: wizard
+              faction: water
       responses:
-        '200': { description: Updated profile }
-        '400': { description: Invalid avatar or faction }
+        '200':
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileUpdated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /players/me/monsters:
     get:
-      summary: Player collection joined with catalogue data
+      tags:
+      - Players
+      operationId: getCollection
+      summary: The monsters the player owns
+      description: Each entry is a catalogue monster plus the player's own data (nickname, level).
       responses:
-        '200': { description: Collection }
+        '200':
+          description: The collection, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CollectionEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /internal/players:
     post:
-      summary: Create profile, progress and starter monsters (service identity of `auth` only)
+      tags:
+      - Service to service
+      operationId: createPlayer
+      summary: Create the player and the starter monsters (auth service only)
+      description: 'Called by the auth service while it registers an account. Idempotent: the same `player_id`
+        and `username` again answers `200` with the existing player, so a lost answer can be retried.'
+      security:
+      - serviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - player_id
+              - username
+              properties:
+                player_id:
+                  type: string
+                  format: uuid
+                username:
+                  type: string
+                  example: ash
       responses:
-        '201': { description: Player created with starter monsters }
-        '400': { description: Missing player_id or username }
-        '403': { description: "Missing, invalid or not-allowed service identity (or the owner's token is missing/for another player)" }
-        '409': { description: Player already exists }
+        '201':
+          description: Player and starter monsters created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerCreated'
+        '200':
+          description: The player already existed (retry); same body as `201`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The id is already used by a player with another name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /internal/players/{player_id}/monsters:
     get:
-      summary: Collection of any player, for peer services
+      tags:
+      - Service to service
+      operationId: getCollectionOf
+      summary: A player's collection, for the teams and encounters services
+      description: 'Needs the service token AND the owner''s own user token: a service can only read the
+        data of a player whose token it holds.'
+      security:
+      - serviceToken: []
+        bearerAuth: []
       parameters:
-        - { name: player_id, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: player_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
       responses:
-        '200': { description: Collection }
-        '403': { description: "Missing, invalid or not-allowed service identity (or the owner's token is missing/for another player)" }
+        '200':
+          description: The collection.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CollectionEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
+  headers:
+    WwwAuthenticate:
+      description: The authentication scheme to use (RFC 6750 section 3).
+      schema:
+        type: string
+        example: Bearer realm="monster-tamers"
+  responses:
+    BadRequest:
+      description: 'The request is malformed: not valid JSON, wrong type, missing or out-of-range field,
+        a NUL
+
+        character, or JSON nested too deeply. The message says what to fix.
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Bad Request
+            message: member_ids must be a list of integers
+    Forbidden:
+      description: The service token is missing, invalid, expired, or from a caller that is not allowed
+        here; or the owner's user token belongs to another player.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Forbidden
+            message: invalid service identity
+    NotFound:
+      description: 'The resource does not exist or belongs to another player (the two cases are
+
+        indistinguishable on purpose).
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Not Found
+            message: team not found
+    Unauthorized:
+      description: Missing, invalid, expired or revoked token.
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WwwAuthenticate'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unauthorized
+            message: invalid or expired token
+  schemas:
+    CollectionEntry:
+      description: A monster the player owns.
+      allOf:
+      - type: object
+        required:
+        - player_monster_id
+        - monster_id
+        - nickname
+        - level
+        properties:
+          player_monster_id:
+            type: integer
+            description: Id of this copy in the player's collection (use it in teams).
+            example: 1128
+          monster_id:
+            type: integer
+            description: Catalogue id.
+            example: 1
+          nickname:
+            type: string
+            nullable: true
+          level:
+            type: integer
+            minimum: 1
+            maximum: 100
+            example: 1
+      - type: object
+        required:
+        - name
+        - element
+        - hp
+        - attack
+        - defence
+        - rarity
+        - description
+        - image_url
+        properties:
+          name:
+            type: string
+          element:
+            type: string
+            enum:
+            - fire
+            - water
+            - nature
+            - air
+            - earth
+          hp:
+            type: integer
+          attack:
+            type: integer
+          defence:
+            type: integer
+          rarity:
+            type: string
+          description:
+            type: string
+          image_url:
+            type: string
+    Error:
+      type: object
+      description: The one error body of the whole API.
+      required:
+      - error
+      - message
+      properties:
+        error:
+          type: string
+          description: The HTTP reason phrase.
+          example: Not Found
+        message:
+          type: string
+          description: What went wrong and how to fix it. Never contains internal details.
+          example: team not found
+    PlayerCreated:
+      type: object
+      required:
+      - player_id
+      - username
+      - starter_monsters
+      properties:
+        player_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        starter_monsters:
+          type: array
+          description: Catalogue ids of the monsters the player received.
+          items:
+            type: integer
+    Profile:
+      type: object
+      required:
+      - player_id
+      - username
+      - avatar
+      - faction
+      - level
+      - xp
+      - monsters_owned
+      properties:
+        player_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          example: ash
+        avatar:
+          type: string
+          example: default
+        faction:
+          type: string
+          nullable: true
+          example: water
+        level:
+          type: integer
+          minimum: 1
+          description: Derived from the experience by the database.
+          example: 2
+        xp:
+          type: integer
+          minimum: 0
+          example: 45
+        monsters_owned:
+          type: integer
+          minimum: 0
+          example: 3
+    ProfileUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        avatar:
+          type: string
+          minLength: 1
+          maxLength: 40
+          example: wizard
+        faction:
+          type: string
+          nullable: true
+          maxLength: 40
+          example: water
+    ProfileUpdated:
+      type: object
+      required:
+      - player_id
+      - username
+      - avatar
+      - faction
+      - level
+      - xp
+      properties:
+        player_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        avatar:
+          type: string
+        faction:
+          type: string
+          nullable: true
+        level:
+          type: integer
+        xp:
+          type: integer
   securitySchemes:
-    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The `access_token` returned by `/auth/login` or `/auth/register`.
+    serviceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: A 60-second Ed25519-signed token naming the calling service (`iss`) and this service
+        (`aud`), verified with the caller's public key. Only the listed callers are accepted.

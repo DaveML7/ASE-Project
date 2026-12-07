@@ -165,3 +165,25 @@ Anything that must be all-or-nothing is one transaction in the db-manager (team 
 members, replacing members, an encounter with its reward and XP). Limits that parallel requests
 could race past are enforced by PostgreSQL itself: the per-player team limit is a trigger under a
 per-player advisory lock; usernames are unique and lower-case by constraint.
+
+## Data ownership
+
+Every table has exactly one owner service, which is the only one that normally writes it. The
+database enforces the rule: the owner's schema, a `NOLOGIN` role per service and generated grants
+(`tools/build_db_access.py`), so a service cannot read or write what the policy does not list, even
+with a bug in its code.
+
+| Owner | Schema | Tables | Rights of other services |
+| --- | --- | --- | --- |
+| auth | `auth_data` | `credentials` (encrypted hash), `revoked_tokens` | none |
+| players | `players_data` | `players`, `player_monsters` | encounters: insert `player_monsters` (reward) and add XP to `players` |
+| monsters | `monsters_data` | `monsters` | players and encounters: read |
+| teams | `teams_data` | `teams`, `team_slots` | none |
+| encounters | `encounters_data` | `encounter_templates`, `encounters` | history: read `encounters` |
+
+The two rights of the encounters service on the players' tables are the one deliberate exception:
+the result of an encounter, its reward and the experience must be saved **in one database
+transaction** (user story US-25, "protected from tampering or loss"). Splitting the data into
+separate database servers would turn that into a distributed transaction (a saga with
+compensation and a recovery job), so the project keeps one server with strictly separated
+schemas and roles, and every service reaches it only through the db-manager.

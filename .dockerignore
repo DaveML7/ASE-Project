@@ -1,21 +1,13 @@
-# Build context of the services (docker/Dockerfile, context "."): only what the images need.
-# Keeps the context small, avoids needless cache invalidation and accidental secrets
-# (this is NOT a secret-management mechanism: no secret lives in the repository anyway).
-.git
-.github
-.vscode
-.hypothesis
-.pytest_cache
-.ruff_cache
+# Build context of the microservice images (docker build -f services/<name>/Dockerfile .).
+# Everything is excluded, then only what the images need is let back in: a change to the docs,
+# the tests or another service never invalidates this service's build cache, and no stray file
+# (an .env, a key, a bundle) can end up in an image. This is NOT a secret-management mechanism:
+# no secret lives in the repository anyway.
+*
+!common/
+!services/
+!docker/gunicorn.conf.py
 **/__pycache__
 **/*.pyc
-.env
-.env.*
-docs
-tests
-tools
-frontend
-init
-db
-*.bundle
-*.zip
+**/test_*.py
+**/Dockerfile

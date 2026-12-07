@@ -12,35 +12,49 @@ const showSections = (signedIn) => {
   for (const id of PLAYER_SECTIONS) $(`${id}-section`).hidden = !signedIn;
   $("auth-section").hidden = signedIn;
   $("catalogue-section").hidden = false;
-  document.body?.classList.toggle("signed-in", signedIn);
   $("catalogue-title").textContent = signedIn ? "Every monster in the game" : "Monsters you can meet";
 };
 
-// One labelled number per characteristic: easier to compare than a sentence.
-function statLine(monster) {
-  const line = el("p", "stats");
-  const stats = [["HP", monster.hp], ["ATK", monster.attack], ["DEF", monster.defence]];
-  if (monster.level) stats.push(["Lv", monster.level]);
-  for (const [label, value] of stats) {
-    const stat = el("span", "stat");
-    stat.append(el("abbr", "", label), el("b", "", String(value)));
-    line.append(stat);
+// The largest value of each characteristic in the catalogue: a bar shows a monster against it.
+const statMaxima = { hp: 100, attack: 30, defence: 20 };
+function setStatMaxima(monsters) {
+  for (const key of Object.keys(statMaxima)) {
+    statMaxima[key] = Math.max(1, ...monsters.map((monster) => monster[key] || 0));
   }
-  return line;
 }
 
+// One labelled bar per characteristic: easier to compare than a sentence.
+function statBars(monster) {
+  const stats = el("div", "stats");
+  for (const [label, key] of [["HP", "hp"], ["ATK", "attack"], ["DEF", "defence"]]) {
+    const row = el("div", "stat");
+    const track = el("span", "bar");
+    const fill = el("span");
+    fill.style.width = `${Math.min(100, Math.round(((monster[key] || 0) / statMaxima[key]) * 100))}%`;
+    track.append(fill);
+    row.append(el("abbr", "", label), track, el("b", "", String(monster[key])));
+    stats.append(row);
+  }
+  return stats;
+}
+
+// A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars.
 function renderMonster(monster) {
   const card = el("div", "card");
   card.dataset.element = monster.element;
+  card.dataset.rarity = monster.rarity || "common";
   const img = el("img");
   img.src = imageUrl(monster.image_url);
-  img.alt = `${monster.name}`;
+  img.alt = `Portrait of ${monster.name}`;
   img.loading = "lazy";
-  img.width = img.height = 52;
+  img.width = img.height = 83;
   const text = el("div");
   const title = el("p", "title");
   title.append(el("span", "", monster.name), el("span", "element", monster.element));
-  text.append(title, statLine(monster));
+  const tags = el("p", "tags");
+  if (monster.rarity && monster.rarity !== "common") tags.append(el("span", "tag rarity", monster.rarity));
+  if (monster.level) tags.append(el("span", "tag", `Level ${monster.level}`));
+  text.append(title, tags, statBars(monster));
   card.append(img, text);
   return card;
 }
@@ -70,7 +84,7 @@ function renderHistoryEntry(entry) {
   return row;
 }
 
-// The encounter ticket: your team's power against what the wild monster demands.
+// The battle report: your team's score against what the wild monster demands.
 function renderResult(encounter) {
   const { outcome, details, progress } = encounter;
   const { score, threshold, team_power: teamPower } = details.resolution;
@@ -83,12 +97,14 @@ function renderResult(encounter) {
     el("span", "vs", `against ${details.wild_monster.name}`),
   );
 
+  const fills = [];
   const bar = (label, value, className) => {
     const line = el("div", "bar-label");
     line.append(el("span", "", label), el("span", "", String(value)));
     const track = el("div", `bar ${className}`);
     const fill = el("span");
-    fill.style.width = `${Math.round((value / peak) * 100)}%`;
+    fill.style.width = "0%";
+    fills.push([fill, `${Math.round((value / peak) * 100)}%`]);
     track.append(fill);
     const wrap = el("div");
     wrap.append(line, track);
@@ -103,9 +119,14 @@ function renderResult(encounter) {
   const reward = details.reward ? `New monster: ${details.reward.name}.` : "No new monster this time.";
   const foot = el("p", "ticket-foot", `+${progress.xp_gained} XP, now level ${progress.level}. ${reward}`);
   $("encounter-result").replaceChildren(head, bars, foot);
+  $("result-section").className = won ? "win" : "loss";
   $("result-section").hidden = false;
-  // On a narrow screen the result is below the controls: bring it into view (no animation if
-  // the player asked for reduced motion).
+  // The bars grow from zero once the report is on screen (no animation if motion is reduced,
+  // see the CSS); without a browser frame clock the final width is set at once.
+  const fill = () => fills.forEach(([node, width]) => (node.style.width = width));
+  if (globalThis.requestAnimationFrame) requestAnimationFrame(() => requestAnimationFrame(fill));
+  else fill();
+  // On a narrow screen the report is below the controls: bring it into view.
   const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   $("result-section").scrollIntoView?.({ behavior: still ? "auto" : "smooth", block: "nearest" });
 }

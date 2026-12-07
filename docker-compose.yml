@@ -19,9 +19,7 @@ x-service-health: &service_health
   retries: 6
 
 x-app: &app
-  build:
-    context: .
-    dockerfile: docker/Dockerfile
+  # every microservice has its own Dockerfile in services/<name>/ (build context: the repo root)
   restart: unless-stopped
   networks: [backend]
   # Hardening on top of the non-root user: no capabilities, no privilege gain,
@@ -92,10 +90,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db-manager}}
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      args: {SERVICE: db_manager}
+    build: {context: ., dockerfile: services/db_manager/Dockerfile}
     environment:
       SERVICE_NAME: db-manager
       PORT: 5010
@@ -117,7 +112,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: auth}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: auth}}
+    build: {context: ., dockerfile: services/auth/Dockerfile}
     environment: &svc_env
       SERVICE_NAME: auth
       PORT: 5001
@@ -127,7 +122,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: players}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: players}}
+    build: {context: ., dockerfile: services/players/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: players
@@ -138,7 +133,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: monsters}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: monsters}}
+    build: {context: ., dockerfile: services/monsters/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: monsters
@@ -149,7 +144,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: teams}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: teams}}
+    build: {context: ., dockerfile: services/teams/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: teams
@@ -160,7 +155,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: encounters}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: encounters}}
+    build: {context: ., dockerfile: services/encounters/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: encounters
@@ -171,7 +166,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: history}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: history}}
+    build: {context: ., dockerfile: services/history/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: history
@@ -182,7 +177,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: gateway}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: gateway}}
+    build: {context: ., dockerfile: services/gateway/Dockerfile}
     environment:
       # The gateway verifies user tokens with the PUBLIC key and may only ask the auth
       # service for the revocation list; it has no secret and no database access.

@@ -38,11 +38,23 @@ async function logout() {
 // ---- data: static things are fetched once per session, the rest only when it can have changed
 const cache = { catalogue: null, templates: null, collection: [], teams: [] };
 
+let catalogueFilter = "";
+
+// Draw the catalogue, only the monsters of the chosen element (a view filter, nothing is asked
+// to the server).
+function renderCatalogue() {
+  const shown = cache.catalogue.filter((monster) => !catalogueFilter || monster.element === catalogueFilter);
+  $("catalogue").replaceChildren(
+    ...(shown.length ? shown.map(renderMonster) : [el("p", "empty", "No monster of this element.")]),
+  );
+}
+
 async function loadCatalogue() {
   // Public and rarely changing: fetched once per page, revalidated by the browser with an ETag.
   if (cache.catalogue) return;
   cache.catalogue = await api("/monsters");
-  $("catalogue").replaceChildren(...cache.catalogue.map(renderMonster));
+  setStatMaxima(cache.catalogue);
+  renderCatalogue();
 }
 
 async function loadStatic() {
@@ -142,6 +154,15 @@ async function startEncounter() {
 }
 
 $("api-base-label").textContent = API_BASE;
+$("catalogue-filters").addEventListener("click", (event) => {
+  const chip = event.target.closest?.("[data-element]");
+  if (!chip || !cache.catalogue) return;
+  catalogueFilter = chip.dataset.element;
+  for (const other of $("catalogue-filters").querySelectorAll("[data-element]")) {
+    other.setAttribute("aria-pressed", String(other === chip));
+  }
+  renderCatalogue();
+});
 $("login").addEventListener("click", once("login", () => login(false)));
 $("register").addEventListener("click", once("register", () => login(true)));
 $("logout").addEventListener("click", once("logout", logout));

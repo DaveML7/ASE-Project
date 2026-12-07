@@ -29,6 +29,7 @@ jobs:
         run: |
           pip-audit -r requirements.txt
           pip-audit -r init/requirements.txt
+          for f in services/*/requirements.txt; do pip-audit -r $f; done
       - name: Unit tests (pytest)
         run: python -m pytest -q
       - name: Collections and backlog are in sync with their generators
@@ -36,7 +37,9 @@ jobs:
           python tests/api/build_collections.py
           python tools/build_backlog.py
           python tools/build_db_access.py
-          git diff --exit-code docs/postman docs/backlog.md docs/Monster_Tamers_Backlog_completed.xlsx db/app-access.sql
+          python tools/build_service_openapi.py
+          python tools/build_service_images.py
+          git diff --exit-code services/*/Dockerfile services/*/requirements.txt docs/openapi docs/postman docs/backlog.md docs/Monster_Tamers_Backlog_completed.xlsx db/app-access.sql
 
   stack:
     name: Build the architecture, run component/integration/performance tests, scan the images

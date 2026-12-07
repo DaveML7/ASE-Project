@@ -38,3 +38,20 @@ def test_every_route_the_gateway_forwards_is_documented():
             )
             missing += [(m, path) for m in methods if (m, path) not in described]
     assert not missing, f"forwarded by the gateway but not in gateway.yaml: {sorted(missing)}"
+
+
+def test_the_service_specifications_are_generated_from_the_gateway_one():
+    """The six service files are derived, not edited: they must equal the generator's output."""
+    import sys
+
+    sys.path.insert(0, str(pathlib.Path(__file__).parents[2] / "tools"))
+    import build_service_openapi as generator
+
+    gateway = yaml.safe_load((OPENAPI / "gateway.yaml").read_text())
+    for name in generator.SERVICES:
+        expected = yaml.safe_dump(
+            generator.build(name, gateway), sort_keys=False, width=100, allow_unicode=True
+        )
+        assert (
+            OPENAPI / f"{name}.yaml"
+        ).read_text() == expected, f"run tools/build_service_openapi.py ({name})"
