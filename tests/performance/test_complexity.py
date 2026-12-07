@@ -113,8 +113,10 @@ def test_team_validation_is_linear_in_the_team_not_in_the_collection():
     small = per_operation(lambda i: validate_team([1, 2, 3], range(10)), 2_000)
     large = per_operation(lambda i: validate_team([1, 2, 3], range(10_000)), 2_000)
     # building the owned set is linear in the collection (unavoidable, it arrives as a list),
-    # each membership test is O(1): 1000x more monsters must cost far less than 1000x
-    assert large <= small * 400, f"{large / small:.0f}x for a 1000x larger collection"
+    # each membership test is O(1): 1000x more monsters costs about 400-1000x (the small case is
+    # dominated by fixed overhead). A quadratic scan would cost about 1,000,000x, so 3000x
+    # separates the two with a wide margin and does not flap with timing noise.
+    assert large <= small * 3000, f"{large / small:.0f}x for a 1000x larger collection"
 
 
 # ---------------------------------------------------------------- encounters

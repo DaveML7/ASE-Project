@@ -56,11 +56,13 @@ def database_calls(request_id: str) -> int:
         text=True,
         timeout=60,
     ).stdout
-    # the periodic refill of a service's catalogue cache is not a cost of this request
+    # the periodic refills (a service's catalogue cache, the gateway's list of revoked tokens)
+    # may land on any request: they are not a cost of this one
+    periodic = ("GET /db/monsters?", "GET /db/revoked_tokens?")
     return sum(
         1
         for line in logs.splitlines()
-        if f"rid={request_id}" in line and "GET /db/monsters?" not in line
+        if f"rid={request_id}" in line and not any(refill in line for refill in periodic)
     )
 
 
@@ -97,6 +99,7 @@ def test_writing_requests_stay_within_their_database_budget(player):
         player, "POST", "/teams", json={"name": "x", "member_ids": player.members[:2]}
     )
     assert response.status_code == 201 and calls <= 2, f"POST /teams: {calls} calls"
+    player.get(f"{GATEWAY}/encounters")  # warm the catalogue cache a win reads for its reward
     response, calls = costed(
         player,
         "POST",

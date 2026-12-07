@@ -16,7 +16,7 @@ from ase_common import (
     retry_on_conflict,
     run_concurrently,
 )
-from encounter_resolution import XP_LOSS, XP_WIN, resolve_and_save  # noqa: F401 - XP_* re-exported
+from encounter_resolution import resolve_and_save
 from encounter_rules import REWARD_CHANCE
 from flask import g, jsonify
 

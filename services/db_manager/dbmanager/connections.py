@@ -38,6 +38,11 @@ def get_pool() -> pool.ThreadedConnectionPool:
         return _pool
 
 
+def act_as(cursor, service: str) -> None:
+    """Run the rest of the transaction with the privileges of `service`'s own role."""
+    cursor.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(role_for(service))))
+
+
 @contextmanager
 def transaction(caller: str | None = None):
     """A transaction whose statements run with the privileges of `caller`'s own role.
@@ -51,9 +56,7 @@ def transaction(caller: str | None = None):
     try:
         with connection.cursor(cursor_factory=RealDictCursor) as cursor:
             if caller is not None:
-                cursor.execute(
-                    sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(role_for(caller)))
-                )
+                act_as(cursor, caller)
             yield cursor
         connection.commit()
     except Exception:

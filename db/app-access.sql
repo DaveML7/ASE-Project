@@ -108,6 +108,7 @@ GRANT USAGE ON SEQUENCE players_data.player_monsters_id_seq TO svc_players;
 GRANT SELECT ON players_data.players TO svc_players;
 GRANT INSERT (avatar, faction, id, username) ON players_data.players TO svc_players;
 GRANT UPDATE (avatar, faction) ON players_data.players TO svc_players;
+GRANT UPDATE (xp) ON players_data.players TO svc_players;
 
 -- monsters
 GRANT USAGE ON SCHEMA monsters_data TO svc_monsters;
@@ -127,17 +128,12 @@ GRANT UPDATE (name) ON teams_data.teams TO svc_teams;
 GRANT DELETE ON teams_data.teams TO svc_teams;
 
 -- encounters
-GRANT USAGE ON SCHEMA encounters_data, monsters_data, players_data TO svc_encounters;
+GRANT USAGE ON SCHEMA encounters_data, monsters_data TO svc_encounters;
 GRANT SELECT ON encounters_data.encounter_templates TO svc_encounters;
 GRANT SELECT ON encounters_data.encounters TO svc_encounters;
 GRANT INSERT (details, outcome, player_id, team_id, template_id, wild_monster_id) ON encounters_data.encounters TO svc_encounters;
 GRANT USAGE ON SEQUENCE encounters_data.encounters_id_seq TO svc_encounters;
 GRANT SELECT ON monsters_data.monsters TO svc_encounters;
-GRANT SELECT ON players_data.player_monsters TO svc_encounters;
-GRANT INSERT (level, monster_id, nickname, player_id, source) ON players_data.player_monsters TO svc_encounters;
-GRANT USAGE ON SEQUENCE players_data.player_monsters_id_seq TO svc_encounters;
-GRANT UPDATE (xp) ON players_data.players TO svc_encounters;
-GRANT SELECT (id, xp, level) ON players_data.players TO svc_encounters;
 
 -- history
 GRANT USAGE ON SCHEMA encounters_data TO svc_history;

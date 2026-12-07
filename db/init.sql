@@ -17,7 +17,6 @@ CREATE TABLE players_data.players (
     faction     text,
     xp          integer NOT NULL DEFAULT 0 CHECK (xp >= 0),
     -- Derived, never written by services: level and xp cannot drift apart.
-    -- Keep the divisor in sync with XP_PER_LEVEL in services/encounters/app.py.
     level       integer GENERATED ALWAYS AS (1 + xp / 100) STORED,
     created_at  timestamptz NOT NULL DEFAULT now()
 );

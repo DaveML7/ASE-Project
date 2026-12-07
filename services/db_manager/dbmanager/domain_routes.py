@@ -4,8 +4,8 @@ for the service that needs it (teams, history, auth)."""
 from ase_common import json_object, require_service
 from flask import Blueprint, abort, g, jsonify, request
 
-from . import domain_operations, validation
-from .access_policy import authorize
+from . import domain_operations, encounter_results, validation
+from .access_policy import TABLES, authorize
 from .connections import transaction
 
 bp = Blueprint("domain", __name__)
@@ -88,3 +88,21 @@ def encounter_history():
         abort(400, "limit must be between 1 and 201")
     with transaction(g.caller) as cursor:
         return jsonify(domain_operations.encounter_history(cursor, player_id, before, limit))
+
+
+@bp.post("/db/encounters/resolution")
+@require_service("encounters")
+def record_encounter():
+    """POST /db/encounters/resolution: save an encounter and apply its result to the player."""
+    body = validation.require_object(request.get_json(silent=True), "body")
+    spec = TABLES["encounters"]
+    values = validation.write_values("encounters", spec, body.get("encounter"), spec.writable)
+    if set(values) != set(spec.writable) or not isinstance(values["details"], dict):
+        abort(400, "encounter must hold every field of an encounter, details being an object")
+    validation.row_id("players", values["player_id"])
+    reward = body.get("reward_monster_id")
+    if reward is not None:
+        reward = validation.row_id("monsters", reward)
+    with transaction(g.caller) as cursor:
+        result = encounter_results.record_encounter(cursor, values, reward)
+    return jsonify(result), 201

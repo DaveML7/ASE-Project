@@ -258,3 +258,51 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     assert http.get(f"{GATEWAY}/history/{newer['id']}", headers=other).status_code == 404
     detail = http.get(f"{GATEWAY}/history/{newer['id']}", headers=owner)
     assert detail.json()["details"] == operation["values"]["details"]
+
+
+def test_encounters_cannot_write_player_data_except_through_the_resolution(http):
+    """The encounters service has no write path to the players' tables of its own."""
+    player_id, owner = register(http)
+    headers = {"X-Service-Token": service_token("encounters", "db-manager")}
+    for operation in (
+        {"op": "increment", "table": "players", "id": player_id, "column": "xp", "by": 9999},
+        {
+            "op": "insert",
+            "table": "player_monsters",
+            "values": {"player_id": player_id, "monster_id": 1, "source": "reward"},
+        },
+    ):
+        denied = http.post(
+            f"{DB_MANAGER}/db/batch", headers=headers, json={"operations": [operation]}
+        )
+        assert denied.status_code == 403, denied.text
+    resolution = f"{DB_MANAGER}/db/encounters/resolution"
+    encounter = {
+        "player_id": player_id,
+        "team_id": 1,
+        "template_id": 1,
+        "wild_monster_id": 1,
+        "outcome": "loss",
+        "details": {"team": []},
+    }
+    # a loss cannot carry a reward, and the caller cannot pick the experience
+    assert (
+        http.post(
+            resolution, headers=headers, json={"encounter": encounter, "reward_monster_id": 2}
+        ).status_code
+        == 400
+    )
+    assert (
+        http.post(
+            resolution, headers=headers, json={"encounter": {**encounter, "xp": 9999}}
+        ).status_code
+        == 400
+    )
+    other = {"X-Service-Token": service_token("teams", "db-manager")}
+    assert http.post(resolution, headers=other, json={"encounter": encounter}).status_code == 403
+    me = http.get(f"{GATEWAY}/players/me", headers=owner).json()
+    assert me["xp"] == 0
+    done = http.post(resolution, headers=headers, json={"encounter": encounter})
+    assert done.status_code == 201, done.text
+    assert done.json()["player"]["xp"] == 5, "the amount comes from the players' side"
+    assert http.get(f"{GATEWAY}/players/me", headers=owner).json()["xp"] == 5

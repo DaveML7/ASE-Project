@@ -163,8 +163,12 @@ def test_only_the_owner_can_write_its_most_sensitive_tables():
         if caller != "auth":
             assert "credentials" not in text and "revoked_tokens" not in text
         assert "DELETE ON encounters_data" not in text, "history can never be erased"
-    assert "GRANT UPDATE (xp)" in granted("encounters")
-    assert "GRANT UPDATE (xp)" not in granted("players"), "only encounters can add experience"
+    assert "players_data" not in granted("encounters"), "the players' data has one writer"
+    assert "GRANT UPDATE (xp)" in granted(
+        "players"
+    ), "added by the players role, see encounter_results"
+    for caller in ("auth", "monsters", "teams", "encounters", "history"):
+        assert "GRANT UPDATE (xp)" not in granted(caller)
 
 
 def test_the_login_role_keeps_no_table_rights_of_its_own():

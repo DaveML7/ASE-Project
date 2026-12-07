@@ -257,7 +257,7 @@ integration and acceptance collections, concurrency test).
 - Given a restart of every container, When I log in again, Then all saved progress is still there.
 
 - **Dependencies:** US-05, US-12, US-19
-- **Implemented by:** encounters: atomic batch + `increment` op + retry; db: generated `level` column
+- **Implemented by:** db-manager: one transaction (encounter as encounters role, reward and `increment` as players role) + retry; db: generated `level` column
 - **Verified by:** pytest test_concurrent_encounters_keep_progress_consistent; test_encounters_service; acceptance 'US-25'; Postman 'client cannot choose the outcome'
 
 ### US-28 - Perform the main game actions through a simple interface

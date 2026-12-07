@@ -1,17 +1,16 @@
 """Resolving one encounter and persisting its consequences, without any HTTP concern.
 
-Everything the encounter changes (the result, an optional reward, the experience) is written
-in ONE database transaction; the rules themselves live in `encounter_rules`.
+This service writes only its own data (the encounter). What the result gives the player (the
+reward monster and the experience) is applied by the db-manager, in the same transaction and
+with the players' rights: the amounts are decided there, not here. The rules of the fight
+itself live in `encounter_rules`.
 """
 
 from ase_common import bearer_token, error, monster_public
 from encounter_rules import pick_reward, resolve
 
-XP_WIN = 20
-XP_LOSS = 5  # the level is derived from the XP by the database (db/init.sql)
 
-
-def snapshot(members: list[dict], wild: dict, template: dict, outcome: dict, xp: int) -> dict:
+def snapshot(members: list[dict], wild: dict, template: dict, outcome: dict) -> dict:
     """What is stored with the encounter: enough to explain the result forever."""
     return {
         "template": template["name"],
@@ -34,45 +33,7 @@ def snapshot(members: list[dict], wild: dict, template: dict, outcome: dict, xp:
             for member in members
         ],
         "resolution": outcome,
-        "xp_gained": xp,
-    }
-
-
-def operations(
-    player_id: str,
-    team_id: int,
-    template: dict,
-    wild: dict,
-    won: bool,
-    details: dict,
-    reward: dict | None,
-    xp: int,
-) -> list[dict]:
-    """The transaction: encounter row, optional reward, atomic XP increment."""
-    ops = [
-        {
-            "op": "insert",
-            "table": "encounters",
-            "values": {
-                "player_id": player_id,
-                "team_id": team_id,
-                "template_id": template["id"],
-                "wild_monster_id": wild["id"],
-                "outcome": "win" if won else "loss",
-                "details": details,
-            },
-        }
-    ]
-    if reward is not None:
-        ops.append(
-            {
-                "op": "insert",
-                "table": "player_monsters",
-                "values": {"player_id": player_id, "monster_id": reward["id"], "source": "reward"},
-            }
-        )
-    ops.append({"op": "increment", "table": "players", "id": player_id, "column": "xp", "by": xp})
-    return ops
+    }  # the db-manager adds `xp_gained` when it applies the result to the player
 
 
 def resolve_and_save(
@@ -85,7 +46,7 @@ def resolve_and_save(
     reward_chance: float,
     public,
 ):
-    """One attempt: read the collection, resolve, persist; (body, None) or (None, failure)."""
+    """One attempt: read the collection, resolve, save; (body, None) or (None, failure)."""
     collection_response = call_service(
         "players", "GET", f"/internal/players/{player_id}/monsters", user_token=bearer_token()
     )
@@ -99,8 +60,7 @@ def resolve_and_save(
 
     outcome = resolve(members, wild, template["difficulty"])
     won = outcome["success"]
-    xp = XP_WIN if won else XP_LOSS
-    details = snapshot(members, wild, template, outcome, xp)
+    details = snapshot(members, wild, template, outcome)
 
     reward = None
     if won:
@@ -111,8 +71,22 @@ def resolve_and_save(
         if reward is not None:
             details["reward"] = monster_public(reward)
 
-    results = db.batch(operations(player_id, team["id"], template, wild, won, details, reward, xp))
-    encounter, player = results[0], results[-1]
+    saved = db.record_encounter(
+        {
+            "player_id": player_id,
+            "team_id": team["id"],
+            "template_id": template["id"],
+            "wild_monster_id": wild["id"],
+            "outcome": "win" if won else "loss",
+            "details": details,
+        },
+        reward["id"] if reward is not None else None,
+    )
+    encounter, player = saved["encounter"], saved["player"]
     body = public(encounter)
-    body["progress"] = {"xp_gained": xp, "xp": player["xp"], "level": player["level"]}
+    body["progress"] = {
+        "xp_gained": encounter["details"]["xp_gained"],
+        "xp": player["xp"],
+        "level": player["level"],
+    }
     return body, None

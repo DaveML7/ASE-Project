@@ -50,6 +50,8 @@ def compose_available():
         ("players", "auth_data.accounts"),
         ("teams", "players_data.players"),
         ("encounters", "auth_data.accounts"),
+        ("encounters", "players_data.players"),
+        ("encounters", "players_data.player_monsters"),
         ("monsters", "teams_data.teams"),
         ("history", "auth_data.accounts"),
     ],

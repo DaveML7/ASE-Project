@@ -64,8 +64,8 @@ history must survive. The resolved team is snapshotted in `encounters.details`.
   which the init job only hands to allowed callers. There is no shared secret.
 * The db-manager maps the proven caller to a table/operation ACL: `monsters` can only read
   the catalogue, only `auth` touches credentials, and nobody can erase history.
-  Profile updates only write avatar/faction; `encounters` alone can increment XP or write
-  results. PostgreSQL requires verified TLS and an application login that does not own the schema.
+  Profile updates only write avatar/faction; `encounters` can only write encounters, and the
+  reward and XP of a result are applied by the db-manager with the *players* role. PostgreSQL requires verified TLS and an application login that does not own the schema.
 * Internal endpoints (`/internal/*`) need the service token AND the end user's own JWT,
   whose subject must own the resource: a service cannot read data of a player whose token
   it does not hold.
@@ -83,9 +83,11 @@ history must survive. The resolved team is snapshotted in `encounters.details`.
 Team edits lock the team row and replace the name and slots in one transaction.
 The persistence service also checks that all selected monsters belong to the team owner.
 
-`encounters` resolves an encounter and persists the result, the optional reward and the
-XP increase in **one** `db-manager` batch transaction. XP uses an atomic increment op
-(`xp = xp + n`), never read-modify-write. Two simultaneous wins may pick the same
+`encounters` resolves an encounter and sends it to `POST /db/encounters/resolution`. The
+`db-manager` saves, in **one** transaction, the encounter (as the encounters role), then the
+optional reward and the XP increase (as the players role, `SET LOCAL ROLE`). The amounts are
+decided there (20 for a win, 5 for a loss, a reward only with a win), not by the caller. XP uses
+an atomic increment (`xp = xp + n`), never read-modify-write. Two simultaneous wins may pick the same
 unowned reward: the unique constraint rejects the second, which re-reads the
 collection and retries (max 3 attempts). `tests/integration/test_progress_integrity.py`
 fires 12 parallel encounters and checks XP, history and rewards.
@@ -176,14 +178,18 @@ with a bug in its code.
 | Owner | Schema | Tables | Rights of other services |
 | --- | --- | --- | --- |
 | auth | `auth_data` | `credentials` (encrypted hash), `revoked_tokens` | none |
-| players | `players_data` | `players`, `player_monsters` | encounters: insert `player_monsters` (reward) and add XP to `players` |
+| players | `players_data` | `players`, `player_monsters` | none (a result's reward and XP are written with the players role, see below) |
 | monsters | `monsters_data` | `monsters` | players and encounters: read |
 | teams | `teams_data` | `teams`, `team_slots` | none |
 | encounters | `encounters_data` | `encounter_templates`, `encounters` | history: read `encounters` |
 
-The two rights of the encounters service on the players' tables are the one deliberate exception:
-the result of an encounter, its reward and the experience must be saved **in one database
-transaction** (user story US-25, "protected from tampering or loss"). Splitting the data into
-separate database servers would turn that into a distributed transaction (a saga with
-compensation and a recovery job), so the project keeps one server with strictly separated
-schemas and roles, and every service reaches it only through the db-manager.
+The encounters service has **no right at all** on the players' tables. The result of an encounter,
+its reward and the experience must still be saved **in one database transaction** (user story
+US-25, "protected from tampering or loss"), so `POST /db/encounters/resolution` does it in one
+transaction that switches role: the encounter row is written as `svc_encounters`, the reward and
+the experience as `svc_players`. The players' side decides the amounts (experience depends only on
+the outcome; only a win can carry a reward), and the database refuses anything the encounters role
+tries on the players' tables. Giving each service its own PostgreSQL server would turn this into a
+distributed transaction (a saga with compensation and a recovery job); schema-per-service with one
+role per service keeps the ownership boundary and the atomicity, and is a recognised pattern for
+a single deployment. What remains shared is the server (and its failures), not the tables.

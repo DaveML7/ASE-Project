@@ -264,7 +264,7 @@ STORIES = [
             "Given a restart of every container, When I log in again, Then all saved progress is still there.",
         ],
         "US-05, US-12, US-19",
-        "encounters: atomic batch + `increment` op + retry; db: generated `level` column",
+        "db-manager: one transaction (encounter as encounters role, reward and `increment` as players role) + retry; db: generated `level` column",
         "pytest test_concurrent_encounters_keep_progress_consistent; test_encounters_service; acceptance 'US-25'; Postman 'client cannot choose the outcome'",
         "Done",
     ),

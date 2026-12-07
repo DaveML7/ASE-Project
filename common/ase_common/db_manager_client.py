@@ -143,6 +143,17 @@ class DB:
         """Remove revoked-token entries that have expired (auth service only)."""
         return self._call("DELETE", "/db/revoked_tokens/expired")["deleted"]
 
+    def record_encounter(self, encounter: dict, reward_monster_id: int | None) -> dict:
+        """Save an encounter and apply its result to the player in one transaction.
+
+        Returns `{"encounter": row, "player": {"id", "xp", "level"}}`.
+        """
+        return self._call(
+            "POST",
+            "/db/encounters/resolution",
+            json={"encounter": encounter, "reward_monster_id": reward_monster_id},
+        )
+
     def batch(self, operations: list[dict]) -> list:
         """Run several operations in a single database transaction."""
         return self._call("POST", "/db/batch", json={"operations": operations})

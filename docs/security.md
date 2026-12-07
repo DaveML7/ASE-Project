@@ -62,7 +62,7 @@ permitted callers and the user-token public key. A compromised service can:
 * sign as itself only (it cannot impersonate another service or mint user tokens);
 * call only the endpoints whose owner granted its public key;
 * touch only the db tables and operations of its role (e.g. `monsters` reads the
-  catalogue; only `auth` reaches credentials; only `encounters` adds XP; history cannot be erased);
+  catalogue; only `auth` reaches credentials; XP changes only inside the resolution of an encounter, with the players role; history cannot be erased);
 * reach a player's data on an internal endpoint only while holding that player's own token.
 
 `/health` of every service answers only to the container's own loopback healthcheck (404
@@ -105,7 +105,7 @@ encounters) and by the unit tests of the encounters service.
   auth service is down the gateway keeps the last successful list. After startup, protected
   requests return `503` until the gateway has loaded its first list.
 * A compromised service can still do what its own role allows (for example `encounters`
-  can add XP). Rights are minimal but not zero; mTLS between services and network
+  can record an encounter for any player, which gives that player 20 or 5 XP and possibly one reward). Rights are minimal but not zero; mTLS between services and network
   policies in a service mesh would be the next hardening step.
 * Service tokens are valid for 60 s and carry a `jti`, but replay within that window is
   not tracked.

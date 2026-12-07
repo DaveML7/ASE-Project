@@ -133,6 +133,38 @@ paths:
         '201': { description: "Team ID, name and member IDs" }
         '400': { description: Malformed request }
         '409': { description: "Team limit reached (constraint teams_per_player_limit) or members not owned" }
+  /db/encounters/resolution:
+    post:
+      summary: Save an encounter and apply its result to the player in one transaction (encounters only)
+      description: |
+        The encounter row is written with the encounters role; the reward and the experience are
+        written with the players role, in the same transaction. The experience is decided here
+        (win 20, loss 5), never by the caller, and only a win may carry a reward.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [encounter]
+              properties:
+                encounter:
+                  type: object
+                  required: [player_id, team_id, template_id, wild_monster_id, outcome, details]
+                  properties:
+                    player_id: { type: string, format: uuid }
+                    team_id: { type: integer, format: int64 }
+                    template_id: { type: integer, format: int64 }
+                    wild_monster_id: { type: integer, format: int64 }
+                    outcome: { type: string, enum: [win, loss] }
+                    details: { type: object }
+                reward_monster_id: { type: integer, format: int64, nullable: true }
+      responses:
+        '201': { description: "`encounter` (the stored row, details with `xp_gained`) and `player` (id, xp, level)" }
+        '400': { description: "Malformed request, unknown outcome, reward on a loss, or extra fields" }
+        '403': { description: Caller is not the encounters service }
+        '404': { description: Player not found }
+        '409': { description: "Reward already owned (constraint player_monsters_player_id_monster_id_key)" }
   /db/revoked_tokens/expired:
     delete:
       summary: Remove revocations whose token has expired anyway (auth only)
