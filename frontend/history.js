@@ -2,6 +2,7 @@
 let historyRequest = 0;
 let historyBefore = "";
 
+// Empty the history list and forget its position.
 function clearHistory() {
   historyRequest++;
   historyBefore = "";
@@ -9,6 +10,7 @@ function clearHistory() {
   $("older-history").disabled = true;
 }
 
+// Fetch one page of the history (keyset pagination) and append it to the list.
 async function loadHistory(before = "") {
   const current = ++historyRequest;
   const token = state.token;

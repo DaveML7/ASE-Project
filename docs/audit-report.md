@@ -30,9 +30,9 @@ Scripts: `tools/pentest/`. Scope: this project only.
 
 ## Second round (white-box threat model, protocol and logic abuse)
 
-New scripts: `dbfuzz.py` (a *compromised* service talks to the db-manager with its real key:
+New scripts: `dbmanager_fuzz.py` (a *compromised* service talks to the db-manager with its real key:
 8640 mutated requests on every table and operation it may use, plus every right it must NOT
-have), `logic.py` (look-alike usernames, raw HTTP smuggling and oversize cases, concurrency on
+have), `business_logic_abuse.py` (look-alike usernames, raw HTTP smuggling and oversize cases, concurrency on
 limits).
 
 | # | Finding | Impact | Fix |

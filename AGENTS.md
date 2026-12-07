@@ -17,6 +17,7 @@ python tests/api/build_collections.py       # regenerate docs/postman (CI checks
 python tools/build_db_access.py             # regenerate db/app-access.sql from the policy
 python tools/build_service_openapi.py       # regenerate the six service OpenAPI files from gateway.yaml
 python tools/build_service_images.py        # regenerate services/*/Dockerfile and requirements.txt
+python tools/build_module_reference.py      # regenerate docs/module-reference.md from the docstrings
 bandit -q -r common services init -x 'services/*/test_*.py'   # static security analysis
 pip-audit -r requirements.txt               # vulnerable dependencies
 ```

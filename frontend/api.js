@@ -3,6 +3,7 @@ const API_BASE = "https://localhost:8443/api/v1";
 const state = { token: sessionStorage.getItem("token") || "" };
 
 const $ = (id) => document.getElementById(id);
+// Show a message in the status line (an error by default, so it is styled as one).
 const status = (message, error = true) => {
   $("status").textContent = message;
   $("status").className = error ? "error" : "muted";
@@ -10,6 +11,7 @@ const status = (message, error = true) => {
 
 const REQUEST_TIMEOUT_MS = 15000;
 
+// One call to the gateway: JSON in and out, the token added, errors turned into a readable message.
 async function api(path, { method = "GET", body, withHeaders = false } = {}) {
   const token = state.token;
   // A request that never answers must not freeze the page: cut it after a timeout.
@@ -51,6 +53,7 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
 // One request per action at a time: a double click must not start two encounters.
 // Buttons that manage their own state (pagination) opt out of the automatic re-enabling.
 const busy = new Set();
+// Wrap an action so a second click while it runs is ignored (and the button is disabled).
 function once(name, action, { manageButton = false } = {}) {
   return async (...args) => {
     if (busy.has(name)) return;
@@ -66,4 +69,5 @@ function once(name, action, { manageButton = false } = {}) {
   };
 }
 
+// The address of a monster's artwork, served by the gateway.
 const imageUrl = (path) => (path ? `${API_BASE}${path}` : "");

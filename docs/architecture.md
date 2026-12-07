@@ -22,14 +22,15 @@ as the cursor for older rows. Details use the stored snapshot, not the live team
 ## Persistence: one Postgres plus a db-manager
 
 * The course material allows the "Endpoint-based interaction" architectural smell,
-  which is exactly what a db-manager creates. One db-manager means one shared
-  schema and one application service that issues SQL.
+  which is exactly what a db-manager creates. One db-manager is the only application service that
+  issues SQL; each service has its own schema and role inside the one PostgreSQL server.
 * `db-manager` only accepts allowlisted tables/columns and parameterised values;
   callers cannot inject identifiers or statements.
-* `POST /db/batch` runs several operations in one transaction. This is what makes
-  "encounter resolved + reward granted + XP updated" atomic (US-19, US-12, US-25).
-* Trade-off: the database is a single point of failure and services sharing tables
-  reduce independence. Acceptable at this scale and documented as a deliberate choice.
+* `POST /db/encounters/resolution` makes "encounter resolved + reward granted + XP updated" atomic
+  (US-19, US-12, US-25): one transaction, the encounter written as the encounters role, the reward and
+  the XP as the players role. `POST /db/batch` runs several generic operations in one transaction.
+* Trade-off: the database server is a single point of failure. Acceptable at this scale and
+  documented as a deliberate choice (see "Data ownership" below).
 
 ## Database image and volume
 
@@ -112,11 +113,11 @@ Everything below lives once in `common/ase_common` and is used by every service.
 | Concern | Mechanism | Where |
 | --- | --- | --- |
 | A dependency is slow or down | **Circuit breaker** per target (5 failures, then 503 + `Retry-After`, one trial call after 10 s), separate connect (2 s) and read (10 s) timeouts, bounded **retry** only for safe calls (connection errors, and GET on 502/503/504) | `resilience.py` (`guarded_request`) |
-| Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `app.py` error handlers, `db_manager` |
+| Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `error_handlers.py`, `dbmanager/error_handlers.py` |
 | Reads of rarely changing data | **Cache-aside** with TTL, refresh under a lock (no stampede) and **stale-if-error**: the catalogue is still served while the database layer is down | `DB.catalogue()` |
-| Repeated work | service tokens are signed once per 40 s per audience; independent lookups (team + template) run concurrently on a bounded pool | `auth.py`, `concurrency.py` |
+| Repeated work | service tokens are signed once per 40 s per audience; independent lookups (team + template) run concurrently on a bounded pool | `service_identity.py`, `concurrent_calls.py` |
 | Memory growth | rate-limit table swept every window and hard-capped; caches hold a constant number of entries; gunicorn recycles workers (`max_requests` + jitter; off for the gateway, which keeps limiter state); containers have `mem_limit`, `pids_limit` and rotated logs | `rate_limiter.py`, `gunicorn.conf.py`, compose |
-| Bad input | one `json_object()` (non-object body is a 400, never a 500), one `parse_limit()`, explicit type checks instead of `str()` coercion | `http.py` |
+| Bad input | one `json_object()` (non-object body is a 400, never a 500), one `parse_limit()`, explicit type checks instead of `str()` coercion | `request_parsing.py` |
 | Following one request | `X-Request-ID` is created at the edge, forwarded on every internal call, echoed in the response and printed in the access log of each service | `request_context.py`, `app_factory.py`, `resilience.py` |
 
 Patterns in use: **application factory** (`create_app`), **decorator** (`require_jwt`,
@@ -126,7 +127,7 @@ stale-if-error**, **bulkhead** (per-service key material and per-caller database
 random generator in the game rules), **pure domain functions** (team and encounter rules
 are free of I/O and unit tested) and a single **route table** in the gateway.
 
-Proof: `tests/unit/test_resilience.py`, `tests/unit/test_input_hardening.py` and the live
+Proof: `tests/unit/test_resilience.py`, `tests/unit/test_service_input_validation.py` and the live
 `tests/integration/test_resilience_live.py`, which stops the db-manager and checks that
 failures are fast and the system recovers on its own.
 
@@ -136,8 +137,8 @@ failures are fast and the system recovers on its own.
   trust the signature and the 30-minute expiry (see security.md).
 * Monster artwork is an SVG rendered on demand instead of stored assets, so the
   repository stays asset-free.
-* Encounter outcomes use `random` for the roll. Determinism per encounter would be
-  needed for reproducibility; not required by the specification.
+* The roll and the reward come from the operating system's random source (`SystemRandom`), so they
+  cannot be predicted; the price is that an encounter cannot be replayed (not required).
 * Teams are limited to 3 monsters; raising the limit only changes
   `services/teams/team_rules.py` and the `team_slots.slot` constraint.
 

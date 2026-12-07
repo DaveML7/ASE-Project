@@ -280,6 +280,7 @@ def prune(spec: dict) -> dict:
 
 
 def _refs_of(node) -> set:
+    """The component references (`$ref`) found anywhere inside a schema node."""
     found: set = set()
     references(node, found)
     return found

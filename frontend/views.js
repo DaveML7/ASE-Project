@@ -8,6 +8,7 @@ function el(tag, className, text) {
 
 // The catalogue is public: it stays on the page when nobody is signed in.
 const PLAYER_SECTIONS = ["player", "team", "encounter", "collection", "history"];
+// Show or hide the sections that need a signed-in player.
 const showSections = (signedIn) => {
   for (const id of PLAYER_SECTIONS) $(`${id}-section`).hidden = !signedIn;
   $("auth-section").hidden = signedIn;
@@ -17,6 +18,7 @@ const showSections = (signedIn) => {
 
 // The largest value of each characteristic in the catalogue: a bar shows a monster against it.
 const statMaxima = { hp: 100, attack: 30, defence: 20 };
+// Remember the catalogue's largest value of each characteristic.
 function setStatMaxima(monsters) {
   for (const key of Object.keys(statMaxima)) {
     statMaxima[key] = Math.max(1, ...monsters.map((monster) => monster[key] || 0));

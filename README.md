@@ -270,6 +270,8 @@ one file per internal microservice).
 
 | Question | Document |
 | --- | --- |
+| What is the whole system, and how is each specification implemented? | [docs/system-description.md](docs/system-description.md) |
+| What does each module and function do? | [docs/module-reference.md](docs/module-reference.md) (generated from the docstrings) |
 | How is it built, who owns which data? | [docs/architecture.md](docs/architecture.md) |
 | What are the game rules? | [docs/game-rules.md](docs/game-rules.md) |
 | Does it meet every requirement of the course? | [docs/requirements-compliance.md](docs/requirements-compliance.md) |

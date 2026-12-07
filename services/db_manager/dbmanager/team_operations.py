@@ -1,4 +1,5 @@
-"""Operations that are more than one generic statement, each run inside the caller's transaction."""
+"""Team operations that are more than one generic statement, each run inside the caller's
+transaction: create a team with its members, replace its members, read a team with its members."""
 
 from flask import abort
 from psycopg2 import sql
@@ -70,46 +71,3 @@ def team_with_members(cursor, team_id: int) -> dict | None:
     )
     row = cursor.fetchone()
     return dict(row) if row else None
-
-
-def purge_expired_revocations(cursor) -> int:
-    """Delete revoked-token entries whose token has expired anyway (they can never be
-    presented again), so the table does not grow for ever. Returns how many were removed."""
-    cursor.execute(
-        sql.SQL("DELETE FROM {} WHERE expires_at < now()").format(table_ref("revoked_tokens"))
-    )
-    return cursor.rowcount
-
-
-def encounter_history(cursor, player_id: str, before: int | None, limit: int) -> list[dict]:
-    """A page of a player's encounters, newest first, after the cursor `before`.
-
-    Only the fields the list shows are read out of the JSON snapshot (the detail endpoint
-    reads the whole thing): a row is a few hundred bytes instead of a few kilobytes.
-    """
-    encounters = table_ref("encounters")
-    cursor.execute(
-        sql.SQL(
-            """
-            SELECT id, template_id, wild_monster_id, outcome, created_at,
-                   jsonb_build_object(
-                       'template', details->'template',
-                       'wild_monster', jsonb_build_object('name', details->'wild_monster'->'name'),
-                       'reward', jsonb_build_object('name', details->'reward'->'name'),
-                       'team', CASE WHEN jsonb_typeof(details->'team') = 'array' THEN (
-                           SELECT coalesce(jsonb_agg(jsonb_build_object('name', member->'name')),
-                                           '[]'::jsonb)
-                           FROM jsonb_array_elements(details->'team') AS member
-                       ) ELSE '[]'::jsonb END
-                   ) AS details
-            FROM {encounters}
-            WHERE player_id = %s AND (%s::bigint IS NULL OR (created_at, id) < (
-                SELECT created_at, id FROM {encounters} WHERE id = %s AND player_id = %s
-            ))
-            ORDER BY created_at DESC, id DESC
-            LIMIT %s
-            """
-        ).format(encounters=encounters),
-        [player_id, before, before, player_id, limit],
-    )
-    return cursor.fetchall()

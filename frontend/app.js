@@ -1,6 +1,7 @@
 // Minimal Monster Tamers client. No game logic here: every rule lives in the backend.
 // Scripts, in loading order: api.js, views.js, history.js, app.js.
 
+// Register or sign in, keep the token for this tab and show the player's data.
 async function login(register) {
   const username = $("username").value.trim();
   const password = $("password").value;
@@ -17,6 +18,7 @@ async function login(register) {
   }
 }
 
+// Revoke the token on the server and clear everything the page shows.
 async function logout() {
   // Revoke the token on the server (not just forget it), so a copied token stops working.
   if (state.token) {
@@ -49,6 +51,7 @@ function renderCatalogue() {
   );
 }
 
+// Fetch the public catalogue and draw it (works when signed out).
 async function loadCatalogue() {
   // Public and rarely changing: fetched once per page, revalidated by the browser with an ETag.
   if (cache.catalogue) return;
@@ -57,6 +60,7 @@ async function loadCatalogue() {
   renderCatalogue();
 }
 
+// Fetch the encounter templates once: they do not change while playing.
 async function loadStatic() {
   const [templates] = await Promise.all([api("/encounters"), loadCatalogue()]);
   cache.templates = templates;
@@ -68,6 +72,7 @@ async function loadStatic() {
   );
 }
 
+// Fetch and show the profile: level, experience, collection size.
 async function loadProfile() {
   const profile = await api("/players/me");
   const name = el("div", "name", profile.username);
@@ -80,11 +85,13 @@ async function loadProfile() {
   $("profile").replaceChildren(name, meta);
 }
 
+// Fetch and show the player's own monsters.
 async function loadCollection() {
   cache.collection = await api("/players/me/monsters");
   $("collection").replaceChildren(...cache.collection.map(renderMonster));
 }
 
+// Fetch and show the teams with the names of their members.
 async function loadTeams() {
   cache.teams = await api("/teams");
   $("teams").replaceChildren(
@@ -111,6 +118,7 @@ async function refresh({ profile = false, collection = false, teams = false, his
   }
 }
 
+// Load everything a signed-in player sees, in parallel.
 async function loadPlayer() {
   if (!state.token) return;
   try {
@@ -123,6 +131,7 @@ async function loadPlayer() {
   }
 }
 
+// Send the monsters ticked in the collection as a new team.
 async function createTeam() {
   try {
     // The collection is already on the page: no request needed to pick the first three.
@@ -136,6 +145,7 @@ async function createTeam() {
   }
 }
 
+// Ask the server to resolve an encounter, then show the battle report and refresh the progress.
 async function startEncounter() {
   try {
     const teamId = Number($("team-select").value);

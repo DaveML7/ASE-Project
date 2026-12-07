@@ -25,7 +25,7 @@ met and how it is checked. `tests/unit/test_course_requirements.py` keeps the st
 | Performance tests cover the core functionalities, gateway only | register, collection, catalogue, profile, team, encounter, history | Locust |
 | Tests verify the acceptance criteria (rules, ownership, outcomes, persistence) | acceptance collection and `tests/integration/` | CI |
 | Containers run in user mode | non-root `appuser` (uid 10001), `postgres` (uid 70), frontend uid 101; `cap_drop: ALL`, read-only root | `test_no_container_runs_as_root`, `test_application_containers_are_hardened` |
-| HTTPS between all services, self-signed certificates | the `init` job issues a CA and one certificate per service; TLS 1.3 only; certificates always verified | `test_tls_verification_is_never_switched_off...`, `test_pentest_regressions` |
+| HTTPS between all services, self-signed certificates | the `init` job issues a CA and one certificate per service; TLS 1.3 only; certificates always verified | `test_tls_verification_is_never_switched_off...`, `test_gateway_attack_regressions_live` |
 | Inputs sanitised, sensitive data encrypted in the database | validation in every service, AES-256-GCM columns, scrypt hashes | `test_service_input_validation`, `test_crypto`, `tools/pentest/*` |
 | OAuth2 with JWT; password credentials as in the Access Security lab | `/auth/login` (password grant, RFC 6749 4.3), EdDSA tokens (iss, aud, exp, jti), revocation, 401/403 | `test_gateway_hardening`, `test_service_identity`, acceptance |
 | Automatic static and dependency analysis; images without critical or high findings | Ruff, bandit, pip-audit (every requirements file), Trivy on all 11 images, Dependabot | CI jobs `quality` and `stack` |

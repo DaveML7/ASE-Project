@@ -128,7 +128,7 @@ DEDICATED_RIGHTS: dict[str, dict[str, set[str]]] = {
     "players": {"players": {"increment"}},
     "auth": {
         "revoked_tokens": {"delete"}
-    },  # purge of expired entries only (see domain_operations.py)
+    },  # purge of expired entries only (see revocation_cleanup.py)
 }
 
 ACTIONS = {"select", "insert", "update", "increment", "delete"}
