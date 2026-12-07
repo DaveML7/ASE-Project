@@ -1,7 +1,7 @@
 # Monster Tamers
 
 Backend for the ASE 2026/2027 "Monster Tamer" project: a microservice game backend
-(API gateway + 7 services + PostgreSQL) plus a minimal browser client.
+(an API gateway, six domain services, a db-manager and PostgreSQL) plus a minimal browser client.
 
 ## Get started
 
@@ -291,9 +291,10 @@ db/                schema + seed data baked into a postgres image
 frontend/          static client with its own Dockerfile (runs outside the backend network)
 docs/              OpenAPI, Postman collections, backlog, security and design notes, report material
 docs/requirements/ the course PDF and backlog spreadsheet this project implements
-tests/unit/        unit tests; tests/integration/ stack tests; tests/api/ collection generator
-tests/locust/      performance tests
-tools/             generator of the completed backlog
+tests/unit/        unit tests (Python and the frontend's Node tests)
+tests/integration/ tests against the running stack; tests/performance/ complexity tests
+tests/api/         generator of the Postman collections; tests/locust/ load tests
+tools/             generators (OpenAPI, images, database grants, backlog) and tools/pentest/ audit scripts
 ```
 
 ## Security

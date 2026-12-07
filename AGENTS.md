@@ -10,6 +10,7 @@ pip install -r requirements-dev.txt         # tools, pinned
 pip install ./common                        # the shared library
 ruff format . && ruff check .               # style, one configuration (ruff.toml)
 python -m pytest -q                         # unit tests (no Docker needed)
+node --test tests/unit/*.cjs                # frontend tests
 docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
 GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q          # + live tests
 python tests/api/build_collections.py       # regenerate docs/postman (CI checks it is in sync)
@@ -22,7 +23,9 @@ pip-audit -r requirements.txt               # vulnerable dependencies
 
 ## Rules
 * One responsibility per module; services own their data (own PostgreSQL schema and role) and talk
-  only through HTTPS APIs. Never read another service's tables.
+  only through HTTPS APIs. Never read another service's tables, and never write to it: an effect on
+  another service's data (an encounter's reward and XP) is applied by a db-manager transaction that
+  runs it with the owner's role (`encounter_results.py`), so the owner's rules decide the amounts.
 * Every input is validated in the service that receives it (not only at the gateway). Every error is
   the JSON shape `{"error", "message"}`; a client mistake is a 4xx, never a 500.
 * No secret, key or certificate in the repository or in an image: `init/` generates them at run time.

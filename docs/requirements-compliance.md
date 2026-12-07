@@ -7,7 +7,7 @@ met and how it is checked. `tests/unit/test_course_requirements.py` keeps the st
 
 | Requirement | Met by | Checked by |
 | --- | --- | --- |
-| Microservice architecture, `docker compose up` starts everything | 7 microservices (`gateway`, `auth`, `players`, `monsters`, `teams`, `encounters`, `history`), a `db-manager`, PostgreSQL and a one-shot `init` job in `docker-compose.yml` | CI builds and starts the stack; `test_the_backend_is_one_compose_file_with_a_microservice_each` |
+| Microservice architecture, `docker compose up` starts everything | the `gateway`, six domain microservices (`auth`, `players`, `monsters`, `teams`, `encounters`, `history`), the `db-manager`, PostgreSQL and a one-shot `init` job in `docker-compose.yml` | CI builds and starts the stack; `test_the_backend_is_one_compose_file_with_a_microservice_each` |
 | Each microservice: REST API, HTTPS, a data store | Flask services over TLS 1.3; each owns a PostgreSQL schema and role | `docs/openapi/*.yaml`, `test_db_isolation_live`, `tests/integration` |
 | README with Get started (install, build, run, main tests) | `README.md` | `test_the_readme_has_a_get_started...` |
 | Exact dependency versions | every `requirements.txt` pins `==` (transitive included) | `test_every_dependency_is_pinned...`, `pip-audit` in CI |

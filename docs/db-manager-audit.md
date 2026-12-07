@@ -31,7 +31,7 @@ The provisioning script is safe to rerun. It adds the registration-status column
 
 ## Verification and limits
 
-- **104 unit tests passed.** Ruff, Bandit, Compose configuration, YAML parsing, and `git diff --check` passed.
+- **104 unit tests passed** (at the time of this audit; the suite has grown since). Ruff, Bandit, Compose configuration, YAML parsing, and `git diff --check` passed.
 - **20 targeted integration tests passed** against a fresh, disposable Compose deployment. These include the 12-parallel-encounter check, concurrent team edits, logout across a gateway restart, and PostgreSQL-backed rollback and column checks. The migration was also rerun on that populated deployment and an existing test account could still log in.
 - The rest of the live suite, the performance suite, long-duration revocation growth, and an upgrade of an actual deployed volume were not checked. New team creation still uses a compensating delete; the atomic write here covers team edits. Teams reads still fetch team and slots separately.
 - Additional compatibility observation: the provisioned CA chain worked with the project's Python 3.12 containers and CA-verifying `curl`, but a strict Python 3.13 HTTPS client rejected the leaf certificate for a missing Authority Key Identifier. Existing certificate rotation was not changed as part of these fixes.
