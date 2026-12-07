@@ -127,7 +127,7 @@ STORIES = [
             "Given a won encounter with a reward, When it is saved, Then the reward and the result are stored in the same transaction.",
         ],
         "US-06, US-19",
-        "encounters: reward selection; db-manager: batch transaction, UNIQUE(player_id, monster_id)",
+        "encounters: reward selection; db-manager: resolution transaction, UNIQUE(player_id, monster_id)",
         "acceptance 'US-12'; pytest test_win_is_persisted_atomically...; test_reward_conflict_is_retried_and_succeeds; test_progress_integrity",
         "Done",
     ),

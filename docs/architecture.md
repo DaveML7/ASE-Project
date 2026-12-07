@@ -58,7 +58,7 @@ history must survive. The resolved team is snapshotted in `encounters.details`.
 * Credentials (username/password) are exchanged for an EdDSA-signed JWT (`POST /auth/login`),
   following the OAuth2 password-grant shape used in the Access Security lab.
 * The gateway validates the token before forwarding, and each service validates it
-  again in depth. Tokens are short-lived (`JWT_TTL_SECONDS`, default 1h).
+  again in depth. Tokens are short-lived (`JWT_TTL_SECONDS`, default 30 minutes).
 * Service-to-service identity is asymmetric (Ed25519): each service signs a 60-second
   token with its own private key and the callee verifies it with the caller's public key,
   which the init job only hands to allowed callers. There is no shared secret.

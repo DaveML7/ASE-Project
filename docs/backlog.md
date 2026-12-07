@@ -140,7 +140,7 @@ integration and acceptance collections, concurrency test).
 - Given a won encounter with a reward, When it is saved, Then the reward and the result are stored in the same transaction.
 
 - **Dependencies:** US-06, US-19
-- **Implemented by:** encounters: reward selection; db-manager: batch transaction, UNIQUE(player_id, monster_id)
+- **Implemented by:** encounters: reward selection; db-manager: resolution transaction, UNIQUE(player_id, monster_id)
 - **Verified by:** acceptance 'US-12'; pytest test_win_is_persisted_atomically...; test_reward_conflict_is_retried_and_succeeds; test_progress_integrity
 
 ### US-14 - Create a team using monsters from my collection

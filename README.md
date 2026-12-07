@@ -16,10 +16,13 @@ cd ASE-Project
 docker compose up
 ```
 
-In another terminal:
+When every container is *healthy* (`docker compose ps` shows nine services: `db`, `db-manager`,
+`auth`, `players`, `monsters`, `teams`, `encounters`, `history`, `gateway`; `init` has finished and
+exited) the backend is ready. In another terminal:
 
 ```bash
 curl -k https://localhost:8443/health
+# {"status":"ok"}
 ```
 
 What `docker compose up` does:
@@ -41,30 +44,87 @@ existing database created before the restricted PostgreSQL login, follow the
 
 ### Minimal API walkthrough
 
+Every step shows what you should see (values such as ids, tokens and the dice roll differ).
+
 ```bash
 API=https://localhost:8443/api/v1
 
-# register -> returns a JWT and creates the starter collection
-TOKEN=$(curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
-  -d '{"username":"ash","password":"pikachu123"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+# 1. register -> a JWT (valid 30 minutes) and the 3 starter monsters
+curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
+  -d '{"username":"ash","password":"pikachu123"}'
+# {"player_id":"9919ff08-...","username":"ash","access_token":"eyJhbGciOiJFZERTQSIs...",
+#  "token_type":"Bearer","expires_in":1800}
+TOKEN=<paste the access_token>
 
-# browse the catalogue (public) and your own monsters
-curl -ks $API/monsters | head -c 400
-curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me/monsters
+# 2. the catalogue is public; your own collection needs the token
+curl -ks $API/monsters | head -c 200
+# [{"id":1,"name":"Cinderpup","element":"fire","hp":45,"attack":14,"defence":6,"rarity":"common",...
+curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me/monsters | head -c 200
+# [{"player_monster_id":1,"monster_id":1,"name":"Cinderpup",...,"nickname":null,"level":1},...
 
-# create a team from the three starter monsters
-MINE=$(curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me/monsters \
-  | python3 -c 'import json,sys;print([m["player_monster_id"] for m in json.load(sys.stdin)][:3])')
+# 3. a team from the three starter monsters (ids 1, 2, 3 on a fresh database; use your own ids)
 curl -ks -X POST $API/teams -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d "{\"name\":\"Starter squad\",\"member_ids\":$MINE}"
+  -H 'Content-Type: application/json' -d '{"name":"Starter squad","member_ids":[1,2,3]}'
+# {"id":1,"name":"Starter squad","member_ids":[1,2,3],"max_size":3}      <- "id" is the team_id
 
-# start an encounter (the server decides the outcome), then read the history
+# 4. an encounter: the server rolls the dice and saves the result, the reward and the XP
 curl -ks -X POST $API/encounters -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"team_id":1,"template_id":1}'
+# {"id":1,"outcome":"loss","wild_monster_id":7,
+#  "details":{"template":"Forest Ambush","xp_gained":5,"difficulty":1,
+#             "resolution":{"team_power":66,"element_advantage":1.0,"score":78.33,
+#                           "threshold":79.0,"success":false},
+#             "team":[...your three monsters...],"wild_monster":{...}},
+#  "created_at":"2026-12-07T20:12:06+00:00",
+#  "progress":{"xp_gained":5,"xp":5,"level":1}}
+
+# 5. history (a summary per encounter) and profile (the progress is saved)
 curl -ks -H "Authorization: Bearer $TOKEN" $API/history
+# [{"id":1,"template_id":1,"wild_monster_id":7,"outcome":"loss","summary":{"template":"Forest Ambush",
+#   "wild_monster":"Sproutle","team":["Cinderpup","Flameox","Pyrelisk"],"reward":null},"created_at":"..."}]
+curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me
+# {"player_id":"...","username":"ash","avatar":"default","faction":null,"level":1,"xp":5,"monsters_owned":3}
+
+# 6. without a token every protected route answers 401 in the same JSON shape as every error
+curl -ks $API/players/me
+# {"error":"Unauthorized","message":"missing bearer token"}
 ```
 
-Log in again with `POST /auth/login` whenever the token expires (default 1 hour).
+**How to read an encounter.** `team_power` is the sum of attack x level of your monsters;
+`threshold` is how much the wild monster demands; `score` is the power times the element advantage
+and a random factor between 0.85 and 1.15. You win when `score >= threshold` (+20 XP and, with 50%
+chance, a new monster; otherwise +5 XP). The full rules are in [docs/game-rules.md](docs/game-rules.md).
+The level is `1 + xp / 100`. Run step 4 a few times: wins and losses both happen, and `progress`
+grows each time.
+
+A token expires after 30 minutes: log in again with `POST /auth/login`.
+
+### What happens inside one request
+
+Each request gets an id (`rid=...`) that every service writes to its log, so one action can be
+followed through the whole system:
+
+```bash
+docker compose logs --no-log-prefix gateway encounters teams players db-manager | grep rid=<id>
+```
+
+Starting an encounter (step 4) goes through these hops, all over HTTPS with a signed service token:
+
+1. **gateway** checks the JWT, the rate limit and the route, then forwards to `encounters`;
+2. **encounters** asks `teams` for the team and `players` for your collection (both need *your*
+   token, so a service cannot read another player's data), then resolves the fight;
+3. **encounters** sends the result to the **db-manager**, which in *one* database transaction writes
+   the encounter (with the encounters role) and then the reward and the XP (with the players role);
+4. the answer travels back, and the encounter is now in `history` and in `progress`.
+
+Useful commands to look around:
+
+```bash
+docker compose ps                        # one line per container, all "healthy"
+docker compose logs -f gateway           # access log of the only public service
+docker compose logs db-manager | tail    # every database request, with the id of the API call
+docker compose restart && curl ...       # the progress is still there (it lives in PostgreSQL)
+```
 
 ## Frontend (separate Docker container)
 
@@ -122,6 +182,21 @@ locust -f tests/locust/locustfile.py --host https://localhost:8443
 Every endpoint has one valid-input and one invalid-input request in `docs/postman/`.
 The collections are generated by `python tests/api/build_collections.py`.
 
+**What a green run looks like**
+
+| Command | Expected result |
+| --- | --- |
+| `python -m pytest -q` (no stack) | about 340 passed, about 70 skipped (the skipped ones need the stack) |
+| `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` (stack running) | about 410 passed, none skipped |
+| `newman run ...` | `failed` column `0` in the "assertions" row of the summary table |
+| `node --test tests/unit/*.cjs` | `# pass 11`, `# fail 0` |
+| `python tools/pentest/contract_audit.py` | `51 requests checked, 0 problem(s)` |
+
+Beyond the course tests there are audit scripts (`tools/pentest/`, see its README): black-box attacks,
+fuzzers that send thousands of malformed requests, and concurrency checks. The results and what
+they found are in [docs/audit-report.md](docs/audit-report.md); speed and complexity are in
+[docs/performance.md](docs/performance.md).
+
 Manual persistence check (US-03/US-25): play an encounter, run `docker compose restart`,
 log in again - level, XP, collection and history are unchanged.
 
@@ -158,10 +233,10 @@ log in again - level, XP, collection and history are unchanged.
 * `players` – profile, level/XP, personal collection, starter monsters.
 * `monsters` – public catalogue and generated SVG artwork.
 * `teams` – team creation/modification and the team rules.
-* `encounters` – encounter templates, resolution, rewards and progress updates.
+* `encounters` – encounter templates and the resolution of a fight; it writes only its own data (the db-manager applies the reward and the XP to the player).
 * `history` – read-only view of past encounters.
 * `db-manager` – the only component that talks SQL; validates table/column names and
-  offers a transactional batch endpoint. Domain services never touch PostgreSQL directly.
+  offers a transactional batch endpoint and the transaction that saves an encounter's result. Domain services never touch PostgreSQL directly.
 * `postgres` – single data store created by `db/init.sql`.
 * `init` – one-shot job that provisions secrets and TLS certificates per service.
 
@@ -190,6 +265,19 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 
 Full specifications: [docs/openapi/](docs/openapi) (`gateway.yaml` for the public API,
 one file per internal microservice).
+
+## Where to read what
+
+| Question | Document |
+| --- | --- |
+| How is it built, who owns which data? | [docs/architecture.md](docs/architecture.md) |
+| What are the game rules? | [docs/game-rules.md](docs/game-rules.md) |
+| Does it meet every requirement of the course? | [docs/requirements-compliance.md](docs/requirements-compliance.md) |
+| What are the endpoints, with examples and errors? | [docs/openapi/gateway.yaml](docs/openapi/gateway.yaml) |
+| How is it protected, and what could still go wrong? | [docs/security.md](docs/security.md), [THREAT_MODEL.md](THREAT_MODEL.md) |
+| What did the audits find and fix? | [docs/audit-report.md](docs/audit-report.md) |
+| Is it fast? | [docs/performance.md](docs/performance.md) |
+| Which user stories are done, and how are they tested? | [docs/backlog.md](docs/backlog.md) |
 
 ## Repository layout
 
