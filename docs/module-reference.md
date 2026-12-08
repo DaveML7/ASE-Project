@@ -13,7 +13,7 @@ Shared library of the Monster Tamers microservices.
 
 #### `common/ase_common/api_responses.py`
 
-One shape for every error response: {"error": <reason phrase>, "message": ...}.
+One shape for every error response: {"error": &lt;reason phrase>, "message": ...}.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
@@ -195,7 +195,7 @@ Secret loading with no built-in defaults.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | class | `SecretError` | A required secret is missing or unusable. |
-| function | `read_secret(name, min_length)` | Read a secret from `<NAME>_FILE`, else from the environment, and refuse weak values. |
+| function | `read_secret(name, min_length)` | Read a secret from `&lt;NAME>_FILE`, else from the environment, and refuse weak values. |
 
 #### `common/ase_common/security_headers.py`
 
@@ -230,7 +230,7 @@ URL helpers shared by every service.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `is_row_id(value)` | True for an integer that can be a primary key: 1 .. 2**63-1 (a bool is not an id). |
-| class | `RowIdConverter` | `<id:name>`: a positive 63-bit integer. Anything else (0, -1, 99999999999999999999) cannot name a resource, so the route simply does not match: a clean 404, never a database error. |
+| class | `RowIdConverter` | `&lt;id:name>`: a positive 63-bit integer. Anything else (0, -1, 99999999999999999999) cannot name a resource, so the route simply does not match: a clean 404, never a database error. |
 | method | `RowIdConverter.to_python(value)` | The id as an int; a value outside 1..2**63-1 does not match the route (404). |
 | method | `RowIdConverter.to_url(value)` | The id as it appears in a URL. |
 
@@ -363,7 +363,7 @@ players: profile, saved progress and the personal collection (US-03, US-06, US-0
 | --- | --- | --- |
 | function | `_collection(player_id)` | Player monsters joined with the (cached) catalogue. |
 | route | `POST /internal/players` | POST /internal/players (auth only): create the player and the starter monsters. |
-| route | `GET /internal/players/<player_id>/monsters` | GET /internal/players/<id>/monsters: a collection read by another service (owner token). |
+| route | `GET /internal/players/<player_id>/monsters` | GET /internal/players/&lt;id>/monsters: a collection read by another service (owner token). |
 | route | `GET /players/me` | GET /players/me: profile and progress of the caller. |
 | route | `PATCH /players/me` | PATCH /players/me: change the avatar and the faction. |
 | route | `GET /players/me/monsters` | GET /players/me/monsters: the caller's collection with each monster's characteristics. |
@@ -406,11 +406,11 @@ teams: create, modify and validate teams (US-14, US-15, US-16). Routes only: the
 | function | `_checked_members(body)` | (member_ids, None) for a valid team of the caller, else (None, error response). |
 | route | `GET /teams` | GET /teams: the caller's teams with their members. |
 | route | `POST /teams` | POST /teams: create a team from monsters the caller owns. |
-| route | `GET /teams/<id:team_id>` | GET /teams/<id>: one of the caller's teams. |
-| route | `PUT /teams/<id:team_id>` | PUT /teams/<id>: rename a team and replace its members. |
-| route | `DELETE /teams/<id:team_id>` | DELETE /teams/<id>: remove a team. |
-| route | `POST /teams/<id:team_id>/validate` | POST /teams/<id>/validate: check a stored team against the game rules. |
-| route | `GET /internal/teams/<id:team_id>` | GET /internal/teams/<id> (encounters only): a team for an encounter (owner's token). |
+| route | `GET /teams/<id:team_id>` | GET /teams/&lt;id>: one of the caller's teams. |
+| route | `PUT /teams/<id:team_id>` | PUT /teams/&lt;id>: rename a team and replace its members. |
+| route | `DELETE /teams/<id:team_id>` | DELETE /teams/&lt;id>: remove a team. |
+| route | `POST /teams/<id:team_id>/validate` | POST /teams/&lt;id>/validate: check a stored team against the game rules. |
+| route | `GET /internal/teams/<id:team_id>` | GET /internal/teams/&lt;id> (encounters only): a team for an encounter (owner's token). |
 
 #### `services/teams/team_rules.py`
 
@@ -451,7 +451,7 @@ encounters: browse, start and read encounters (US-17..US-20). Routes only; the w
 | route | `GET /encounters` | The encounter templates, each with its wild monster. |
 | function | `_resolve(team, template, wild)` | One attempt at resolving and saving the encounter (see `resolve_and_save`). |
 | route | `POST /encounters` | POST /encounters: resolve an encounter for one of the caller's teams and save the result. |
-| route | `GET /encounters/<id:encounter_id>` | GET /encounters/<id>: one of the player's own encounters, with its full snapshot. |
+| route | `GET /encounters/<id:encounter_id>` | GET /encounters/&lt;id>: one of the player's own encounters, with its full snapshot. |
 
 #### `services/encounters/encounter_resolution.py`
 
@@ -488,7 +488,7 @@ history: read-only view of a player's past encounters (US-23, US-24).
 | function | `_public(encounter, details)` | The list view of an encounter: ids, outcome and a short summary of its snapshot. |
 | function | `_cursor(value)` | The `before` query parameter as an encounter id, or None if it cannot be one. |
 | route | `GET /history` | GET /history: the player's encounters, newest first, paged by a `Link: rel="next"` header. |
-| route | `GET /history/<id:encounter_id>` | GET /history/<id>: one encounter of the player with its full snapshot. |
+| route | `GET /history/<id:encounter_id>` | GET /history/&lt;id>: one encounter of the player with its full snapshot. |
 
 ## db-manager (entry point)
 
@@ -648,12 +648,12 @@ Generic table routes of the db-manager: select, count, insert, update, delete.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `db_endpoint(action)` | Only known services, and only for the table/operation their role allows. |
-| route | `GET /db/<table>` | GET /db/<table>: rows matching the filters in the query string. |
-| route | `GET /db/<table>/count` | GET /db/<table>/count: number of matching rows. |
-| route | `GET /db/<table>/<row_id>` | GET /db/<table>/<id>: one row, or 404. |
-| route | `POST /db/<table>` | POST /db/<table>: insert one row. |
-| route | `PATCH /db/<table>/<row_id>` | PATCH /db/<table>/<id>: change the updatable columns of one row. |
-| route | `DELETE /db/<table>/<row_id>` | DELETE /db/<table>/<id>: remove one row, or 404. |
+| route | `GET /db/<table>` | GET /db/&lt;table>: rows matching the filters in the query string. |
+| route | `GET /db/<table>/count` | GET /db/&lt;table>/count: number of matching rows. |
+| route | `GET /db/<table>/<row_id>` | GET /db/&lt;table>/&lt;id>: one row, or 404. |
+| route | `POST /db/<table>` | POST /db/&lt;table>: insert one row. |
+| route | `PATCH /db/<table>/<row_id>` | PATCH /db/&lt;table>/&lt;id>: change the updatable columns of one row. |
+| route | `DELETE /db/<table>/<row_id>` | DELETE /db/&lt;table>/&lt;id>: remove one row, or 404. |
 
 #### `services/db_manager/dbmanager/team_operations.py`
 
@@ -673,8 +673,8 @@ Routes of the teams service that need one transaction: create a team, replace it
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_team_members(body)` | The `member_ids` of a team request: 1-3 distinct, valid player-monster ids. |
-| route | `GET /db/teams/<team_id>/with-slots` | GET /db/teams/<id>/with-slots: one team and its members in a single query. |
-| route | `PUT /db/teams/<team_id>/slots` | PUT /db/teams/<id>/slots: rename a team and replace its members in one transaction. |
+| route | `GET /db/teams/<team_id>/with-slots` | GET /db/teams/&lt;id>/with-slots: one team and its members in a single query. |
+| route | `PUT /db/teams/<team_id>/slots` | PUT /db/teams/&lt;id>/slots: rename a team and replace its members in one transaction. |
 | route | `POST /db/teams/with-slots` | POST /db/teams/with-slots: create a team and its members in one transaction. |
 
 #### `services/db_manager/dbmanager/validation.py`
@@ -689,7 +689,7 @@ Checks on everything a caller sends before any SQL is built. Pure: no database a
 | function | `row_id(table, value)` | A valid row id (a UUID for players, a positive 63-bit integer elsewhere), or a 400. |
 | function | `check_columns(table_name, columns, allowed)` | Abort with 400 if any column is not in the allowed set. |
 | function | `write_values(table_name, spec, values, allowed)` | The values of an insert or update after checking columns, types and sizes. |
-| function | `_filter(table_name, spec, key, value)` | One filter from a `<op>.<column>=value` query parameter. |
+| function | `_filter(table_name, spec, key, value)` | One filter from a `&lt;op>.&lt;column>=value` query parameter. |
 | function | `parse_filters(table_name, spec, params)` | All the filters of a query string, checked against the table's filterable columns. |
 | function | `parse_query(table_name, spec, params)` | A full query (filters, order_by, limit) from the query string; limit is capped. |
 | function | `increment_args(table_name, spec, column, by)` | The (column, amount) of an increment after checking the column and the size of the amount. |
@@ -797,7 +797,7 @@ Generate docs/module-reference.md: every module, its purpose and each function, 
 | function | `signature(node)` | `name(arguments)` without annotations, to keep the table readable. |
 | function | `python_rows(tree)` | (kind, name, description) of each top-level function and class and its methods. |
 | function | `javascript_rows(text)` | (kind, name, description) of each top-level JS function, from the `//` comment above it. |
-| function | `escape(text)` | Text safe inside a Markdown table cell. |
+| function | `escape(text)` | Text safe inside a Markdown table cell (no stray HTML tag, no column break). |
 | function | `module_section(path)` | The Markdown block of one module. |
 | function | `modules_in(folder)` | The source modules directly in `folder` (no tests, caches or package markers). |
 | function | `main()` | Write docs/module-reference.md. |
@@ -809,7 +809,7 @@ Generate each microservice's Dockerfile and requirements.txt (one pair per servi
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `requirements(name)` | The pinned dependencies of one service: the shared set, plus the database driver if needed. |
-| function | `main()` | Write `Dockerfile` and `requirements.txt` into every services/<folder>/. |
+| function | `main()` | Write `Dockerfile` and `requirements.txt` into every services/&lt;folder>/. |
 
 #### `tools/build_service_openapi.py`
 
@@ -821,7 +821,7 @@ Generate the OpenAPI file of each microservice from the gateway's one.
 | function | `prune(spec)` | Keep only the components the paths use, directly or through other components. |
 | function | `_refs_of(node)` | The component references (`$ref`) found anywhere inside a schema node. |
 | function | `build(name, gateway)` | The OpenAPI document of one service. |
-| function | `main()` | Write one `<service>.yaml` per microservice next to the gateway's file. |
+| function | `main()` | Write one `&lt;service>.yaml` per microservice next to the gateway's file. |
 
 ## Audit scripts
 

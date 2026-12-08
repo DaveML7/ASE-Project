@@ -142,8 +142,8 @@ def javascript_rows(text: str) -> list[tuple[str, str, str]]:
 
 
 def escape(text: str) -> str:
-    """Text safe inside a Markdown table cell."""
-    return text.replace("|", "\\|")
+    """Text safe inside a Markdown table cell (no stray HTML tag, no column break)."""
+    return text.replace("|", "\\|").replace("<", "&lt;")
 
 
 def module_section(path: pathlib.Path) -> str:
@@ -159,10 +159,13 @@ def module_section(path: pathlib.Path) -> str:
         tree = ast.parse(path.read_text())
         purpose = first_paragraph(ast.get_docstring(tree))
         rows = python_rows(tree)
-    lines = [f"#### `{relative}`", "", purpose, ""]
+    lines = [f"#### `{relative}`", "", purpose.replace("<", "&lt;"), ""]
     if rows:
         lines += ["| Kind | Name | What it does |", "| --- | --- | --- |"]
-        lines += [f"| {kind} | `{escape(name)}` | {escape(text)} |" for kind, name, text in rows]
+        lines += [
+            f"| {kind} | `{name.replace('|', chr(92) + '|')}` | {escape(text)} |"
+            for kind, name, text in rows
+        ]
         lines.append("")
     return "\n".join(lines)
 

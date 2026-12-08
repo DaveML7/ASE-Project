@@ -270,6 +270,7 @@ one file per internal microservice).
 
 | Question | Document |
 | --- | --- |
+| (Italiano) What does the project ask, how was each delivery met, which problems were solved? | [docs/descrizione-sistema-it.md](docs/descrizione-sistema-it.md) |
 | What is the whole system, and how is each specification implemented? | [docs/system-description.md](docs/system-description.md) |
 | What does each module and function do? | [docs/module-reference.md](docs/module-reference.md) (generated from the docstrings) |
 | How is it built, who owns which data? | [docs/architecture.md](docs/architecture.md) |
