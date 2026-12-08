@@ -20,6 +20,10 @@ def provisioned(tmp_path, monkeypatch):
     return module, tmp_path
 
 
+OWNERS = ["auth", "players", "monsters", "teams", "encounters"]
+SERVER_PASSWORDS = ("postgres_password", "db_app_password")
+
+
 def names(directory):
     return {path.name for path in directory.iterdir()}
 
@@ -42,7 +46,7 @@ def test_every_service_gets_only_what_it_needs(provisioned):
     assert names(root / "teams") == tls | {"service.key", "jwt_public.pem", "encounters.pub"}
     assert names(root / "db-manager") == tls | {
         "data_encryption_key",
-        "db_app_password",
+        *(f"db_app_password_{owner}" for owner in OWNERS),
         "auth.pub",
         "players.pub",
         "monsters.pub",
@@ -50,7 +54,8 @@ def test_every_service_gets_only_what_it_needs(provisioned):
         "encounters.pub",
         "history.pub",
     }
-    assert names(root / "db") == tls | {"postgres_password", "db_app_password"}
+    for owner in OWNERS:  # one server per data-owning service, each with its own two passwords
+        assert names(root / f"db-{owner}") == tls | {"postgres_password", "db_app_password"}
 
 
 def test_no_shared_secret_exists_any_more(provisioned):
@@ -95,9 +100,11 @@ def test_public_keys_match_the_callers_private_keys(provisioned):
 
 def test_secrets_are_random_and_distinct(provisioned):
     _, root = provisioned
-    app_password = (root / "db-manager" / "db_app_password").read_text()
-    assert app_password == (root / "db" / "db_app_password").read_text()
-    assert app_password != (root / "db" / "postgres_password").read_text()
+    app_password = (root / "db-manager" / "db_app_password_players").read_text()
+    assert app_password == (root / "db-players" / "db_app_password").read_text()
+    assert app_password != (root / "db-players" / "postgres_password").read_text()
+    passwords = {(root / f"db-{o}" / name).read_text() for o in OWNERS for name in SERVER_PASSWORDS}
+    assert len(passwords) == 2 * len(OWNERS), "no two servers (or roles) share a password"
     assert app_password != (root / "db-manager" / "data_encryption_key").read_text()
     assert len(app_password) >= 32
     keys = {
@@ -128,7 +135,7 @@ def test_rerun_keeps_existing_keys(provisioned):
     assert before == {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("service", ["auth", "db"])
+@pytest.mark.parametrize("service", ["auth", "db-players", "db-encounters"])
 def test_certificates_chain_to_the_ca_and_name_the_service(provisioned, service):
     _, root = provisioned
     ca = x509.load_pem_x509_certificate((root / service / "ca.crt").read_bytes())

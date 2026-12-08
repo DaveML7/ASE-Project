@@ -13,5 +13,5 @@ bp = Blueprint("auth_routes", __name__)
 @require_service("auth")
 def purge_revocations():
     """DELETE /db/revoked_tokens/expired: remove the revocations whose token has expired."""
-    with transaction(g.caller) as cursor:
+    with transaction(g.caller, "auth") as cursor:
         return jsonify(deleted=revocation_cleanup.purge_expired_revocations(cursor))

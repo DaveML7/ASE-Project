@@ -1,11 +1,12 @@
 """The transactional batch endpoint: several generic operations, validated and authorised first,
-executed afterwards in a single database transaction."""
+executed afterwards in a single database transaction (so all on the same server: a batch that
+spans two services' data would need the two-phase commit and is refused)."""
 
 from ase_common import require_service
 from flask import Blueprint, abort, g, jsonify, request
 
-from . import repository, validation
-from .access_policy import CALLERS, TABLES, authorize
+from . import references, repository, validation
+from .access_policy import CALLERS, TABLES, authorize, server_for
 from .connections import transaction
 
 bp = Blueprint("batch", __name__)
@@ -29,8 +30,15 @@ def batch():
         authorize(g.caller, table, name)
         plan.append((name, table, _arguments(name, table, operation)))
 
+    servers = {server_for(table) for _, table, _ in plan}
+    if len(servers) != 1:
+        abort(400, "a batch may only touch the tables of one service")
+    for name, table, args in plan:
+        if name == "insert":
+            references.check_references(table, args[0])
+
     results = []
-    with transaction(g.caller) as cursor:
+    with transaction(g.caller, servers.pop()) as cursor:
         for name, table, args in plan:
             result = HANDLERS[name](cursor, table, *args)
             if result is None or result is False:  # update/increment: None; delete: False

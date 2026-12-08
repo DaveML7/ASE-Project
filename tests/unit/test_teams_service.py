@@ -219,5 +219,5 @@ def test_the_sql_trigger_and_the_service_agree_on_the_team_limit():
 
     from team_rules import TEAMS_PER_PLAYER
 
-    init = (pathlib.Path(__file__).parents[2] / "db" / "init.sql").read_text()
+    init = (pathlib.Path(__file__).parents[2] / "db" / "schema" / "teams.sql").read_text()
     assert re.search(rf"count\(\*\) FROM teams_data\.teams.*>= {TEAMS_PER_PLAYER} THEN", init)

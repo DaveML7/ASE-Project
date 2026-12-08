@@ -52,11 +52,16 @@ PARTS = [
 
 OTHER_FILES = [
     (
-        "db/init.sql",
-        "Schemas, tables, constraints, the generated `level` column and the seed data.",
+        "db/schema/<service>.sql",
+        "Tables, constraints, the generated `level` column and the seed data of the PostgreSQL "
+        "server of one service (auth, players, monsters, teams, encounters).",
     ),
-    ("db/app-access.sql", "Generated roles and grants (`tools/build_db_access.py`): do not edit."),
-    ("db/provision-app.sh", "First start: creates the restricted application login."),
+    (
+        "db/access/<service>.sql",
+        "Generated roles and grants of one server (`tools/build_db_access.py`): do not edit.",
+    ),
+    ("db/load-schema.sh", "First start: loads the schema of the service named by `DB_OWNER`."),
+    ("db/provision-app.sh", "First start: creates the restricted application login and roles."),
     ("db/start.sh", "Starts PostgreSQL with TLS and the project's `pg_hba.conf`."),
     ("db/pg_hba.conf", "Accepts only verified-TLS connections from the application login."),
     ("docker/gunicorn.conf.py", "The one server configuration every service image uses."),

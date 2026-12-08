@@ -4,7 +4,7 @@ read a team with its members. Reserved for the teams service."""
 from ase_common import json_object, require_service
 from flask import Blueprint, abort, g, jsonify
 
-from . import team_operations, validation
+from . import references, team_operations, validation
 from .connections import transaction
 
 bp = Blueprint("team_routes", __name__)
@@ -28,7 +28,7 @@ def _team_members(body: dict) -> list[int]:
 def team_with_members(team_id: str):
     """GET /db/teams/<id>/with-slots: one team and its members in a single query."""
     team_id = validation.row_id("teams", team_id)
-    with transaction(g.caller) as cursor:
+    with transaction(g.caller, "teams") as cursor:
         team = team_operations.team_with_members(cursor, team_id)
     if team is None:
         abort(404, "team not found")
@@ -45,8 +45,10 @@ def replace_team_slots(team_id: str):
     name = body.get("name")
     if name is not None and (not isinstance(name, str) or len(name) > 40):
         abort(400, "name must be a string of at most 40 characters")
-    with transaction(g.caller) as cursor:
-        return jsonify(team_operations.replace_team_slots(cursor, team_id, members, name))
+    with transaction(g.caller, "teams") as cursor:
+        return jsonify(
+            team_operations.replace_team_slots(cursor, team_id, members, name, references.owns_all)
+        )
 
 
 @bp.post("/db/teams/with-slots")
@@ -59,5 +61,8 @@ def create_team():
     name = body.get("name")
     if not isinstance(name, str) or not 0 < len(name) <= 40:
         abort(400, "name must be a string of 1 to 40 characters")
-    with transaction(g.caller) as cursor:
-        return jsonify(team_operations.create_team(cursor, player_id, name, members)), 201
+    references.check_references("teams", {"player_id": player_id})
+    with transaction(g.caller, "teams") as cursor:
+        return jsonify(
+            team_operations.create_team(cursor, player_id, name, members, references.owns_all)
+        ), 201

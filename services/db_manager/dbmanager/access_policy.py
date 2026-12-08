@@ -1,11 +1,14 @@
 """Who owns which data and who may do what. Pure data: no Flask, no SQL, no I/O.
 
 This module is the single source for both the application checks (`authorize`) and the
-database grants (`tools/build_db_access.py` generates db/app-access.sql from it), so the
+database grants (`tools/build_db_access.py` generates db/access/<service>.sql from it), so the
 two cannot drift apart.
 
-Data is split per microservice: every table lives in the schema of the service that owns it
-and every calling service runs its queries with its own PostgreSQL role (`svc_<caller>`).
+Data is split per microservice, physically: every service that owns data has its OWN PostgreSQL
+server (`db-<service>`, one schema `<service>_data` in it) and every calling service runs its
+queries with its own role (`svc_<caller>`) on the server of the table it touches. A rule that
+spans two servers (an id that points into another service's data, the result of an encounter) is
+enforced by the db-manager, not by a foreign key (see `references.py` and `encounter_results.py`).
 """
 
 from dataclasses import dataclass
@@ -19,12 +22,18 @@ class Table:
 
     schema: str  # owner service's schema
     writable: frozenset  # columns accepted on INSERT
+    system: frozenset = frozenset()  # columns the db-manager sets itself, never a caller
     updatable: frozenset = frozenset()  # columns accepted on PATCH
     encrypted: frozenset = frozenset()  # stored AES-256-GCM encrypted, never filterable
     incrementable: frozenset = frozenset()  # columns changed with `col = col + n`
     returned_on_increment: tuple = ()  # columns an increment may read back
     extra_filters: frozenset = frozenset()  # filterable columns beyond writable + id
     integer_filters: frozenset = frozenset()  # columns that accept `in.` filters
+
+    @property
+    def server(self) -> str:
+        """The service whose PostgreSQL server holds the table (its schema is `<service>_data`)."""
+        return self.schema.removesuffix("_data")
 
     @property
     def filterable(self) -> frozenset:
@@ -88,6 +97,7 @@ TABLES: dict[str, Table] = {
     "encounters": _t(
         "encounters_data",
         {"player_id", "team_id", "template_id", "wild_monster_id", "outcome", "details"},
+        system={"resolution_id"},  # ties the row to the two-phase commit that wrote it
         extra_filters={"created_at"},
         integer_filters={"id", "team_id", "template_id", "wild_monster_id"},
     ),
@@ -114,7 +124,7 @@ ACCESS: dict[str, dict[str, set[str]]] = {
     "encounters": {
         "encounter_templates": {"select"},
         "monsters": {"select"},
-        "encounters": {"select", "insert"},
+        "encounters": {"select"},
     },
     "history": {"encounters": {"select"}},
 }
@@ -126,10 +136,22 @@ DEDICATED_RIGHTS: dict[str, dict[str, set[str]]] = {
     # Applying an encounter's result (reward, experience): the encounters service has no right
     # on these tables; its request runs the player's part as the players role.
     "players": {"players": {"increment"}},
+    "encounters": {"encounters": {"insert"}},
     "auth": {
         "revoked_tokens": {"delete"}
     },  # purge of expired entries only (see revocation_cleanup.py)
 }
+
+# Ids that point into another service's data. No foreign key can span two servers, so the
+# db-manager checks, before it writes, that the target exists (see `references.py`):
+# table -> {column: referenced table}.
+REFERENCES: dict[str, dict[str, str]] = {
+    "player_monsters": {"monster_id": "monsters"},
+    "teams": {"player_id": "players"},
+    "encounters": {"wild_monster_id": "monsters"},
+}
+
+SERVERS = tuple(sorted({spec.server for spec in TABLES.values()}))
 
 ACTIONS = {"select", "insert", "update", "increment", "delete"}
 
@@ -137,6 +159,11 @@ ACTIONS = {"select", "insert", "update", "increment", "delete"}
 def role_for(caller: str) -> str:
     """The PostgreSQL role a caller's statements run as."""
     return f"svc_{caller}"
+
+
+def server_for(table: str) -> str:
+    """The service (and so the PostgreSQL server `db-<service>`) that owns a table."""
+    return TABLES[table].server
 
 
 def authorize(caller: str, table, action) -> None:

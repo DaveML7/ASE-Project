@@ -40,7 +40,7 @@ jobs:
           python tools/build_service_openapi.py
           python tools/build_service_images.py
           python tools/build_module_reference.py
-          git diff --exit-code services/*/Dockerfile services/*/requirements.txt docs/openapi docs/postman docs/backlog.md docs/module-reference.md docs/Monster_Tamers_Backlog_completed.xlsx db/app-access.sql
+          git diff --exit-code services/*/Dockerfile services/*/requirements.txt docs/openapi docs/postman docs/backlog.md docs/module-reference.md docs/Monster_Tamers_Backlog_completed.xlsx db/access
 
   stack:
     name: Build the architecture, run component/integration/performance tests, scan the images

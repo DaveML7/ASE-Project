@@ -6,6 +6,7 @@ on loopback. It proves who may call what, with real keys and real TLS.
 """
 
 import functools
+import json
 import os
 import pathlib
 import subprocess
@@ -17,6 +18,7 @@ import jwt
 import pytest
 import requests
 import urllib3
+from database_access import run_script
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COMPOSE = ["docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.test.yml"]
@@ -228,25 +230,18 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     player_id, owner = register(http)
     _, other = register(http)
     service_headers = {"X-Service-Token": service_token("encounters", "db-manager")}
-    operation = {
-        "op": "insert",
-        "table": "encounters",
-        "values": {
-            "player_id": player_id,
-            "team_id": 1,
-            "template_id": 1,
-            "wild_monster_id": 1,
-            "outcome": "loss",
-            "details": {"team": [{"name": "Cinderpup"}]},
-        },
-    }
+    details = {"team": [{"name": "Cinderpup"}]}
 
-    def insert_batch(operations):
-        response = http.post(
-            f"{DB_MANAGER}/db/batch", headers=service_headers, json={"operations": operations}
+    def insert_encounters(count):
+        """Rows written by the administrator in ONE transaction (now() is the same for all)."""
+        row = (
+            "INSERT INTO encounters_data.encounters (player_id, team_id, template_id, "
+            f"wild_monster_id, outcome, details) VALUES ('{player_id}', 1, 1, 1, 'loss', "
+            f"'{json.dumps(details)}'::jsonb) RETURNING id;"
         )
-        assert response.status_code == 201, response.text
-        return response.json()
+        done = run_script("encounters", "BEGIN;\n" + row * count + "\nCOMMIT;")
+        assert done.returncode == 0, done.stderr
+        return [{"id": int(line)} for line in done.stdout.split() if line.isdigit()]
 
     persistence_page = http.get(
         f"{DB_MANAGER}/db/encounters/history",
@@ -255,14 +250,14 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     )
     assert persistence_page.status_code == 403
     # PostgreSQL now() is constant across the two writes in the same transaction.
-    older, newer = insert_batch([operation, operation])
+    older, newer = insert_encounters(2)
     url = f"{GATEWAY}/history?limit=1"
     first = http.get(url, headers=owner)
     assert first.status_code == 200, first.text
     assert [row["id"] for row in first.json()] == [newer["id"]]
     assert first.headers["Access-Control-Expose-Headers"] == "Link"
     next_url = urljoin(url, first.links["next"]["url"])
-    insert_batch([operation])
+    insert_encounters(1)
     last = http.get(next_url, headers=owner)
     assert last.status_code == 200, last.text
     assert [row["id"] for row in last.json()] == [older["id"]]
@@ -270,7 +265,7 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     assert http.get(next_url, headers=other).json() == []
     assert http.get(f"{GATEWAY}/history/{newer['id']}", headers=other).status_code == 404
     detail = http.get(f"{GATEWAY}/history/{newer['id']}", headers=owner)
-    assert detail.json()["details"] == operation["values"]["details"]
+    assert detail.json()["details"] == details
 
 
 def test_encounters_cannot_write_player_data_except_through_the_resolution(http):

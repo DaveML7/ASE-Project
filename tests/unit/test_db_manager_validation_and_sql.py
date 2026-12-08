@@ -139,13 +139,27 @@ def load_generator():
 
 
 def test_the_committed_database_grants_match_the_policy():
-    assert (
-        ROOT / "db" / "app-access.sql"
-    ).read_text() == load_generator().build(), "run `python tools/build_db_access.py`"
+    gen = load_generator()
+    for server in gen.SERVERS:
+        committed = (ROOT / "db" / "access" / f"{server}.sql").read_text()
+        assert committed == gen.build(server), "run `python tools/build_db_access.py`"
 
 
-def granted(role_caller):
-    return "\n".join(load_generator().grants(role_caller))
+def granted(caller, server=None):
+    """The grants of a caller, on one server or on all of them."""
+    gen = load_generator()
+    return "\n".join(
+        line for s in ([server] if server else gen.SERVERS) for line in gen.grants(caller, s)
+    )
+
+
+def test_a_server_only_ever_mentions_its_own_schema():
+    gen = load_generator()
+    for server in gen.SERVERS:
+        text = (ROOT / "db" / "access" / f"{server}.sql").read_text()
+        for other in gen.SERVERS:
+            if other != server:
+                assert f"{other}_data" not in text, (server, other)
 
 
 def test_a_service_role_gets_no_privilege_in_another_services_schema():
@@ -172,6 +186,6 @@ def test_only_the_owner_can_write_its_most_sensitive_tables():
 
 
 def test_the_login_role_keeps_no_table_rights_of_its_own():
-    text = (ROOT / "db" / "app-access.sql").read_text()
+    text = (ROOT / "db" / "access" / "players.sql").read_text()
     assert "WITH INHERIT FALSE, SET TRUE" in text
     assert "TO monster_tamers_app;" not in text.replace("GRANT svc_", "")  # no direct table grant

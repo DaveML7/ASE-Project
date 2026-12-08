@@ -10,16 +10,15 @@ from .sql_builder import table_ref
 MAX_TEAM_SIZE = 3
 
 
-def _set_members(cursor, team: dict, members: list[int], name: str | None) -> dict:
+def _set_members(cursor, team: dict, members: list[int], name: str | None, owns_all) -> dict:
     """Rename `team` and replace its members, after checking that the team's owner owns
-    every monster. The caller holds the row lock of the team."""
-    cursor.execute(
-        sql.SQL("SELECT count(*) AS n FROM {} WHERE player_id = %s AND id = ANY(%s)").format(
-            table_ref("player_monsters")
-        ),
-        [team["player_id"], members],
-    )
-    if cursor.fetchone()["n"] != len(members):
+    every monster. The caller holds the row lock of the team.
+
+    :param owns_all: `(player_id, monster_ids) -> bool`; the monsters are on the players' server,
+        so the check cannot be a join or a foreign key. A monster is never taken away from a
+        player, so what the check saw cannot change before the slots are written.
+    """
+    if not owns_all(team["player_id"], members):
         abort(409, "team members must belong to the team owner")
     if name is not None:
         team = repository.update(cursor, "teams", team["id"], {"name": name})
@@ -34,7 +33,9 @@ def _set_members(cursor, team: dict, members: list[int], name: str | None) -> di
     return {"id": team["id"], "name": team["name"], "member_ids": members}
 
 
-def replace_team_slots(cursor, team_id: int, members: list[int], name: str | None) -> dict:
+def replace_team_slots(
+    cursor, team_id: int, members: list[int], name: str | None, owns_all
+) -> dict:
     """Rename a team and replace its members in ONE transaction (the row lock serialises
     concurrent edits)."""
     cursor.execute(
@@ -43,15 +44,15 @@ def replace_team_slots(cursor, team_id: int, members: list[int], name: str | Non
     team = cursor.fetchone()
     if team is None:
         abort(404, "team not found")
-    return _set_members(cursor, team, members, name)
+    return _set_members(cursor, team, members, name, owns_all)
 
 
-def create_team(cursor, player_id: str, name: str, members: list[int]) -> dict:
+def create_team(cursor, player_id: str, name: str, members: list[int], owns_all) -> dict:
     """Create a team and its members in ONE transaction: either all of it exists or none of
     it does (no half-created team, whatever fails or is lost). The per-player limit is
     enforced by a database trigger, so concurrent requests cannot exceed it."""
     team = repository.insert(cursor, "teams", {"player_id": player_id, "name": name})
-    return _set_members(cursor, team, members, None)
+    return _set_members(cursor, team, members, None, owns_all)
 
 
 def team_with_members(cursor, team_id: int) -> dict | None:

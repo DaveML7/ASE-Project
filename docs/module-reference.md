@@ -516,9 +516,11 @@ Who owns which data and who may do what. Pure data: no Flask, no SQL, no I/O.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | class | `Table` | One table as the db-manager knows it: owner schema and the columns of each operation. |
+| method | `Table.server()` | The service whose PostgreSQL server holds the table (its schema is `&lt;service>_data`). |
 | method | `Table.filterable()` | Columns a caller may filter or order by (the encrypted ones never). |
 | function | `_t(schema, writable, **kwargs)` | Shorthand to declare a Table with its column sets. |
 | function | `role_for(caller)` | The PostgreSQL role a caller's statements run as. |
+| function | `server_for(table)` | The service (and so the PostgreSQL server `db-&lt;service>`) that owns a table. |
 | function | `authorize(caller, table, action)` | Abort with 403 unless `caller` may perform `action` on `table`. |
 | function | `table_spec(table)` | The declaration of a table, or a 404 for an unknown table name. |
 
@@ -532,7 +534,7 @@ Routes reserved for the auth service: housekeeping of the logged-out token list.
 
 #### `services/db_manager/dbmanager/batch_routes.py`
 
-The transactional batch endpoint: several generic operations, validated and authorised first, executed afterwards in a single database transaction.
+The transactional batch endpoint: several generic operations, validated and authorised first, executed afterwards in a single database transaction (so all on the same server: a batch that spans two services' data would need the two-phase commit and is refused).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
@@ -550,13 +552,14 @@ Transparent encryption of sensitive columns (the key is read once, at start-up).
 
 #### `services/db_manager/dbmanager/connections.py`
 
-Connections: one thread-safe pool, and one transaction per request run as the caller's role.
+Connections: one thread-safe pool per PostgreSQL server, and one transaction per request run as the caller's role.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `get_pool()` | The one thread-safe connection pool (created on first use, TLS verified). |
+| function | `get_pool(server)` | The connection pool of one server (created on first use, TLS verified). |
 | function | `act_as(cursor, service)` | Run the rest of the transaction with the privileges of `service`'s own role. |
-| function | `transaction(caller)` | A transaction whose statements run with the privileges of `caller`'s own role. |
+| function | `checkout(server)` | A pooled connection of one server, returned to the pool afterwards (the caller owns the transaction: used by the two-phase commit and by the recovery of in-doubt transactions). |
+| function | `transaction(caller, server)` | A transaction on `server` whose statements run with the privileges of `caller`'s role. |
 
 #### `services/db_manager/dbmanager/encounter_history.py`
 
@@ -572,7 +575,8 @@ Saving the result of an encounter: the one place where an encounter touches a pl
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `record_encounter(cursor, values, reward_monster_id)` | Save an encounter and apply its consequences to the player; return both rows. |
+| function | `_apply_to_player(connection, values, reward_monster_id, xp)` | Phase 1 work: the reward and the experience, as the players role, in the open transaction. |
+| function | `record_encounter(values, reward_monster_id)` | Save an encounter and apply its consequences to the player; return both rows. |
 
 #### `services/db_manager/dbmanager/encounter_routes.py`
 
@@ -603,6 +607,27 @@ Transparent column encryption for the db-manager (AES-256-GCM).
 | method | `FieldCipher.from_base64(encoded)` | Build a cipher from a base64-encoded 32-byte key. |
 | method | `FieldCipher.encrypt(plaintext, context)` | Encrypt a value for storage. |
 | method | `FieldCipher.decrypt(token, context)` | Decrypt a stored value. |
+
+#### `services/db_manager/dbmanager/in_doubt_recovery.py`
+
+Finishing the two-phase commits that a crash interrupted (see `encounter_results.py`).
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `_decided(resolution_id)` | True if the encounter row of that transaction exists, i.e. the decision was 'commit'. |
+| function | `resolve_in_doubt(min_age)` | Commit or roll back every old enough prepared transaction; return how many were handled. |
+| function | `_loop()` | Resolve in-doubt transactions for ever, every `INTERVAL` seconds. |
+| function | `start_recovery()` | Start the background thread (one per worker; resolving twice is harmless). |
+
+#### `services/db_manager/dbmanager/references.py`
+
+Referential integrity across servers.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `exists(table, row_id)` | True if the row exists, looked up on the server that owns `table`. |
+| function | `check_references(table, values)` | Abort with 409 if a column of `values` points to a row that does not exist. |
+| function | `owns_all(player_id, player_monster_ids)` | True if every id is a monster of `player_id` (read on the players' server as teams). |
 
 #### `services/db_manager/dbmanager/repository.py`
 
@@ -664,9 +689,9 @@ Team operations that are more than one generic statement, each run inside the ca
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_set_members(cursor, team, members, name)` | Rename `team` and replace its members, after checking that the team's owner owns every monster. The caller holds the row lock of the team. |
-| function | `replace_team_slots(cursor, team_id, members, name)` | Rename a team and replace its members in ONE transaction (the row lock serialises concurrent edits). |
-| function | `create_team(cursor, player_id, name, members)` | Create a team and its members in ONE transaction: either all of it exists or none of it does (no half-created team, whatever fails or is lost). The per-player limit is enforced by a database trigger, so concurrent requests cannot exceed it. |
+| function | `_set_members(cursor, team, members, name, owns_all)` | Rename `team` and replace its members, after checking that the team's owner owns every monster. The caller holds the row lock of the team. |
+| function | `replace_team_slots(cursor, team_id, members, name, owns_all)` | Rename a team and replace its members in ONE transaction (the row lock serialises concurrent edits). |
+| function | `create_team(cursor, player_id, name, members, owns_all)` | Create a team and its members in ONE transaction: either all of it exists or none of it does (no half-created team, whatever fails or is lost). The per-player limit is enforced by a database trigger, so concurrent requests cannot exceed it. |
 | function | `team_with_members(cursor, team_id)` | A team row plus its `member_ids` in slot order, in ONE query; None if it does not exist. |
 
 #### `services/db_manager/dbmanager/team_routes.py`
@@ -781,13 +806,14 @@ Build the completed project backlog from one data table.
 
 #### `tools/build_db_access.py`
 
-Generate db/app-access.sql (roles and grants) from the db-manager access policy.
+Generate db/access/&lt;server>.sql (roles and grants of each PostgreSQL server) from the policy.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `rights(caller)` | Every right of a caller: generic operations and domain endpoints, per table. |
-| function | `grants(caller)` | The GRANT statements of one service role. |
-| function | `build()` | The whole text of db/app-access.sql. |
+| function | `grants(caller, server)` | The GRANT statements of one service role on one server (only that server's tables). |
+| function | `schema_of(server)` | The one schema of a server. |
+| function | `build(server)` | The whole text of db/access/&lt;server>.sql. |
 
 #### `tools/build_module_reference.py`
 
@@ -960,9 +986,10 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 
 | File | What it is |
 | --- | --- |
-| `db/init.sql` | Schemas, tables, constraints, the generated `level` column and the seed data. |
-| `db/app-access.sql` | Generated roles and grants (`tools/build_db_access.py`): do not edit. |
-| `db/provision-app.sh` | First start: creates the restricted application login. |
+| `db/schema/<service>.sql` | Tables, constraints, the generated `level` column and the seed data of the PostgreSQL server of one service (auth, players, monsters, teams, encounters). |
+| `db/access/<service>.sql` | Generated roles and grants of one server (`tools/build_db_access.py`): do not edit. |
+| `db/load-schema.sh` | First start: loads the schema of the service named by `DB_OWNER`. |
+| `db/provision-app.sh` | First start: creates the restricted application login and roles. |
 | `db/start.sh` | Starts PostgreSQL with TLS and the project's `pg_hba.conf`. |
 | `db/pg_hba.conf` | Accepts only verified-TLS connections from the application login. |
 | `docker/gunicorn.conf.py` | The one server configuration every service image uses. |

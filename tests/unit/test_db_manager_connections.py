@@ -20,7 +20,8 @@ def test_pool_exhaustion_and_connection_loss_are_503_not_500(key_dir, monkeypatc
 
     from psycopg2 import pool
 
-    monkeypatch.setenv("POSTGRES_PASSWORD", "p" * 40)
+    for server in ("AUTH", "PLAYERS", "MONSTERS", "TEAMS", "ENCOUNTERS"):
+        monkeypatch.setenv(f"DB_APP_PASSWORD_{server}", "p" * 40)
     monkeypatch.setenv("DATA_ENCRYPTION_KEY", base64.b64encode(os.urandom(32)).decode())
     monkeypatch.setenv("SERVICE_NAME", "db-manager")
     from ase_common import secret_files as secrets
@@ -33,9 +34,37 @@ def test_pool_exhaustion_and_connection_loss_are_503_not_500(key_dir, monkeypatc
         def getconn(self):
             raise pool.PoolError("connection pool exhausted")
 
-    monkeypatch.setattr(database, "get_pool", lambda: Exhausted())
+    monkeypatch.setattr(database, "get_pool", lambda server: Exhausted())
     response = module.app.test_client().get("/ready")
     assert response.status_code == 503 and response.json["error"] == "Service Unavailable"
+
+
+def test_every_server_has_its_own_pool_host_and_password(monkeypatch):
+    from dbmanager import connections as database
+
+    made = {}
+
+    class FakePool:
+        def __init__(self, minimum, maximum, **kwargs):
+            made[kwargs["host"]] = kwargs["password"]
+
+    monkeypatch.setattr(database.pool, "ThreadedConnectionPool", FakePool)
+    monkeypatch.setattr(database, "_pools", {})
+    for server in database.SERVERS:
+        monkeypatch.setenv(f"DB_APP_PASSWORD_{server.upper()}_FILE", "")
+        monkeypatch.setattr(
+            database,
+            "read_secret",
+            lambda name, min_length=0: f"password-of-{name}-" + "x" * 20,
+        )
+        database.get_pool(server)
+        assert database.get_pool(server) is database.get_pool(server)  # one pool per server
+    assert set(made) == {f"db-{s}" for s in database.SERVERS}
+    assert len(set(made.values())) == len(database.SERVERS)
+    import pytest
+
+    with pytest.raises(ValueError):
+        database.get_pool("history")  # owns no data, has no server
 
 
 def test_the_db_manager_uses_a_thread_safe_pool():

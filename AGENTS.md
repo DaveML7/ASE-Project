@@ -14,7 +14,7 @@ node --test tests/unit/*.cjs                # frontend tests
 docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
 GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q          # + live tests
 python tests/api/build_collections.py       # regenerate docs/postman (CI checks it is in sync)
-python tools/build_db_access.py             # regenerate db/app-access.sql from the policy
+python tools/build_db_access.py             # regenerate db/access/<service>.sql from the policy
 python tools/build_service_openapi.py       # regenerate the six service OpenAPI files from gateway.yaml
 python tools/build_service_images.py        # regenerate services/*/Dockerfile and requirements.txt
 python tools/build_module_reference.py      # regenerate docs/module-reference.md from the docstrings

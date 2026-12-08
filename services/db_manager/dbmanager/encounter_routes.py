@@ -25,7 +25,7 @@ def history_page():
         abort(400, "limit must be an integer")
     if not 1 <= limit <= 201:
         abort(400, "limit must be between 1 and 201")
-    with transaction(g.caller) as cursor:
+    with transaction(g.caller, "encounters") as cursor:
         return jsonify(encounter_history.encounter_history(cursor, player_id, before, limit))
 
 
@@ -42,6 +42,4 @@ def record_encounter():
     reward = body.get("reward_monster_id")
     if reward is not None:
         reward = validation.row_id("monsters", reward)
-    with transaction(g.caller) as cursor:
-        result = encounter_results.record_encounter(cursor, values, reward)
-    return jsonify(result), 201
+    return jsonify(encounter_results.record_encounter(values, reward)), 201

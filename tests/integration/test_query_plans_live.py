@@ -6,13 +6,10 @@ exactly what these tests catch: a query that would read the whole table once it 
 """
 
 import os
-import pathlib
-import subprocess
 
 import pytest
+from database_access import psql, server_of
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-COMPOSE = ["docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.test.yml"]
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(not os.getenv("GATEWAY_URL"), reason="stack not running"),
@@ -44,23 +41,7 @@ HOT_QUERIES = {
 
 def explain(sql: str) -> str:
     """The plan PostgreSQL chooses for `sql` when it may not scan whole tables."""
-    script = f"SET enable_seqscan = off; EXPLAIN {sql};"
-    done = subprocess.run(
-        [
-            *COMPOSE,
-            "exec",
-            "-T",
-            "db",
-            "sh",
-            "-c",
-            'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$0"',
-            script,
-        ],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    done = psql(server_of(sql), f"SET enable_seqscan = off; EXPLAIN {sql};", tuples=True)
     assert done.returncode == 0, done.stderr
     return done.stdout
 

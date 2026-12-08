@@ -42,7 +42,20 @@ def test_every_dependency_is_pinned_to_an_exact_version():
 
 def test_the_backend_is_one_compose_file_with_a_microservice_each():
     names = set(compose()["services"])
-    assert set(SERVICES) | {"db-manager", "db", "init"} <= names
+    assert set(SERVICES) | {"db-manager", "init"} <= names
+
+
+def test_every_service_that_owns_data_has_its_own_postgresql_server():
+    """No shared database: auth, players, monsters, teams and encounters each have a server."""
+    services = compose()["services"]
+    owners = {"auth", "players", "monsters", "teams", "encounters"}
+    assert {name for name in services if name.startswith("db-") and name != "db-manager"} == {
+        f"db-{owner}" for owner in owners
+    }
+    volumes = {name: services[name]["volumes"][0] for name in services if name.startswith("db-")}
+    assert len({v for name, v in volumes.items() if name != "db-manager"}) == len(owners)
+    for owner in owners:
+        assert services[f"db-{owner}"]["environment"]["DB_OWNER"] == owner
 
 
 def test_only_the_gateway_is_published_and_the_frontend_is_not_in_compose():
@@ -106,7 +119,8 @@ def test_no_container_runs_as_root():
             "0",
         ), f"{dockerfile.relative_to(ROOT)} ends as root"
     services = compose()["services"]
-    assert services["db"].get("user") == "postgres"
+    for owner in ("auth", "players", "monsters", "teams", "encounters"):
+        assert services[f"db-{owner}"].get("user") == "postgres"
 
 
 @pytest.mark.parametrize("name", SERVICES + ["db-manager"])
