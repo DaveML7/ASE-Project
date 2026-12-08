@@ -65,6 +65,8 @@ tags:
     description: Account creation, login and logout.
   - name: Players
     description: The signed-in player's profile, progress and collection.
+  - name: Friends
+    description: Friends and friend requests (optional story US-26).
   - name: Monsters
     description: The public catalogue of every monster in the game.
   - name: Teams
@@ -313,6 +315,99 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /players/me/friends:
+    get:
+      tags: [Friends]
+      operationId: listFriends
+      summary: Friends and friend requests of the player (US-26)
+      description: |
+        Every relationship of the player, oldest first: `friend` (accepted), `outgoing` (a request
+        the player sent) and `incoming` (a request to accept or decline).
+      responses:
+        '200':
+          description: The relationships.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Friendship'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Friends]
+      operationId: addFriend
+      summary: Ask a player to be a friend (US-26)
+      description: |
+        The player is named by username. If that player has already asked the caller, the two
+        requests meet and they become friends at once (answer `200`, status `friend`). A player has
+        at most 50 friends and open requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FriendRequest'
+            example:
+              username: misty
+      responses:
+        '201':
+          description: The request was sent.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipState'
+        '200':
+          description: 'The other player had already asked: you are friends now.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /players/me/friends/{friendship_id}/accept:
+    parameters:
+      - $ref: '#/components/parameters/FriendshipId'
+    post:
+      tags: [Friends]
+      operationId: acceptFriend
+      summary: Accept a friend request somebody sent to the player (US-26)
+      responses:
+        '200':
+          description: You are friends now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /players/me/friends/{friendship_id}:
+    parameters:
+      - $ref: '#/components/parameters/FriendshipId'
+    delete:
+      tags: [Friends]
+      operationId: removeFriend
+      summary: Remove a friend, decline a request or cancel one the player sent (US-26)
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /monsters:
     get:
       tags: [Monsters]
@@ -691,6 +786,15 @@ components:
         type: integer
         minimum: 1
         example: 7
+    FriendshipId:
+      name: friendship_id
+      in: path
+      required: true
+      description: Id of a friendship or friend request of the player.
+      schema:
+        type: integer
+        minimum: 1
+        example: 12
     PlayerMonsterId:
       name: player_monster_id
       in: path
@@ -966,6 +1070,49 @@ components:
             Unspent training points (US-13): the player's level - 1, minus the levels the
             player's monsters have gained.
           example: 1
+    Friendship:
+      type: object
+      required: [friendship_id, player_id, username, level, status, since]
+      properties:
+        friendship_id:
+          type: integer
+          example: 12
+        player_id:
+          type: string
+          format: uuid
+          description: The other player.
+        username:
+          type: string
+          example: misty
+        level:
+          type: integer
+          example: 3
+        status:
+          type: string
+          enum: [friend, outgoing, incoming]
+        since:
+          type: string
+          format: date-time
+    FriendRequest:
+      type: object
+      required: [username]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 40
+          example: misty
+    FriendshipState:
+      type: object
+      required: [friendship_id, status]
+      properties:
+        friendship_id:
+          type: integer
+          example: 12
+        status:
+          type: string
+          enum: [friend, outgoing]
     MonsterCustomization:
       type: object
       required: [nickname]

@@ -62,6 +62,11 @@ GRANT svc_history TO monster_tamers_app WITH INHERIT FALSE, SET TRUE;
 
 -- players
 GRANT USAGE ON SCHEMA players_data TO svc_players;
+GRANT SELECT ON players_data.friendships TO svc_players;
+GRANT INSERT (addressee_id, requester_id) ON players_data.friendships TO svc_players;
+GRANT USAGE ON SEQUENCE players_data.friendships_id_seq TO svc_players;
+GRANT UPDATE (status) ON players_data.friendships TO svc_players;
+GRANT DELETE ON players_data.friendships TO svc_players;
 GRANT SELECT ON players_data.player_monsters TO svc_players;
 GRANT INSERT (level, monster_id, nickname, player_id, source) ON players_data.player_monsters TO svc_players;
 GRANT USAGE ON SEQUENCE players_data.player_monsters_id_seq TO svc_players;

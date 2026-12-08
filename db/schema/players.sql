@@ -26,3 +26,19 @@ CREATE TABLE players_data.player_monsters (
     UNIQUE (player_id, monster_id)
 );
 -- player_monsters(player_id) lookups use the UNIQUE (player_id, monster_id) index.
+
+-- Friends (US-26): a request is `pending` until the addressee accepts it. A pair of players has at
+-- most one row, whoever asked first (the unique index ignores the direction).
+CREATE TABLE players_data.friendships (
+    id           bigserial PRIMARY KEY,
+    requester_id uuid NOT NULL REFERENCES players_data.players(id) ON DELETE CASCADE,
+    addressee_id uuid NOT NULL REFERENCES players_data.players(id) ON DELETE CASCADE,
+    status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted')),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    CHECK (requester_id <> addressee_id)
+);
+
+CREATE UNIQUE INDEX friendships_pair_idx ON players_data.friendships
+    (least(requester_id, addressee_id), greatest(requester_id, addressee_id));
+CREATE INDEX friendships_requester_idx ON players_data.friendships (requester_id);
+CREATE INDEX friendships_addressee_idx ON players_data.friendships (addressee_id);

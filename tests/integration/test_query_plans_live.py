@@ -34,6 +34,12 @@ HOT_QUERIES = {
             SELECT created_at, id FROM encounters_data.encounters WHERE id = 5 AND player_id = '{PLAYER}')
         ORDER BY created_at DESC, id DESC LIMIT 51""",
     "history detail": f"SELECT * FROM encounters_data.encounters WHERE player_id = '{PLAYER}' AND id = 5 LIMIT 1",
+    "friends of a player": f"""
+        SELECT f.id FROM players_data.friendships f JOIN players_data.players p ON p.id = f.addressee_id
+        WHERE f.requester_id = '{PLAYER}'
+        UNION ALL
+        SELECT f.id FROM players_data.friendships f JOIN players_data.players p ON p.id = f.requester_id
+        WHERE f.addressee_id = '{PLAYER}' ORDER BY id LIMIT 200""",
     "revocation list page": "SELECT * FROM auth_data.revoked_tokens WHERE expires_at > now() AND id > 0 ORDER BY id LIMIT 500",
     "purge of expired revocations": "DELETE FROM auth_data.revoked_tokens WHERE expires_at < now()",
 }

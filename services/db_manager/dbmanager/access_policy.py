@@ -75,6 +75,13 @@ TABLES: dict[str, Table] = {
         extra_filters={"acquired_at"},
         integer_filters={"id", "monster_id", "level"},
     ),
+    "friendships": _t(
+        "players_data",
+        {"requester_id", "addressee_id"},
+        updatable={"status"},
+        extra_filters={"status", "created_at"},
+        integer_filters={"id"},
+    ),
     "monsters": _t(
         "monsters_data",
         {"name", "element", "hp", "attack", "defence", "rarity", "description"},
@@ -117,6 +124,7 @@ ACCESS: dict[str, dict[str, set[str]]] = {
     "players": {
         "players": {"select", "insert", "update"},
         "player_monsters": {"select", "insert", "update"},
+        "friendships": {"select", "insert", "update", "delete"},
         "monsters": {"select"},
     },
     "monsters": {"monsters": {"select"}},

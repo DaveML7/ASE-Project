@@ -1,9 +1,10 @@
-"""Routes reserved for the players service that need one transaction: training a monster."""
+"""Routes reserved for the players service that need more than one generic statement: training a
+monster (US-13) and reading a player's friendships with the other players' names (US-26)."""
 
 from ase_common import json_object, require_service
 from flask import Blueprint, g, jsonify
 
-from . import monster_training, validation
+from . import friend_operations, monster_training, validation
 from .connections import transaction
 
 bp = Blueprint("player_routes", __name__)
@@ -17,3 +18,12 @@ def train_monster(monster_id: str):
     player_id = validation.row_id("players", json_object().get("player_id"))
     with transaction(g.caller, "players") as cursor:
         return jsonify(monster_training.train_monster(cursor, player_id, monster_id))
+
+
+@bp.get("/db/players/<player_id>/friends")
+@require_service("players")
+def friends(player_id: str):
+    """GET /db/players/<id>/friends: the player's friendships, with the other player's name."""
+    player_id = validation.row_id("players", player_id)
+    with transaction(g.caller, "players") as cursor:
+        return jsonify(friend_operations.friends_of(cursor, player_id))

@@ -1,5 +1,5 @@
-"""players: profile, saved progress, the personal collection and the starter choice (US-03, US-06,
-US-07, US-09)."""
+"""players: profile, saved progress, the personal collection, the starter choice, monster training
+and friends (US-03, US-06, US-07, US-09, US-13, US-26)."""
 
 from uuid import UUID
 
@@ -8,6 +8,7 @@ from ase_common import (
     DbError,
     collection_entry,
     create_app,
+    created,
     error,
     is_row_id,
     owned_resource,
@@ -16,6 +17,7 @@ from ase_common import (
     with_json_body,
 )
 from flask import g, jsonify
+from friend_list import MAX_RELATIONS, involves, public_relation
 from player_creation import provision_player, starter_candidates
 
 app = create_app("players")
@@ -175,3 +177,84 @@ def train_monster(monster):
         if exc.status_code == 409:
             return error(409, "no training points left, or the monster is at the maximum level")
         raise
+
+
+@app.get("/players/me/friends")
+@require_jwt
+def friends():
+    """GET /players/me/friends: friends, requests I sent and requests I received (US-26)."""
+    return jsonify([public_relation(row) for row in db.friendships_of(g.player_id)])
+
+
+@app.get("/internal/players/<player_id>/friends")
+@require_service("encounters")
+@require_jwt
+def internal_friends(player_id: str):
+    """GET /internal/players/<id>/friends: the accepted friends, read by the encounters service
+    (owner token: a service cannot read anyone else's friends)."""
+    if g.player_id != player_id:
+        return error(403, "the token does not belong to that player")
+    return jsonify(
+        [
+            {"player_id": str(row["other_id"]), "username": row["username"]}
+            for row in db.friendships_of(player_id)
+            if row["status"] == "accepted"
+        ]
+    )
+
+
+@app.post("/players/me/friends")
+@require_jwt
+@with_json_body
+def add_friend(body):
+    """POST /players/me/friends: ask a player, by username, to be a friend. If that player already
+    asked me, the two requests meet and we are friends at once."""
+    username = body.get("username")
+    if not isinstance(username, str) or not 1 <= len(username.strip()) <= 40:
+        return error(400, "username must be a string of 1-40 characters")
+    found = db.select("players", username=username.strip().lower(), limit=1)
+    if not found:
+        return error(404, "player not found")
+    other = found[0]["id"]
+    if other == g.player_id:
+        return error(400, "you cannot add yourself")
+    relations = db.friendships_of(g.player_id)
+    existing = next((row for row in relations if str(row["other_id"]) == other), None)
+    if existing is not None:
+        if existing["status"] == "pending" and not existing["requested_by_me"]:
+            db.update("friendships", existing["id"], {"status": "accepted"})
+            return jsonify(friendship_id=existing["id"], status="friend")
+        return error(409, "you already have a friendship or a request with that player")
+    if len(relations) >= MAX_RELATIONS:
+        return error(409, f"at most {MAX_RELATIONS} friends and open requests")
+    try:
+        row = db.insert("friendships", {"requester_id": g.player_id, "addressee_id": other})
+    except DbError as exc:
+        if exc.conflicts_with("friendships_pair_idx"):  # the other player asked at the same moment
+            return error(409, "you already have a friendship or a request with that player")
+        raise
+    return created({"friendship_id": row["id"], "status": "outgoing"}, "/players/me/friends")
+
+
+@app.post("/players/me/friends/<id:friendship_id>/accept")
+@require_jwt
+def accept_friend(friendship_id: int):
+    """POST /players/me/friends/<id>/accept: accept a request somebody sent me."""
+    row = db.get("friendships", friendship_id)
+    if row is None or not involves(row, g.player_id):
+        return error(404, "friend request not found")
+    if str(row["addressee_id"]) != g.player_id or row["status"] != "pending":
+        return error(409, "only a pending request sent to you can be accepted")
+    db.update("friendships", friendship_id, {"status": "accepted"})
+    return jsonify(friendship_id=friendship_id, status="friend")
+
+
+@app.delete("/players/me/friends/<id:friendship_id>")
+@require_jwt
+def remove_friend(friendship_id: int):
+    """DELETE /players/me/friends/<id>: remove a friend, decline a request or cancel mine."""
+    row = db.get("friendships", friendship_id)
+    if row is None or not involves(row, g.player_id):
+        return error(404, "friendship not found")
+    db.delete("friendships", friendship_id)
+    return "", 204

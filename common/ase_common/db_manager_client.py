@@ -160,6 +160,10 @@ class DB:
             "POST", f"/db/player_monsters/{player_monster_id}/train", json={"player_id": player_id}
         )
 
+    def friendships_of(self, player_id: str) -> list[dict]:
+        """A player's friendships (pending and accepted) with the other player's name and level."""
+        return self._call("GET", f"/db/players/{player_id}/friends")
+
     def batch(self, operations: list[dict]) -> list:
         """Run several operations in a single database transaction."""
         return self._call("POST", "/db/batch", json={"operations": operations})

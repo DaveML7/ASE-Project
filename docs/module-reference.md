@@ -93,6 +93,7 @@ Client for the db-manager: the only way a service reaches the database.
 | method | `DB.purge_expired_revocations()` | Remove revoked-token entries that have expired (auth service only). |
 | method | `DB.record_encounter(encounter, reward_monster_id)` | Save an encounter and apply its result to the player in one transaction. |
 | method | `DB.train_monster(player_id, player_monster_id)` | Spend one of the player's training points to raise a monster by one level. |
+| method | `DB.friendships_of(player_id)` | A player's friendships (pending and accepted) with the other player's name and level. |
 | method | `DB.batch(operations)` | Run several operations in a single database transaction. |
 
 #### `common/ase_common/error_handlers.py`
@@ -361,7 +362,7 @@ Password hashing with a bounded memory cost.
 
 #### `services/players/app.py`
 
-players: profile, saved progress, the personal collection and the starter choice (US-03, US-06, US-07, US-09).
+players: profile, saved progress, the personal collection, the starter choice, monster training and friends (US-03, US-06, US-07, US-09, US-13, US-26).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
@@ -375,6 +376,21 @@ players: profile, saved progress, the personal collection and the starter choice
 | route | `GET /players/me/monsters` | GET /players/me/monsters: the caller's collection with each monster's characteristics. |
 | route | `PATCH /players/me/monsters/<id:monster_id>` | PATCH /players/me/monsters/&lt;id>: give one of the caller's monsters a nickname (US-13). |
 | route | `POST /players/me/monsters/<id:monster_id>/train` | POST /players/me/monsters/&lt;id>/train: spend a training point to raise the monster's level. |
+| route | `GET /players/me/friends` | GET /players/me/friends: friends, requests I sent and requests I received (US-26). |
+| route | `GET /internal/players/<player_id>/friends` | GET /internal/players/&lt;id>/friends: the accepted friends, read by the encounters service (owner token: a service cannot read anyone else's friends). |
+| route | `POST /players/me/friends` | POST /players/me/friends: ask a player, by username, to be a friend. If that player already asked me, the two requests meet and we are friends at once. |
+| route | `POST /players/me/friends/<id:friendship_id>/accept` | POST /players/me/friends/&lt;id>/accept: accept a request somebody sent me. |
+| route | `DELETE /players/me/friends/<id:friendship_id>` | DELETE /players/me/friends/&lt;id>: remove a friend, decline a request or cancel mine. |
+
+#### `services/players/friend_list.py`
+
+Friends (US-26): how the friendships of a player are presented, and the limit on them.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `status_for_me(row)` | `friend`, `outgoing` or `incoming`, from the point of view of the player who asked. |
+| function | `public_relation(row)` | One friendship as a client sees it. |
+| function | `involves(friendship, player_id)` | True if the player is one of the two sides of the friendship row. |
 
 #### `services/players/player_creation.py`
 
@@ -615,6 +631,14 @@ Transparent column encryption for the db-manager (AES-256-GCM).
 | method | `FieldCipher.encrypt(plaintext, context)` | Encrypt a value for storage. |
 | method | `FieldCipher.decrypt(token, context)` | Decrypt a stored value. |
 
+#### `services/db_manager/dbmanager/friend_operations.py`
+
+Friends (US-26): the list of a player's friendships with the other player's name, in ONE query.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `friends_of(cursor, player_id)` | Every friendship of a player (pending or accepted), oldest first. |
+
 #### `services/db_manager/dbmanager/in_doubt_recovery.py`
 
 Finishing the two-phase commits that a crash interrupted (see `encounter_results.py`).
@@ -637,11 +661,12 @@ Training a monster (US-13): spend a training point to raise its level by one.
 
 #### `services/db_manager/dbmanager/player_routes.py`
 
-Routes reserved for the players service that need one transaction: training a monster.
+Routes reserved for the players service that need more than one generic statement: training a monster (US-13) and reading a player's friendships with the other players' names (US-26).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
 | route | `POST /db/player_monsters/<monster_id>/train` | POST /db/player_monsters/&lt;id>/train: spend a training point of the owner on the monster. |
+| route | `GET /db/players/<player_id>/friends` | GET /db/players/&lt;id>/friends: the player's friendships, with the other player's name. |
 
 #### `services/db_manager/dbmanager/references.py`
 
