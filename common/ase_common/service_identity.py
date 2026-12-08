@@ -20,7 +20,7 @@ from .user_tokens import JWT_ALGORITHM, VERIFY_ERRORS
 SERVICE_TOKEN_TTL = 60
 SERVICE_TOKEN_REUSE = 40  # reuse a token for this long (< TTL: the callee always sees >= 20 s left)
 SERVICE_HEADER = "X-Service-Token"
-_service_tokens: dict[tuple, tuple[float, str]] = {}
+_service_tokens: dict[tuple, tuple[float, str, object]] = {}
 
 
 def service_token(audience: str) -> str:
@@ -28,7 +28,8 @@ def service_token(audience: str) -> str:
 
     A token is valid for 60 s and is reused for 40 s per audience, so a request that
     makes several internal calls signs once. The cache key includes the identity of the
-    private key object, so a key reload never serves a token signed with an old key.
+    private key object, so a key reload never serves a token signed with an old key (the cache
+    keeps the key alive, so its `id` cannot be handed to a different key object).
     """
     issuer, key = os.environ["SERVICE_NAME"], service_private_key()
     cache_key = (issuer, audience, id(key))
@@ -44,7 +45,7 @@ def service_token(audience: str) -> str:
         "jti": uuid.uuid4().hex,
     }
     token = jwt.encode(payload, key, algorithm=JWT_ALGORITHM)
-    _service_tokens[cache_key] = (time.monotonic() + SERVICE_TOKEN_REUSE, token)
+    _service_tokens[cache_key] = (time.monotonic() + SERVICE_TOKEN_REUSE, token, key)
     return token
 
 

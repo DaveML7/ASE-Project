@@ -1,0 +1,51 @@
+"""What every way of fighting needs first: the player's team, the template with its wild monster,
+and the team members with their stats. Each lookup returns `(value, failure)`, where `failure` is
+an error answer ready to send (never an exception for a client mistake)."""
+
+from ase_common import error
+
+
+def load_team(call_service, token: str, player_id: str, team_id: int):
+    """The caller's team (read from the teams service with the caller's own token)."""
+    response = call_service("teams", "GET", f"/internal/teams/{team_id}", user_token=token)
+    if response.status_code == 404:
+        return None, error(404, "team not found")
+    if response.status_code == 403:
+        return None, error(403, "that team belongs to another player")
+    if response.status_code == 401:  # the token expired on its way here
+        return None, error(401, "invalid or expired token")
+    response.raise_for_status()
+    team = response.json()
+    if team["player_id"] != player_id:
+        return None, error(403, "that team belongs to another player")
+    return team, None
+
+
+def load_template(db, template_id: int):
+    """`(template, wild monster)` of an encounter template."""
+    template = db.get("encounter_templates", template_id)
+    if template is None:
+        return None, None, error(404, "encounter template not found")
+    wild = db.catalogue_by_id().get(template["wild_monster_id"])
+    if wild is None:
+        return None, None, error(404, "wild monster not found")
+    return template, wild, None
+
+
+def load_members(call_service, token: str, player_id: str, team: dict):
+    """`(collection, members)`: the player's whole collection and the team's monsters in slot
+    order. A team with a monster the player no longer owns is refused (422)."""
+    response = call_service(
+        "players", "GET", f"/internal/players/{player_id}/monsters", user_token=token
+    )
+    if response.status_code != 200:
+        return None, None, error(502, "could not read your collection")
+    collection = response.json()
+    by_player_monster = {entry["player_monster_id"]: entry for entry in collection}
+    if not team["member_ids"] or any(m not in by_player_monster for m in team["member_ids"]):
+        return (
+            None,
+            None,
+            error(422, "team has no usable monsters or contains monsters you do not own"),
+        )
+    return collection, [by_player_monster[member_id] for member_id in team["member_ids"]], None

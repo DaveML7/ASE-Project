@@ -11,6 +11,7 @@ MAX_INCREMENT = 10_000
 MAX_IN_VALUES = 200
 MAX_LIMIT = 500
 FILTER_OPS = {"eq", "gt", "in"}
+JSON_COLUMNS = {("encounters", "details"), ("duels", "challenger_team")}
 
 
 @dataclass(frozen=True)
@@ -72,9 +73,9 @@ def write_values(table_name: str, spec: Table, values, allowed) -> dict:
     if any(
         isinstance(value, (dict, list))
         for key, value in values.items()
-        if (table_name, key) != ("encounters", "details")
+        if (table_name, key) not in JSON_COLUMNS
     ):
-        abort(400, "only encounters.details accepts objects and arrays")
+        abort(400, "only the JSON columns accept objects and arrays")
     if "password_hash" in values and not isinstance(values["password_hash"], str):
         abort(400, "password_hash must be a string")
     if "registration_complete" in values and not isinstance(values["registration_complete"], bool):

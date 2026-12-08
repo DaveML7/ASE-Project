@@ -91,7 +91,10 @@ Client for the db-manager: the only way a service reaches the database.
 | method | `DB.team_with_members(team_id)` | A team row plus its `member_ids` (one database query), or None if it does not exist. |
 | method | `DB.create_team(player_id, name, member_ids)` | Create a team with its members atomically (limit enforced by the database). |
 | method | `DB.purge_expired_revocations()` | Remove revoked-token entries that have expired (auth service only). |
-| method | `DB.record_encounter(encounter, reward_monster_id)` | Save an encounter and apply its result to the player in one transaction. |
+| method | `DB.record_encounter(encounter, reward_monster_id, battle)` | Save an encounter and apply its result to the player in one transaction. |
+| method | `DB.open_battle(battle)` | Open an interactive battle (409 if the player already has one open). |
+| method | `DB.advance_battle(battle_id, player_id, turn, state)` | Save the state after an action, if the battle is still at `turn` (else a 409). |
+| method | `DB.settle_duel(duel_id, actor_id, status, winner_id, details)` | Resolve or decline a pending duel (a duel that is not pending is a 409). |
 | method | `DB.train_monster(player_id, player_monster_id)` | Spend one of the player's training points to raise a monster by one level. |
 | method | `DB.friendships_of(player_id)` | A player's friendships (pending and accepted) with the other player's name and level. |
 | method | `DB.batch(operations)` | Run several operations in a single database transaction. |
@@ -313,6 +316,7 @@ Abuse limits per minute: a baseline on every route (OWASP API4: no unrestricted 
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `_starts_an_encounter(service, method, path)` | True for the requests that begin an encounter: the instant one, a battle, a duel challenge and the answer to one (the actions inside a battle count against the baseline). |
 | function | `canonical_username(body)` | The account a login targets, spelled as the auth service spells it (trimmed, ASCII lower-case): padding or case changes cannot open a fresh counter for the same account. |
 | class | `Throttle` | Login is limited per client, and per client+account so one client cannot spend its whole budget on a single account (the account is NOT locked for other clients: nobody can lock a victim out). Registration is limited per client, encounters per player, and every other request counts against a generous baseline per player (or per address if anonymous). |
 | method | `Throttle.__init__(limiter, limits)` | Create the throttle. |
@@ -469,7 +473,7 @@ Reading teams and asking the players service what a player owns (no HTTP routes 
 
 #### `services/encounters/app.py`
 
-encounters: browse, start and read encounters (US-17..US-20). Routes only; the work is in `encounter_resolution` and the rules in `encounter_rules`.
+encounters: browse, start and read encounters (US-17..US-20), play them action by action (US-21, US-22) and duel a friend (US-27). Routes only; the work is in `encounter_resolution`, `battle_flow` and `duel_flow`, the rules in `encounter_rules`, `battle_rules` and `duel_rules`.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
@@ -478,6 +482,77 @@ encounters: browse, start and read encounters (US-17..US-20). Routes only; the w
 | function | `_resolve(team, template, wild)` | One attempt at resolving and saving the encounter (see `resolve_and_save`). |
 | route | `POST /encounters` | POST /encounters: resolve an encounter for one of the caller's teams and save the result. |
 | route | `GET /encounters/<id:encounter_id>` | GET /encounters/&lt;id>: one of the player's own encounters, with its full snapshot. |
+| route | `POST /encounters/battles` | POST /encounters/battles: open a battle with one of the caller's teams. |
+| route | `GET /encounters/battles/current` | GET /encounters/battles/current: the caller's open battle, if there is one. |
+| route | `GET /encounters/battles/<id:battle_id>` | GET /encounters/battles/&lt;id>: one of the caller's battles. |
+| route | `POST /encounters/battles/<id:battle_id>/actions` | POST /encounters/battles/&lt;id>/actions: attack, capture or flee. |
+| route | `POST /encounters/duels` | POST /encounters/duels: challenge a friend with one of the caller's teams (US-27). |
+| route | `GET /encounters/duels` | GET /encounters/duels: the challenges the caller sent and received, newest first. |
+| function | `_my_duel(duel_id)` | `(row, None)` if the caller is one of the two players of the duel, else a 404. |
+| route | `GET /encounters/duels/<id:duel_id>` | GET /encounters/duels/&lt;id>: a duel the caller takes part in. |
+| route | `POST /encounters/duels/<id:duel_id>/accept` | POST /encounters/duels/&lt;id>/accept: fight a challenge with one of the caller's teams. |
+| route | `POST /encounters/duels/<id:duel_id>/decline` | POST /encounters/duels/&lt;id>/decline: refuse a challenge, or cancel one the caller sent. |
+
+#### `services/encounters/battle_flow.py`
+
+Interactive battles without any HTTP routing: open one, play an action, end it.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `battle_view(row)` | A battle as a client sees it. |
+| function | `open_battle(db, call_service, player_id, team, template, wild)` | Open a battle for one of the player's teams: `(view, None)` or `(None, failure)`. |
+| function | `play(db, call_service, player_id, row, action, reward_chance, public)` | Play one action of an open battle: `(body, None)` or `(None, failure)`. |
+| function | `_finish(db, call_service, player_id, row, state, ended, reward_chance, public)` | Save the result of a battle that has just ended, and close the battle with it. |
+
+#### `services/encounters/battle_rules.py`
+
+The rules of an interactive battle (US-21 leave, US-22 attack or capture). Pure functions.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| class | `BattleRuleError` | An action the rules do not allow right now (`status`: 400 for nonsense, 409 for a state). |
+| method | `BattleRuleError.__init__(message, status)` | Build the error with the HTTP status it should become. |
+| function | `scaled(value, level)` | A statistic raised by the monster's level. |
+| function | `start_state(members, wild, template, can_capture)` | The state of a battle that has just begun. |
+| function | `alive(state)` | The team members that can still fight. |
+| function | `team_damage(state, rng)` | The damage the standing members deal to the wild monster this turn. |
+| function | `capture_chance(state)` | The chance that a capture attempt works now. |
+| function | `wild_strike(state, rng)` | The wild monster hits the first standing member; returns what happened. |
+| function | `perform(state, action, rng)` | Apply one action. Returns the new state and, if the battle is over, `{"outcome": "win" \| "loss" \| "fled", "captured": bool}` (else None). |
+| function | `available_actions(state, status)` | What the player may do now. |
+
+#### `services/encounters/duel_flow.py`
+
+Friendly duels without any HTTP routing (US-27): challenge a friend, answer, decline, list.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `duel_view(row, me)` | A duel as `me` sees it. The challenger's team stays secret until the duel is settled. |
+| function | `list_duels(db, player_id)` | The player's duels, newest first (the ones they started and the ones they received). |
+| function | `challenge(db, call_service, player_id, username, friend_id, team_id)` | Challenge a friend with one of the caller's teams: `(view, None)` or `(None, failure)`. |
+| function | `answer(db, call_service, player_id, row, team_id)` | Accept a challenge with one of the caller's teams: the duel is fought and settled. |
+| function | `decline(db, player_id, row)` | Decline a challenge (the challenged player) or cancel it (the challenger). |
+
+#### `services/encounters/duel_rules.py`
+
+The rules of a friendly duel (US-27). Pure functions.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `team_snapshot(members)` | The members of a team as stored with a duel (what the fight needs, nothing else). |
+| function | `advantage(team, opponents)` | The share of `team` whose element beats an element on the other side. |
+| function | `score(team, opponents, rng)` | One team's score against the other. |
+| function | `resolve_duel(challenger, challenged, rng)` | Who wins: `{"winner": "challenger" \| "challenged", scores, teams}`. |
+
+#### `services/encounters/encounter_inputs.py`
+
+What every way of fighting needs first: the player's team, the template with its wild monster, and the team members with their stats. Each lookup returns `(value, failure)`, where `failure` is an error answer ready to send (never an exception for a client mistake).
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `load_team(call_service, token, player_id, team_id)` | The caller's team (read from the teams service with the caller's own token). |
+| function | `load_template(db, template_id)` | `(template, wild monster)` of an encounter template. |
+| function | `load_members(call_service, token, player_id, team)` | `(collection, members)`: the player's whole collection and the team's monsters in slot order. A team with a monster the player no longer owns is refused (422). |
 
 #### `services/encounters/encounter_resolution.py`
 
@@ -564,6 +639,16 @@ The transactional batch endpoint: several generic operations, validated and auth
 | route | `POST /db/batch` | Up to 50 operations in ONE transaction: validated and authorised first, run second. |
 | function | `_arguments(name, table, operation)` | The validated arguments a batch operation passes to its repository handler. |
 
+#### `services/db_manager/dbmanager/battle_operations.py`
+
+Interactive battles (US-21, US-22): open one, save an action, close it with its result.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `open_battle(cursor, values)` | Open a battle for a player (an abandoned old one is closed first). |
+| function | `advance_battle(cursor, battle_id, player_id, turn, state)` | Save the state after an action, if the battle is open and still at `turn`. |
+| function | `close_battle(cursor, battle_id, player_id, turn, state, encounter_id)` | Finish a battle with its final state and the encounter that holds the result. |
+
 #### `services/db_manager/dbmanager/column_encryption.py`
 
 Transparent encryption of sensitive columns (the key is read once, at start-up).
@@ -584,6 +669,14 @@ Connections: one thread-safe pool per PostgreSQL server, and one transaction per
 | function | `checkout(server)` | A pooled connection of one server, returned to the pool afterwards (the caller owns the transaction: used by the two-phase commit and by the recovery of in-doubt transactions). |
 | function | `transaction(caller, server)` | A transaction on `server` whose statements run with the privileges of `caller`'s role. |
 
+#### `services/db_manager/dbmanager/duel_operations.py`
+
+Friendly duels (US-27): settle a pending challenge, once, by one of its two players.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `settle_duel(cursor, duel_id, actor_id, status, winner_id, details)` | Move a pending duel to `resolved` (only the challenged player settles it that way) or `declined` (either player: declining or cancelling). A duel that is not pending is a 409. |
+
 #### `services/db_manager/dbmanager/encounter_history.py`
 
 The read model of the history: a page of one player's encounters, in one query.
@@ -599,16 +692,20 @@ Saving the result of an encounter: the one place where an encounter touches a pl
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_apply_to_player(connection, values, reward_monster_id, xp)` | Phase 1 work: the reward and the experience, as the players role, in the open transaction. |
-| function | `record_encounter(values, reward_monster_id)` | Save an encounter and apply its consequences to the player; return both rows. |
+| function | `record_encounter(values, reward_monster_id, battle)` | Save an encounter and apply its consequences to the player; return both rows. |
 
 #### `services/db_manager/dbmanager/encounter_routes.py`
 
-Routes about encounters that need one transaction: saving a result (encounters service only) and reading a page of the history (history service only).
+Routes about encounters that need more than a generic statement, for the encounters service: saving a result, opening and advancing a battle, settling a duel; and, for the history service, reading a page of the history.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
 | route | `GET /db/encounters/history` | GET /db/encounters/history: a page of one player's encounters, newest first. |
 | route | `POST /db/encounters/resolution` | POST /db/encounters/resolution: save an encounter and apply its result to the player. |
+| function | `_battle_ref(battle)` | `{"id", "turn", "state"}` of a battle, checked. |
+| route | `POST /db/battles` | POST /db/battles: open a battle for a player (409 if one is already open). |
+| route | `POST /db/battles/<battle_id>/advance` | POST /db/battles/&lt;id>/advance: save the state after an action (409 if the turn moved on). |
+| route | `POST /db/duels/<duel_id>/settle` | POST /db/duels/&lt;id>/settle: resolve or decline a pending duel, once. |
 
 #### `services/db_manager/dbmanager/error_handlers.py`
 

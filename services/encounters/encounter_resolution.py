@@ -6,7 +6,8 @@ with the players' rights: the amounts are decided there, not here. The rules of 
 itself live in `encounter_rules`.
 """
 
-from ase_common import bearer_token, error, monster_public
+from ase_common import bearer_token, monster_public
+from encounter_inputs import load_members
 from encounter_rules import pick_reward, resolve
 
 
@@ -47,16 +48,9 @@ def resolve_and_save(
     public,
 ):
     """One attempt: read the collection, resolve, save; (body, None) or (None, failure)."""
-    collection_response = call_service(
-        "players", "GET", f"/internal/players/{player_id}/monsters", user_token=bearer_token()
-    )
-    if collection_response.status_code != 200:
-        return None, error(502, "could not read your collection")
-    collection = collection_response.json()
-    by_player_monster = {entry["player_monster_id"]: entry for entry in collection}
-    if not team["member_ids"] or any(m not in by_player_monster for m in team["member_ids"]):
-        return None, error(422, "team has no usable monsters or contains monsters you do not own")
-    members = [by_player_monster[member_id] for member_id in team["member_ids"]]
+    collection, members, failure = load_members(call_service, bearer_token(), player_id, team)
+    if failure is not None:
+        return None, failure
 
     outcome = resolve(members, wild, template["difficulty"])
     won = outcome["success"]

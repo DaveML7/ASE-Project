@@ -143,15 +143,49 @@ class DB:
         """Remove revoked-token entries that have expired (auth service only)."""
         return self._call("DELETE", "/db/revoked_tokens/expired")["deleted"]
 
-    def record_encounter(self, encounter: dict, reward_monster_id: int | None) -> dict:
+    def record_encounter(
+        self, encounter: dict, reward_monster_id: int | None, battle: dict | None = None
+    ) -> dict:
         """Save an encounter and apply its result to the player in one transaction.
 
-        Returns `{"encounter": row, "player": {"id", "xp", "level"}}`.
+        `battle` (`{"id", "turn", "state"}`) is the interactive battle this result ends: it is
+        closed in the same transaction. Returns `{"encounter": row, "player": {"id", "xp", "level"}}`.
         """
+        body = {"encounter": encounter, "reward_monster_id": reward_monster_id}
+        if battle is not None:
+            body["battle"] = battle
+        return self._call("POST", "/db/encounters/resolution", json=body)
+
+    def open_battle(self, battle: dict) -> dict:
+        """Open an interactive battle (409 if the player already has one open)."""
+        return self._call("POST", "/db/battles", json={"battle": battle})
+
+    def advance_battle(self, battle_id: int, player_id: str, turn: int, state: dict) -> dict:
+        """Save the state after an action, if the battle is still at `turn` (else a 409)."""
         return self._call(
             "POST",
-            "/db/encounters/resolution",
-            json={"encounter": encounter, "reward_monster_id": reward_monster_id},
+            f"/db/battles/{battle_id}/advance",
+            json={"player_id": player_id, "turn": turn, "state": state},
+        )
+
+    def settle_duel(
+        self,
+        duel_id: int,
+        actor_id: str,
+        status: str,
+        winner_id: str | None = None,
+        details: dict | None = None,
+    ) -> dict:
+        """Resolve or decline a pending duel (a duel that is not pending is a 409)."""
+        return self._call(
+            "POST",
+            f"/db/duels/{duel_id}/settle",
+            json={
+                "actor_id": actor_id,
+                "status": status,
+                "winner_id": winner_id,
+                "details": details,
+            },
         )
 
     def train_monster(self, player_id: str, player_monster_id: int) -> dict:

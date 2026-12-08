@@ -29,6 +29,14 @@ ROUTE_TABLE = [
     ("teams", {"POST"}, rf"{ID}/validate"),
     ("encounters", {"GET", "POST"}, r""),
     ("encounters", {"GET"}, ID),
+    ("encounters", {"POST"}, r"battles"),
+    ("encounters", {"GET"}, r"battles/current"),
+    ("encounters", {"GET"}, rf"battles/{ID}"),
+    ("encounters", {"POST"}, rf"battles/{ID}/actions"),
+    ("encounters", {"GET", "POST"}, r"duels"),
+    ("encounters", {"GET"}, rf"duels/{ID}"),
+    ("encounters", {"POST"}, rf"duels/{ID}/accept"),
+    ("encounters", {"POST"}, rf"duels/{ID}/decline"),
     ("history", {"GET"}, rf"|{ID}"),
 ]
 

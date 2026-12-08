@@ -112,6 +112,254 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /encounters/battles:
+    post:
+      tags:
+      - Encounters
+      operationId: startBattle
+      summary: Open an interactive battle (US-21, US-22)
+      description: 'Like `POST /encounters`, but the fight is played action by action: `attack`, `capture`
+        or
+
+        `flee`. A player has at most one open battle (an abandoned one expires after 30 minutes).
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EncounterRequest'
+      responses:
+        '201':
+          description: The battle is open.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Battle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /encounters/battles/current:
+    get:
+      tags:
+      - Encounters
+      operationId: getCurrentBattle
+      summary: The player's open battle, to resume it (US-21)
+      responses:
+        '200':
+          description: The open battle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Battle'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /encounters/battles/{battle_id}:
+    parameters:
+    - $ref: '#/components/parameters/BattleId'
+    get:
+      tags:
+      - Encounters
+      operationId: getBattle
+      summary: One of the player's battles
+      responses:
+        '200':
+          description: The battle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Battle'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /encounters/battles/{battle_id}/actions:
+    parameters:
+    - $ref: '#/components/parameters/BattleId'
+    post:
+      tags:
+      - Encounters
+      operationId: playBattleAction
+      summary: Attack, try to capture or flee (US-21, US-22)
+      description: '`attack` trades blows with the wild monster; `capture` tries to tame it (the chance
+        grows as
+
+        its hit points drop; not allowed for a monster the player already owns); `flee` succeeds half
+        of the
+
+        time and then ends the battle with outcome `fled` and no experience. When the action ends the
+        battle the answer
+
+        also carries `result`, the saved encounter and the player''s progress. Two parallel actions
+
+        cannot both apply: the second one gets `409`.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BattleAction'
+            example:
+              action: attack
+      responses:
+        '200':
+          description: The battle after the action.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Battle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /encounters/duels:
+    get:
+      tags:
+      - Encounters
+      operationId: listDuels
+      summary: Challenges the player sent and received (US-27)
+      responses:
+        '200':
+          description: The duels, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Duel'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Encounters
+      operationId: challengeFriend
+      summary: Challenge a friend with one of the player's teams (US-27)
+      description: 'Only friends can be challenged. The challenger''s team is saved and stays hidden until
+        the
+
+        friend answers. A duel gives no experience and no reward.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DuelChallenge'
+      responses:
+        '201':
+          description: The challenge was sent.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Duel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /encounters/duels/{duel_id}:
+    parameters:
+    - $ref: '#/components/parameters/DuelId'
+    get:
+      tags:
+      - Encounters
+      operationId: getDuel
+      summary: A duel the player takes part in (US-27)
+      responses:
+        '200':
+          description: The duel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Duel'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /encounters/duels/{duel_id}/accept:
+    parameters:
+    - $ref: '#/components/parameters/DuelId'
+    post:
+      tags:
+      - Encounters
+      operationId: acceptDuel
+      summary: Fight a challenge with one of the player's teams (US-27)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DuelAnswer'
+      responses:
+        '200':
+          description: The duel was fought; the answer names the winner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Duel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /encounters/duels/{duel_id}/decline:
+    parameters:
+    - $ref: '#/components/parameters/DuelId'
+    post:
+      tags:
+      - Encounters
+      operationId: declineDuel
+      summary: Decline a challenge, or cancel one the player sent (US-27)
+      responses:
+        '200':
+          description: The duel is declined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Duel'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   headers:
     Location:
@@ -130,6 +378,24 @@ components:
         type: string
         example: Bearer realm="monster-tamers"
   parameters:
+    BattleId:
+      name: battle_id
+      in: path
+      required: true
+      description: Id of one of the player's battles.
+      schema:
+        type: integer
+        minimum: 1
+        example: 7
+    DuelId:
+      name: duel_id
+      in: path
+      required: true
+      description: Id of a duel the player takes part in.
+      schema:
+        type: integer
+        minimum: 1
+        example: 3
     EncounterId:
       name: encounter_id
       in: path
@@ -155,6 +421,25 @@ components:
           example:
             error: Bad Request
             message: member_ids must be a list of integers
+    Conflict:
+      description: The request is valid but the current state of the resource refuses it.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Conflict
+            message: no training points left, or the monster is at the maximum level
+    Forbidden:
+      description: The service token is missing, invalid, expired, or from a caller that is not allowed
+        here; or the owner's user token belongs to another player.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Forbidden
+            message: invalid service identity
     NotFound:
       description: 'The resource does not exist or belongs to another player (the two cases are
 
@@ -204,6 +489,199 @@ components:
             error: Unauthorized
             message: invalid or expired token
   schemas:
+    Battle:
+      type: object
+      description: An interactive battle. `result` appears in the answer of the action that ended it.
+      required:
+      - id
+      - status
+      - turn
+      - template
+      - wild_monster
+      - team
+      - available_actions
+      - log
+      - encounter_id
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          enum:
+          - open
+          - finished
+          - abandoned
+        turn:
+          type: integer
+          description: Grows with every action; a stale value makes an action fail with 409.
+        template:
+          type: object
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            difficulty:
+              type: integer
+        wild_monster:
+          $ref: '#/components/schemas/BattleWild'
+        team:
+          type: array
+          items:
+            $ref: '#/components/schemas/BattleMember'
+        available_actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - attack
+            - capture
+            - flee
+        log:
+          type: array
+          description: The latest events of the fight, one object per action.
+          items:
+            type: object
+        encounter_id:
+          type: integer
+          nullable: true
+          description: The saved encounter, once the battle is finished.
+        result:
+          allOf:
+          - $ref: '#/components/schemas/Encounter'
+          description: Present only in the answer that ended the battle.
+    BattleAction:
+      type: object
+      required:
+      - action
+      properties:
+        action:
+          type: string
+          enum:
+          - attack
+          - capture
+          - flee
+    BattleMember:
+      type: object
+      required:
+      - player_monster_id
+      - name
+      - level
+      - hp
+      - max_hp
+      properties:
+        player_monster_id:
+          type: integer
+        name:
+          type: string
+        level:
+          type: integer
+        hp:
+          type: integer
+          description: Current hit points (0 when knocked out).
+        max_hp:
+          type: integer
+    BattleWild:
+      type: object
+      required:
+      - monster_id
+      - name
+      - element
+      - rarity
+      - hp
+      - max_hp
+      - image_url
+      properties:
+        monster_id:
+          type: integer
+        name:
+          type: string
+        element:
+          type: string
+        rarity:
+          type: string
+        hp:
+          type: integer
+        max_hp:
+          type: integer
+        image_url:
+          type: string
+          example: /monsters/3/image
+    Duel:
+      type: object
+      required:
+      - id
+      - status
+      - role
+      - opponent
+      - winner
+      - details
+      - created_at
+      - resolved_at
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          enum:
+          - pending
+          - resolved
+          - declined
+        role:
+          type: string
+          enum:
+          - challenger
+          - challenged
+        opponent:
+          type: object
+          required:
+          - player_id
+          - username
+          properties:
+            player_id:
+              type: string
+            username:
+              type: string
+        winner:
+          type: string
+          nullable: true
+          enum:
+          - you
+          - opponent
+          - null
+        details:
+          type: object
+          nullable: true
+          description: Scores and both teams; null until the duel is resolved.
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+    DuelAnswer:
+      type: object
+      required:
+      - team_id
+      properties:
+        team_id:
+          type: integer
+          minimum: 1
+          description: The team of the challenged player.
+    DuelChallenge:
+      type: object
+      required:
+      - friend_id
+      - team_id
+      properties:
+        friend_id:
+          type: string
+          description: Player id of a friend.
+        team_id:
+          type: integer
+          minimum: 1
+          description: The challenger's team.
     Encounter:
       type: object
       required:
@@ -230,6 +708,7 @@ components:
           enum:
           - win
           - loss
+          - fled
         details:
           $ref: '#/components/schemas/EncounterDetails'
         created_at:
@@ -400,13 +879,20 @@ components:
     Resolution:
       type: object
       description: How the result was computed. The player wins when `score >= threshold`.
-      required:
-      - success
-      - score
-      - threshold
-      - team_power
-      - element_advantage
       properties:
+        mode:
+          type: string
+          enum:
+          - battle
+          description: Present only for an interactive battle (then there is no score).
+        turns:
+          type: integer
+        captured:
+          type: boolean
+        log:
+          type: array
+          items:
+            type: object
         success:
           type: boolean
         score:

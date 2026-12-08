@@ -2,6 +2,7 @@
 consumption) and stricter limits on the routes worth abusing (login, registration, encounters)."""
 
 import os
+import re
 
 from ase_common import RateLimiter
 
@@ -14,6 +15,16 @@ LIMITS = {
     "player": int(os.getenv("RATE_LIMIT_REQUESTS_PER_PLAYER", "300")),
     "public_ip": int(os.getenv("RATE_LIMIT_PUBLIC_PER_IP", "1200")),
 }
+
+
+def _starts_an_encounter(service: str, method: str, path: str) -> bool:
+    """True for the requests that begin an encounter: the instant one, a battle, a duel
+    challenge and the answer to one (the actions inside a battle count against the baseline)."""
+    return (
+        service == "encounters"
+        and method == "POST"
+        and (path in {"", "battles", "duels"} or re.fullmatch(r"duels/[0-9]+/accept", path))
+    )
 
 
 def canonical_username(body) -> str:
@@ -52,7 +63,7 @@ class Throttle:
         if route == ("auth", "POST", "register"):
             return [(f"register:{client}", self.limits["register"])]
         checks = []
-        if route == ("encounters", "POST", ""):
+        if _starts_an_encounter(*route):
             checks.append((f"encounter:{player_id}", self.limits["encounter"]))
         if player_id:
             checks.append((f"api:player:{player_id}", self.limits["player"]))

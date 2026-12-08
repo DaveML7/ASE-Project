@@ -56,7 +56,9 @@ def markdown() -> str:
             "",
         ]
     lines += ["## Optional stories not implemented", ""]
-    lines += [f"- {sid} - {title}" for sid, title in NOT_DONE.items()]
+    lines += [f"- {sid} - {title}" for sid, title in NOT_DONE.items()] or [
+        "None: every story of the backlog is implemented."
+    ]
     lines.append("")
     return "\n".join(lines)
 

@@ -218,6 +218,7 @@ components:
           enum:
           - win
           - loss
+          - fled
         summary:
           $ref: '#/components/schemas/HistorySummary'
         created_at:
@@ -303,13 +304,20 @@ components:
     Resolution:
       type: object
       description: How the result was computed. The player wins when `score >= threshold`.
-      required:
-      - success
-      - score
-      - threshold
-      - team_power
-      - element_advantage
       properties:
+        mode:
+          type: string
+          enum:
+          - battle
+          description: Present only for an interactive battle (then there is no score).
+        turns:
+          type: integer
+        captured:
+          type: boolean
+        log:
+          type: array
+          items:
+            type: object
         success:
           type: boolean
         score:

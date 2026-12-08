@@ -75,6 +75,20 @@ TABLES: dict[str, Table] = {
         extra_filters={"acquired_at"},
         integer_filters={"id", "monster_id", "level"},
     ),
+    "battles": _t(
+        "encounters_data",
+        {"player_id", "team_id", "template_id", "wild_monster_id", "state"},
+        updatable={"status", "turn", "state", "encounter_id", "updated_at"},
+        extra_filters={"status", "turn", "encounter_id", "created_at", "updated_at"},
+        integer_filters={"id", "team_id", "template_id", "wild_monster_id", "encounter_id"},
+    ),
+    "duels": _t(
+        "encounters_data",
+        {"challenger_id", "challenged_id", "challenger_name", "challenged_name", "challenger_team"},
+        updatable={"status", "winner_id", "details", "resolved_at"},
+        extra_filters={"status", "winner_id", "created_at", "resolved_at"},
+        integer_filters={"id"},
+    ),
     "friendships": _t(
         "players_data",
         {"requester_id", "addressee_id"},
@@ -136,6 +150,8 @@ ACCESS: dict[str, dict[str, set[str]]] = {
         "encounter_templates": {"select"},
         "monsters": {"select"},
         "encounters": {"select"},
+        "battles": {"select"},
+        "duels": {"select", "insert"},
     },
     "history": {"encounters": {"select"}},
 }
@@ -149,7 +165,13 @@ DEDICATED_RIGHTS: dict[str, dict[str, set[str]]] = {
     # `players` increments the experience when an encounter ends; `player_monsters` levels up
     # only through the training route (monster_training.py), which checks the training points.
     "players": {"players": {"increment"}, "player_monsters": {"increment"}},
-    "encounters": {"encounters": {"insert"}},
+    # Written only by the encounter routes: a battle is opened, advanced and closed there (the
+    # turn check makes parallel actions safe), a duel is settled there; neither is a generic write.
+    "encounters": {
+        "encounters": {"insert"},
+        "battles": {"insert", "update"},
+        "duels": {"update"},
+    },
     "auth": {
         "revoked_tokens": {"delete"}
     },  # purge of expired entries only (see revocation_cleanup.py)

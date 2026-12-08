@@ -27,11 +27,15 @@ from flask import abort
 from psycopg2 import InterfaceError, OperationalError
 from psycopg2.extras import RealDictCursor
 
-from . import references, repository
+from . import battle_operations, references, repository
 from .connections import act_as, checkout, transaction
 
 log = logging.getLogger("db_manager.two_phase")
-XP_BY_OUTCOME = {"win": 20, "loss": 5}  # the level is derived from the XP by the database
+XP_BY_OUTCOME = {
+    "win": 20,
+    "loss": 5,
+    "fled": 0,
+}  # the level is derived from the XP by the database
 GID_PREFIX = "encounter:"  # marks the prepared transactions that belong to this module
 
 
@@ -58,16 +62,21 @@ def _apply_to_player(connection, values: dict, reward_monster_id: int | None, xp
     return player
 
 
-def record_encounter(values: dict, reward_monster_id: int | None) -> dict:
+def record_encounter(
+    values: dict, reward_monster_id: int | None, battle: dict | None = None
+) -> dict:
     """Save an encounter and apply its consequences to the player; return both rows.
 
     :param values: the encounter row (player, team, template, wild monster, outcome, details)
     :param reward_monster_id: the monster won, only allowed when the outcome is a win
+    :param battle: `{"id", "turn", "state"}` of the interactive battle this result ends (it is
+        closed in the same transaction as the encounter row, so a battle that is not open or has
+        moved on makes the whole result fail and nothing is applied)
     :return: `{"encounter": row, "player": {"id", "xp", "level"}}`
     """
     outcome = values["outcome"]
     if outcome not in XP_BY_OUTCOME:
-        abort(400, "outcome must be 'win' or 'loss'")
+        abort(400, "outcome must be 'win', 'loss' or 'fled'")
     if reward_monster_id is not None and outcome != "win":
         abort(400, "only a win can carry a reward")
     references.check_references("encounters", values)
@@ -90,6 +99,15 @@ def record_encounter(values: dict, reward_monster_id: int | None) -> dict:
                 encounter = repository.insert(
                     cursor, "encounters", {**row, "resolution_id": resolution_id}
                 )
+                if battle is not None:
+                    battle_operations.close_battle(
+                        cursor,
+                        battle["id"],
+                        values["player_id"],
+                        battle["turn"],
+                        battle["state"],
+                        encounter["id"],
+                    )
         except (OperationalError, InterfaceError):
             # Unknown whether the row was committed: leave the prepared transaction to the
             # recovery, which looks at the encounters' server and decides.

@@ -33,6 +33,12 @@ integration and acceptance collections, concurrency test).
 | US-28 | Mandatory (red) | Perform the main game actions through a simple interface | US-02 | Done |
 | US-04 | Optional (green) | Choose or update my player name and avatar | US-01 | Partial (avatar and faction; username fixed) |
 | US-08 | Optional (green) | Choose a faction or equivalent starting affiliation | US-04 | Partial (stored, no gameplay effect) |
+| US-07 | Optional (green) | Choose my first monster | US-01 | Done |
+| US-13 | Optional (green) | Improve or customize my monsters | US-05 | Done |
+| US-21 | Optional (green) | Leave or escape an encounter | US-18 | Done |
+| US-22 | Optional (green) | Choose actions during an encounter | US-21 | Done |
+| US-26 | Optional (green) | Add and manage friends | US-02 | Done |
+| US-27 | Optional (green) | Challenge a friend | US-26 | Done |
 
 ## Acceptance criteria
 
@@ -292,11 +298,78 @@ integration and acceptance collections, concurrency test).
 - **Implemented by:** players: PATCH /players/me (faction field)
 - **Verified by:** Postman players 'profile - update avatar and faction'
 
+### US-07 - Choose my first monster
+
+*Optional (green)* - **Done**
+
+- Given I register with a first_monster_id of a common monster, When the account is created, Then my starter collection holds that monster and the two default starters.
+- Given a first_monster_id that is not a common catalogue monster, a wrong type or an unknown id, When I register, Then I get 400 and no account is created.
+- Given I register without first_monster_id, When the account is created, Then the three default starters are given as before.
+
+- **Dependencies:** US-01
+- **Implemented by:** auth: POST /auth/register (first_monster_id); players: GET /internal/starter-candidates
+- **Verified by:** Postman auth 'register - first monster *'; unit test_starter_choice
+
+### US-13 - Improve or customize my monsters
+
+*Optional (green)* - **Done**
+
+- Given a monster of mine, When I PATCH its nickname with 1-30 printable characters, Then it is stored and shown in my collection; another player's monster gives 404.
+- Given training points (player level - 1 minus the levels my monsters have gained), When I POST /players/me/monsters/{id}/train, Then the monster gains one level and one point is spent.
+- Given no training points left or a monster at the maximum level, When I train, Then I get 409 and nothing changes; two parallel trainings cannot spend the same point.
+
+- **Dependencies:** US-05
+- **Implemented by:** players: PATCH and POST train on /players/me/monsters/{id}; db-manager: monster_training.py
+- **Verified by:** Postman players 'monster - nickname/train *'; unit test_player_monsters_service; live test_monster_training_live
+
+### US-21 - Leave or escape an encounter
+
+*Optional (green)* - **Done**
+
+- Given an open battle, When I POST the action flee, Then with a 50% chance the battle ends with outcome fled, no experience and no reward; otherwise the wild monster strikes and the battle goes on.
+- Given a battle I started, When I leave the app, Then GET /encounters/battles/current gives it back and I can resume it; an unplayed battle is abandoned after 30 minutes.
+- Given a finished battle, When I act on it, Then I get 409; another player's battle is 404.
+
+- **Dependencies:** US-18
+- **Implemented by:** encounters: /encounters/battles*; db-manager: battle_operations.py, encounter_results.py
+- **Verified by:** Postman encounters 'battle - *'; unit test_battle_rules, test_battles_duels_service; live test_battles_and_duels_live
+
+### US-22 - Choose actions during an encounter
+
+*Optional (green)* - **Done**
+
+- Given an open battle, When I POST the action attack, Then my team hits the wild monster, the wild monster strikes back, and the answer shows both hit-point bars and the log.
+- Given an open battle, When I POST the action capture, Then it works with a chance that grows as the wild monster weakens, and a captured monster joins my collection; a monster I already own cannot be captured (409).
+- Given an unknown action or a stale turn, When I act, Then I get 400 or 409; two parallel actions cannot both apply; the result of a finished battle is saved once, with the experience, in one transaction.
+
+- **Dependencies:** US-21
+- **Implemented by:** encounters: POST /encounters/battles, POST /encounters/battles/{id}/actions; battle_rules.py
+- **Verified by:** Postman encounters 'battle - *'; unit test_battle_rules; live test_battles_and_duels_live
+
+### US-26 - Add and manage friends
+
+*Optional (green)* - **Done**
+
+- Given another player's username, When I POST /players/me/friends, Then a request is sent; if that player already asked me we become friends at once.
+- Given a request sent to me, When I accept it, Then we are friends; either side can remove a friend, decline or cancel a request.
+- Given a relationship that does not involve me, When I read, accept or remove it, Then I get 404; asking twice, asking myself or exceeding 50 relationships is refused.
+
+- **Dependencies:** US-02
+- **Implemented by:** players: /players/me/friends*; db-manager: friend_operations.py; players table friendships
+- **Verified by:** Postman players 'friends - *'; unit test_friends_service; live test_friends_live
+
+### US-27 - Challenge a friend
+
+*Optional (green)* - **Done**
+
+- Given a friend and one of my teams, When I POST /encounters/duels, Then a pending challenge is created and my team stays hidden; a non-friend is refused with 403.
+- Given a challenge sent to me, When I accept it with one of my teams, Then the duel is fought once, both players see the winner and both teams, and no experience or reward is given.
+- Given a pending challenge, When either player declines or cancels it, Then it is closed; a settled duel gives 409 and a stranger gets 404.
+
+- **Dependencies:** US-26
+- **Implemented by:** encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py
+- **Verified by:** Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live
+
 ## Optional stories not implemented
 
-- US-07 - Choose my first monster
-- US-13 - Improve or customize my monsters
-- US-21 - Leave or escape an encounter
-- US-22 - Choose actions during an encounter
-- US-26 - Add and manage friends
-- US-27 - Challenge a friend
+None: every story of the backlog is implemented.

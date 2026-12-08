@@ -71,6 +71,14 @@ GRANT svc_history TO monster_tamers_app WITH INHERIT FALSE, SET TRUE;
 
 -- encounters
 GRANT USAGE ON SCHEMA encounters_data TO svc_encounters;
+GRANT SELECT ON encounters_data.battles TO svc_encounters;
+GRANT INSERT (player_id, state, team_id, template_id, wild_monster_id) ON encounters_data.battles TO svc_encounters;
+GRANT USAGE ON SEQUENCE encounters_data.battles_id_seq TO svc_encounters;
+GRANT UPDATE (encounter_id, state, status, turn, updated_at) ON encounters_data.battles TO svc_encounters;
+GRANT SELECT ON encounters_data.duels TO svc_encounters;
+GRANT INSERT (challenged_id, challenged_name, challenger_id, challenger_name, challenger_team) ON encounters_data.duels TO svc_encounters;
+GRANT USAGE ON SEQUENCE encounters_data.duels_id_seq TO svc_encounters;
+GRANT UPDATE (details, resolved_at, status, winner_id) ON encounters_data.duels TO svc_encounters;
 GRANT SELECT ON encounters_data.encounter_templates TO svc_encounters;
 GRANT SELECT ON encounters_data.encounters TO svc_encounters;
 GRANT INSERT (details, outcome, player_id, resolution_id, team_id, template_id, wild_monster_id) ON encounters_data.encounters TO svc_encounters;
