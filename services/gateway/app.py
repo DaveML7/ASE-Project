@@ -15,16 +15,16 @@ import os
 import jwt
 from ase_common import (
     SERVICE_URLS,
-    call_service,
+    RevocationUnavailable,
     create_app,
     decode_token,
     error,
     guarded_request,
     peer_session,
+    shared_revocations,
 )
 from flask import request
 from responses import METHODS, add_cors_headers, rebuild_answer, too_many
-from revocation import RevocationList, RevocationUnavailable
 from route_table import allowed_methods, is_public, match
 from throttling import Throttle
 
@@ -32,22 +32,10 @@ app = create_app("gateway", public_health=True)
 
 UPSTREAM_TIMEOUT = float(os.getenv("UPSTREAM_TIMEOUT", "15"))
 CONNECT_TIMEOUT = float(os.getenv("HTTP_CONNECT_TIMEOUT", "2"))
-REVOCATION_TIMEOUT = (1.0, 2.0)  # the refresh runs on a request thread: never wait long for it
 FORWARDED_HEADERS = ("Authorization", "Content-Type", "Accept", "If-None-Match")
 
 
-def _fetch_revoked() -> list[str]:
-    """Ask the auth service for the ids of the revoked, still unexpired tokens."""
-    response = call_service("auth", "GET", "/internal/revoked", timeout=REVOCATION_TIMEOUT)
-    if response.status_code != 200:
-        raise RuntimeError(f"revocation list refused: {response.status_code}")
-    jtis = response.json()["jtis"]
-    if not isinstance(jtis, list) or not all(isinstance(jti, str) for jti in jtis):
-        raise ValueError("invalid revocation list")
-    return jtis
-
-
-revocations = RevocationList(_fetch_revoked, float(os.getenv("REVOKED_REFRESH_SECONDS", "5")))
+revocations = shared_revocations()
 throttle = Throttle()
 
 

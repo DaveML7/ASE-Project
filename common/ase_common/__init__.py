@@ -13,6 +13,7 @@ from .rate_limiter import RateLimiter
 from .request_context import REQUEST_ID_HEADER
 from .request_parsing import json_object, parse_limit, require_string
 from .resilience import CircuitBreaker, CircuitOpen, guarded_request
+from .revocation import RevocationList, RevocationUnavailable, shared_revocations, use_revocations
 from .secret_files import SecretError, read_secret
 from .service_client import call_service, peer_session
 from .service_identity import require_service, service_token
@@ -31,6 +32,8 @@ __all__ = [
     "DbError",
     "KeyError_",
     "RateLimiter",
+    "RevocationList",
+    "RevocationUnavailable",
     "SecretError",
     "bearer_token",
     "cacheable",
@@ -60,5 +63,7 @@ __all__ = [
     "run_concurrently",
     "service_private_key",
     "service_token",
+    "shared_revocations",
+    "use_revocations",
     "with_json_body",
 ]

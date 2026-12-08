@@ -42,7 +42,7 @@ def test_rate_limiter_check_is_constant_time_in_the_number_of_clients():
 
 
 def test_revocation_lookup_is_constant_time_in_the_number_of_revoked_tokens():
-    from revocation import RevocationList
+    from ase_common.revocation import RevocationList
 
     def cost(revoked: int) -> float:
         tokens = [f"jti{i}" for i in range(revoked)]

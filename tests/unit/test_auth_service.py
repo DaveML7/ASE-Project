@@ -19,6 +19,7 @@ def auth_service(key_dir, monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "db", Mock())
+    module.db.select.return_value = []  # an empty revocation list
     return module
 
 

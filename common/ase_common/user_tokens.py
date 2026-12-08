@@ -10,6 +10,7 @@ from flask import g, request
 from .api_responses import error
 from .config import JWT_TTL_SECONDS
 from .key_store import KeyError_, jwt_private_key, jwt_public_key
+from .revocation import RevocationUnavailable, shared_revocations
 
 JWT_ALGORITHM = "EdDSA"
 JWT_ISSUER = "monster-tamers-auth"
@@ -54,7 +55,7 @@ def bearer_token() -> str:
 
 
 def require_jwt(view):
-    """Reject requests without a valid bearer token; expose g.player_id."""
+    """Reject requests without a valid, non-revoked bearer token; expose g.player_id."""
 
     @wraps(view)
     def wrapper(*args, **kwargs):
@@ -64,6 +65,11 @@ def require_jwt(view):
             payload = decode_token(bearer_token())
         except VERIFY_ERRORS:
             return error(401, "invalid or expired token")
+        try:
+            if shared_revocations().is_revoked(payload["jti"]):
+                return error(401, "token has been revoked")
+        except RevocationUnavailable:
+            return error(503, "revocation state unavailable")
         g.player_id = payload["sub"]
         g.username = payload.get("username")
         g.token_id = payload["jti"]

@@ -188,6 +188,23 @@ Outgoing-call resilience: circuit breaker, bounded retry and one guarded request
 | function | `pooled_session()` | HTTPS session that verifies the project CA, keeps connections alive and retries. |
 | function | `guarded_request(session, target, method, url, timeout, **kwargs)` | One outgoing call: circuit breaker, timeouts and failure accounting in one place. |
 
+#### `common/ase_common/revocation.py`
+
+Logged-out tokens: every service that verifies a user JWT refuses them.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| class | `RevocationUnavailable` | No revocation list has been loaded yet, so no token can be trusted. |
+| class | `RevocationList` | Token ids refused by this service: the auth service's list plus the logouts seen here. |
+| method | `RevocationList.__init__(fetch, refresh_seconds, clock, wall_clock)` | Create a list that is not loaded yet. |
+| method | `RevocationList.is_revoked(jti)` | True if the token id is revoked. |
+| method | `RevocationList.revoke_locally(jti, expires_at)` | Refuse a token at once (a logout passed through this service) until it expires. |
+| method | `RevocationList.mark_stale()` | Make the next check reload the list (used after a restart-like event and in tests). |
+| method | `RevocationList._refresh_if_due()` | Reload at most every few seconds, in ONE thread; the others keep using the old list. Before the first successful load there is no old list: the other threads wait for that load (instead of answering 503) and a failed first load is retried soon. |
+| function | `fetch_from_auth_service()` | Ask the auth service for the ids of the revoked, still unexpired tokens. |
+| function | `shared_revocations()` | The process-wide list used by `require_jwt` (built on first use, fetching from auth). |
+| function | `use_revocations(revocations)` | Replace the process-wide list (the auth service reads its own database; tests use fakes). |
+
 #### `common/ase_common/secret_files.py`
 
 Secret loading with no built-in defaults.
@@ -243,7 +260,7 @@ User tokens: EdDSA JWTs issued by the auth service and verified with the public 
 | function | `issue_token(player_id, username)` | Sign a user token (EdDSA, with iss, aud, jti, iat and exp) for a player. |
 | function | `decode_token(token)` | Verify a user token and return its claims. |
 | function | `bearer_token()` | The token of the `Authorization: Bearer` header, or an empty string. |
-| function | `require_jwt(view)` | Reject requests without a valid bearer token; expose g.player_id. |
+| function | `require_jwt(view)` | Reject requests without a valid, non-revoked bearer token; expose g.player_id. |
 
 #### `common/ase_common/view_decorators.py`
 
@@ -265,7 +282,6 @@ gateway: the only endpoint clients talk to.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_fetch_revoked()` | Ask the auth service for the ids of the revoked, still unexpired tokens. |
 | function | `_authenticate()` | Verify the bearer token and its revocation state: (claims, None) or (None, error). |
 | function | `proxy(service, path)` | Forward a documented route: authenticate, rate-limit, call the owning service. |
 
@@ -278,20 +294,6 @@ How the gateway answers: the upstream answer rebuilt for the browser, the 429 an
 | function | `too_many(wait)` | A 429 answer with `Retry-After`. |
 | function | `rebuild_answer(upstream, service, path)` | Rebuild the upstream answer, keeping only the headers the browser needs. |
 | function | `add_cors_headers(response)` | The frontend runs outside Docker, so it needs CORS on the gateway. |
-
-#### `services/gateway/revocation.py`
-
-Logged-out tokens: the gateway refuses them at once.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| class | `RevocationUnavailable` | No revocation list has been loaded yet, so no token can be trusted. |
-| class | `RevocationList` | Token ids refused by the gateway: the auth service's list plus the logouts seen here. |
-| method | `RevocationList.__init__(fetch, refresh_seconds, clock, wall_clock)` | Create a list that is not loaded yet. |
-| method | `RevocationList.is_revoked(jti)` | True if the token id is revoked. |
-| method | `RevocationList.revoke_locally(jti, expires_at)` | Refuse a token at once (a logout passed through this gateway) until it expires. |
-| method | `RevocationList.mark_stale()` | Make the next check reload the list (used after a restart-like event and in tests). |
-| method | `RevocationList._refresh_if_due()` | Reload at most every few seconds, in ONE thread; the others keep using the old list. Before the first successful load there is no old list: the other threads wait for that load (instead of answering 503) and a failed first load is retried soon. |
 
 #### `services/gateway/route_table.py`
 
@@ -340,7 +342,8 @@ auth: registration, login and JWT issuing (US-01, US-02).
 | route | `POST /auth/login` | POST /auth/login: check the password and issue a token. |
 | route | `GET /auth/me` | GET /auth/me: who the presented token belongs to. |
 | route | `POST /auth/logout` | Revoke the presented token: it stops working at the gateway immediately. |
-| route | `GET /internal/revoked` | Ids of revoked tokens that have not expired yet (expired ones are harmless). |
+| function | `_revoked_ids()` | Ids of revoked tokens that have not expired yet (expired ones are harmless). |
+| route | `GET /internal/revoked` | The revocation list, for every service that verifies user tokens. |
 
 #### `services/auth/password_hashing.py`
 

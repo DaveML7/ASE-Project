@@ -32,7 +32,7 @@ ALLOWED_CALLERS = {
     "db-manager": DOMAIN_SERVICES,
     "players": ["auth", "teams", "encounters"],
     "teams": ["encounters"],
-    "auth": ["gateway"],
+    "auth": ["gateway", "players", "teams", "encounters", "history"],  # revocation list
 }
 # who verifies user tokens (the public key); monsters serves only public routes
 JWT_VERIFIERS = ["gateway", "auth", "players", "teams", "encounters", "history"]

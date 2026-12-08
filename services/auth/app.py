@@ -10,6 +10,7 @@ from ase_common import (
     DB,
     JWT_TTL_SECONDS,
     DbError,
+    RevocationList,
     call_service,
     create_app,
     error,
@@ -17,6 +18,7 @@ from ase_common import (
     json_object,
     require_jwt,
     require_service,
+    use_revocations,
 )
 from flask import abort, g, jsonify, request
 from password_hashing import hash_password, verify_password
@@ -135,6 +137,7 @@ def logout():
     except DbError as exc:
         if not exc.conflicts_with("revoked_tokens_jti_key"):
             raise
+    revocations.revoke_locally(g.token_id, g.token_exp)
     audit.info("logout user=%s", g.username)
     try:  # housekeeping only: a failure here must never fail the logout itself
         db.purge_expired_revocations()
@@ -143,9 +146,7 @@ def logout():
     return "", 204
 
 
-@app.get("/internal/revoked")
-@require_service("gateway")
-def revoked_tokens():
+def _revoked_ids() -> list[str]:
     """Ids of revoked tokens that have not expired yet (expired ones are harmless)."""
     now = datetime.now(timezone.utc).isoformat()
     jtis, last_id = [], 0
@@ -155,5 +156,17 @@ def revoked_tokens():
         )
         jtis.extend(row["jti"] for row in rows)
         if len(rows) < 500:
-            return jsonify(jtis=jtis)
+            return jtis
         last_id = rows[-1]["id"]
+
+
+@app.get("/internal/revoked")
+@require_service("gateway", "players", "teams", "encounters", "history")
+def revoked_tokens():
+    """The revocation list, for every service that verifies user tokens."""
+    return jsonify(jtis=_revoked_ids())
+
+
+# The auth service reads the list from its own database instead of calling itself.
+revocations = RevocationList(_revoked_ids)
+use_revocations(revocations)

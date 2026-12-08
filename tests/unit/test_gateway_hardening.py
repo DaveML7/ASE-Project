@@ -6,7 +6,7 @@ import pathlib
 
 import pytest
 import requests
-from ase_common import decode_token, issue_token
+from ase_common import decode_token, issue_token, use_revocations
 
 SERVICE = pathlib.Path(__file__).parents[2] / "services" / "gateway" / "app.py"
 PLAYER = "11111111-1111-1111-1111-111111111111"
@@ -47,13 +47,14 @@ class FakeAuth:
 
 @pytest.fixture
 def gateway(key_dir, monkeypatch):
+    use_revocations(None)  # the gateway builds its own list, fetching from the (fake) auth service
     spec = importlib.util.spec_from_file_location("gateway_app", SERVICE)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     session = FakeSession()
     monkeypatch.setattr(module, "peer_session", lambda: session)
     module.auth = FakeAuth()
-    monkeypatch.setattr(module, "call_service", module.auth)
+    monkeypatch.setattr("ase_common.service_client.call_service", module.auth)
     module.session = session
     return module
 
@@ -314,7 +315,7 @@ def test_requests_arriving_during_the_first_revocation_load_wait_instead_of_fail
     import threading
     import time
 
-    from revocation import RevocationList
+    from ase_common.revocation import RevocationList
 
     def slow_fetch():
         time.sleep(0.2)
@@ -334,7 +335,7 @@ def test_requests_arriving_during_the_first_revocation_load_wait_instead_of_fail
 
 
 def test_a_failed_first_load_is_retried_within_a_second():
-    from revocation import RevocationList, RevocationUnavailable
+    from ase_common.revocation import RevocationList, RevocationUnavailable
 
     now = [0.0]
     calls = []
@@ -391,7 +392,7 @@ def test_waiters_do_not_retry_a_failed_first_load_one_after_another():
     import threading
     import time
 
-    from revocation import RevocationList, RevocationUnavailable
+    from ase_common.revocation import RevocationList, RevocationUnavailable
 
     calls = []
 

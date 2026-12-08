@@ -91,3 +91,40 @@ def test_cacheable_lets_a_ready_error_answer_through_untouched():
     response = app.test_client().get("/gone")
     assert response.status_code == 404 and response.json["message"] == "no such thing"
     assert "ETag" not in response.headers
+
+
+def _protected_app(key_dir):
+    from ase_common import require_jwt
+
+    app = create_app("tester", required_keys=("service", "jwt_public"))
+
+    @app.get("/secret")
+    @require_jwt
+    def secret():
+        return {"ok": True}
+
+    return app.test_client()
+
+
+def test_require_jwt_refuses_a_revoked_token_in_every_service(key_dir):
+    from ase_common import RevocationList, decode_token, issue_token, use_revocations
+
+    token = issue_token("11111111-1111-1111-1111-111111111111", "ash")
+    use_revocations(RevocationList(lambda: [decode_token(token)["jti"]]))
+    client = _protected_app(key_dir)
+    answer = client.get("/secret", headers={"Authorization": f"Bearer {token}"})
+    assert answer.status_code == 401 and "revoked" in answer.json["message"]
+    other = issue_token("11111111-1111-1111-1111-111111111111", "ash")
+    assert client.get("/secret", headers={"Authorization": f"Bearer {other}"}).status_code == 200
+
+
+def test_require_jwt_fails_closed_while_the_revocation_list_is_unavailable(key_dir):
+    from ase_common import RevocationList, issue_token, use_revocations
+
+    def down():
+        raise ConnectionError("auth is down")
+
+    use_revocations(RevocationList(down))
+    token = issue_token("11111111-1111-1111-1111-111111111111", "ash")
+    answer = _protected_app(key_dir).get("/secret", headers={"Authorization": f"Bearer {token}"})
+    assert answer.status_code == 503

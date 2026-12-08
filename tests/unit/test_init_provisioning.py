@@ -34,6 +34,10 @@ def test_every_service_gets_only_what_it_needs(provisioned):
         "jwt_public.pem",
         "jwt_private.pem",
         "gateway.pub",
+        "players.pub",
+        "teams.pub",
+        "encounters.pub",
+        "history.pub",  # every service that verifies user tokens reads the revocation list
     }
     assert names(root / "teams") == tls | {"service.key", "jwt_public.pem", "encounters.pub"}
     assert names(root / "db-manager") == tls | {

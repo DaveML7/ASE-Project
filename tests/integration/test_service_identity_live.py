@@ -130,17 +130,15 @@ def test_only_encounters_may_read_internal_teams(http, alice):
         assert denied.status_code == 403, caller
 
 
-def test_only_the_gateway_may_read_the_revocation_list(http):
+def test_only_token_verifying_services_may_read_the_revocation_list(http):
     url = f"{AUTH}/internal/revoked"
-    assert (
-        http.get(url, headers={"X-Service-Token": service_token("gateway", "auth")}).status_code
-        == 200
-    )
-    for caller in ("players", "teams", "encounters", "monsters", "history"):
+    for caller in ("gateway", "players", "teams", "encounters", "history"):
         assert (
             http.get(url, headers={"X-Service-Token": service_token(caller, "auth")}).status_code
-            == 403
-        )
+            == 200
+        ), caller
+    denied = http.get(url, headers={"X-Service-Token": service_token("monsters", "auth")})
+    assert denied.status_code == 403
 
 
 def test_health_is_not_exposed_to_other_containers_or_hosts(http):
@@ -153,6 +151,21 @@ def test_logout_really_revokes_the_token_at_the_gateway(http):
     assert http.get(f"{GATEWAY}/players/me", headers=headers).status_code == 200
     assert http.post(f"{GATEWAY}/auth/logout", headers=headers).status_code == 204
     assert http.get(f"{GATEWAY}/players/me", headers=headers).status_code == 401
+
+
+def test_a_logged_out_token_is_refused_by_the_services_themselves(http):
+    """Not only at the gateway: a service called directly checks the revocation list too."""
+    import time
+
+    _, headers = register(http)
+    assert http.get(f"{PLAYERS}/players/me", headers=headers).status_code == 200
+    assert http.post(f"{GATEWAY}/auth/logout", headers=headers).status_code == 204
+    for url in (f"{PLAYERS}/players/me", f"{TEAMS}/teams", f"{AUTH}/auth/me"):
+        for _ in range(30):  # every service refreshes its own copy every few seconds
+            if http.get(url, headers=headers).status_code == 401:
+                break
+            time.sleep(1)
+        assert http.get(url, headers=headers).status_code == 401, url
 
 
 def test_revocation_survives_a_gateway_restart_cycle(http):

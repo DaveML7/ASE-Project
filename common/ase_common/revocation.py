@@ -1,16 +1,20 @@
-"""Logged-out tokens: the gateway refuses them at once.
+"""Logged-out tokens: every service that verifies a user JWT refuses them.
 
-The list lives in the auth service's database. The gateway refreshes its copy every few
-seconds and adds a token to its own set the moment a logout passes through, so a logout is
-effective immediately and survives a restart (the list is reloaded from the database).
+The list lives in the auth service's database. Each service (the gateway included) keeps a
+copy that it refreshes every few seconds from the auth service (`/internal/revoked`), and the
+auth service adds a token to its own set the moment a logout passes through. A token logged
+out is therefore refused by every service within the refresh interval, also when a service
+is called directly and not through the gateway, and the list survives a restart (it is
+reloaded from the database).
 """
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
 
-log = logging.getLogger("gateway.revocation")
+log = logging.getLogger("ase.revocation")
 FIRST_RETRY = 1.0  # seconds before retrying a first load that failed
 
 
@@ -19,7 +23,7 @@ class RevocationUnavailable(RuntimeError):
 
 
 class RevocationList:
-    """Token ids refused by the gateway: the auth service's list plus the logouts seen here."""
+    """Token ids refused by this service: the auth service's list plus the logouts seen here."""
 
     def __init__(
         self,
@@ -56,7 +60,7 @@ class RevocationList:
             return jti in remote or jti in self._local
 
     def revoke_locally(self, jti: str, expires_at: int) -> None:
-        """Refuse a token at once (a logout passed through this gateway) until it expires."""
+        """Refuse a token at once (a logout passed through this service) until it expires."""
         with self._state:
             self._local[jti] = expires_at
 
@@ -92,3 +96,45 @@ class RevocationList:
                 self._synced = self._clock()
         finally:
             self._refreshing.release()
+
+
+REVOCATION_TIMEOUT = (1.0, 2.0)  # the refresh runs on a request thread: never wait long for it
+
+
+def fetch_from_auth_service() -> list[str]:
+    """Ask the auth service for the ids of the revoked, still unexpired tokens."""
+    from .service_client import call_service
+
+    response = call_service("auth", "GET", "/internal/revoked", timeout=REVOCATION_TIMEOUT)
+    if response.status_code != 200:
+        raise RuntimeError(f"revocation list refused: {response.status_code}")
+    jtis = response.json()["jtis"]
+    if not isinstance(jtis, list) or not all(isinstance(jti, str) for jti in jtis):
+        raise ValueError("invalid revocation list")
+    return jtis
+
+
+_shared: RevocationList | None = None
+_shared_lock = threading.Lock()
+
+
+def shared_revocations() -> RevocationList:
+    """The process-wide list used by `require_jwt` (built on first use, fetching from auth)."""
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = RevocationList(
+                fetch_from_auth_service, float(os.getenv("REVOKED_REFRESH_SECONDS", "5"))
+            )
+        return _shared
+
+
+def use_revocations(revocations: RevocationList | None) -> RevocationList | None:
+    """Replace the process-wide list (the auth service reads its own database; tests use fakes).
+
+    :return: the previous list, so a caller can restore it
+    """
+    global _shared
+    with _shared_lock:
+        previous, _shared = _shared, revocations
+        return previous
