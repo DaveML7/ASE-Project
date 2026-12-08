@@ -18,12 +18,25 @@ ROUTE_TABLE = [
     ("auth", {"POST"}, r"logout"),
     ("players", {"GET", "PATCH"}, r"me"),
     ("players", {"GET"}, r"me/monsters"),
+    ("players", {"PATCH"}, rf"me/monsters/{ID}"),
+    ("players", {"POST"}, rf"me/monsters/{ID}/train"),
+    ("players", {"GET", "POST"}, r"me/friends"),
+    ("players", {"POST"}, rf"me/friends/{ID}/accept"),
+    ("players", {"DELETE"}, rf"me/friends/{ID}"),
     ("monsters", {"GET"}, rf"|{ID}|{ID}/image"),
     ("teams", {"GET", "POST"}, r""),
     ("teams", {"GET", "PUT", "DELETE"}, ID),
     ("teams", {"POST"}, rf"{ID}/validate"),
     ("encounters", {"GET", "POST"}, r""),
     ("encounters", {"GET"}, ID),
+    ("encounters", {"POST"}, r"battles"),
+    ("encounters", {"GET"}, r"battles/current"),
+    ("encounters", {"GET"}, rf"battles/{ID}"),
+    ("encounters", {"POST"}, rf"battles/{ID}/actions"),
+    ("encounters", {"GET", "POST"}, r"duels"),
+    ("encounters", {"GET"}, rf"duels/{ID}"),
+    ("encounters", {"POST"}, rf"duels/{ID}/accept"),
+    ("encounters", {"POST"}, rf"duels/{ID}/decline"),
     ("history", {"GET"}, rf"|{ID}"),
 ]
 
@@ -46,5 +59,15 @@ def match(service: str, method: str, path: str) -> tuple[bool, bool]:
     return found, False
 
 
+def allowed_methods(service: str, path: str) -> list[str]:
+    """The methods the table allows on a path (for the `Allow` header of a 405)."""
+    methods: set[str] = set()
+    for allowed, pattern in _BY_SERVICE.get(service, ()):
+        if pattern.fullmatch(path):
+            methods |= allowed
+    return sorted(methods)
+
+
 def is_public(service: str, method: str, path: str) -> bool:
+    """True for the routes that need no token (register, login, the catalogue)."""
     return (service, path) in PUBLIC or (service in PUBLIC_GET_SERVICES and method == "GET")

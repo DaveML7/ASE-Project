@@ -8,14 +8,17 @@ db = DB()
 
 
 def _object(value):
+    """The value if it is a dict, else an empty dict."""
     return value if isinstance(value, dict) else {}
 
 
 def _text(value):
+    """The value if it is a string, else None."""
     return value if isinstance(value, str) else None
 
 
 def _public(encounter: dict, details: dict) -> dict:
+    """The list view of an encounter: ids, outcome and a short summary of its snapshot."""
     team = details.get("team")
     names = (
         [_text(_object(member).get("name")) for member in team] if isinstance(team, list) else []
@@ -45,6 +48,7 @@ def _cursor(value: str) -> int | None:
 @app.get("/history")
 @require_jwt
 def list_history():
+    """GET /history: the player's encounters, newest first, paged by a `Link: rel="next"` header."""
     limit = parse_limit(default=50, maximum=200)
     before = request.args.get("before")
     cursor = _cursor(before) if before is not None else None
@@ -63,6 +67,7 @@ def list_history():
 @app.get("/history/<id:encounter_id>")
 @require_jwt
 def history_detail(encounter_id: int):
+    """GET /history/<id>: one encounter of the player with its full snapshot."""
     encounters = db.select("encounters", player_id=g.player_id, id=encounter_id, limit=1)
     if not encounters:
         return error(404, "encounter not found")

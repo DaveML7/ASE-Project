@@ -6,6 +6,7 @@ on loopback. It proves who may call what, with real keys and real TLS.
 """
 
 import functools
+import json
 import os
 import pathlib
 import subprocess
@@ -17,6 +18,7 @@ import jwt
 import pytest
 import requests
 import urllib3
+from database_access import run_script
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COMPOSE = ["docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.test.yml"]
@@ -130,17 +132,15 @@ def test_only_encounters_may_read_internal_teams(http, alice):
         assert denied.status_code == 403, caller
 
 
-def test_only_the_gateway_may_read_the_revocation_list(http):
+def test_only_token_verifying_services_may_read_the_revocation_list(http):
     url = f"{AUTH}/internal/revoked"
-    assert (
-        http.get(url, headers={"X-Service-Token": service_token("gateway", "auth")}).status_code
-        == 200
-    )
-    for caller in ("players", "teams", "encounters", "monsters", "history"):
+    for caller in ("gateway", "players", "teams", "encounters", "history"):
         assert (
             http.get(url, headers={"X-Service-Token": service_token(caller, "auth")}).status_code
-            == 403
-        )
+            == 200
+        ), caller
+    denied = http.get(url, headers={"X-Service-Token": service_token("monsters", "auth")})
+    assert denied.status_code == 403
 
 
 def test_health_is_not_exposed_to_other_containers_or_hosts(http):
@@ -153,6 +153,21 @@ def test_logout_really_revokes_the_token_at_the_gateway(http):
     assert http.get(f"{GATEWAY}/players/me", headers=headers).status_code == 200
     assert http.post(f"{GATEWAY}/auth/logout", headers=headers).status_code == 204
     assert http.get(f"{GATEWAY}/players/me", headers=headers).status_code == 401
+
+
+def test_a_logged_out_token_is_refused_by_the_services_themselves(http):
+    """Not only at the gateway: a service called directly checks the revocation list too."""
+    import time
+
+    _, headers = register(http)
+    assert http.get(f"{PLAYERS}/players/me", headers=headers).status_code == 200
+    assert http.post(f"{GATEWAY}/auth/logout", headers=headers).status_code == 204
+    for url in (f"{PLAYERS}/players/me", f"{TEAMS}/teams", f"{AUTH}/auth/me"):
+        for _ in range(30):  # every service refreshes its own copy every few seconds
+            if http.get(url, headers=headers).status_code == 401:
+                break
+            time.sleep(1)
+        assert http.get(url, headers=headers).status_code == 401, url
 
 
 def test_revocation_survives_a_gateway_restart_cycle(http):
@@ -215,25 +230,18 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     player_id, owner = register(http)
     _, other = register(http)
     service_headers = {"X-Service-Token": service_token("encounters", "db-manager")}
-    operation = {
-        "op": "insert",
-        "table": "encounters",
-        "values": {
-            "player_id": player_id,
-            "team_id": 1,
-            "template_id": 1,
-            "wild_monster_id": 1,
-            "outcome": "loss",
-            "details": {"team": [{"name": "Cinderpup"}]},
-        },
-    }
+    details = {"team": [{"name": "Cinderpup"}]}
 
-    def insert_batch(operations):
-        response = http.post(
-            f"{DB_MANAGER}/db/batch", headers=service_headers, json={"operations": operations}
+    def insert_encounters(count):
+        """Rows written by the administrator in ONE transaction (now() is the same for all)."""
+        row = (
+            "INSERT INTO encounters_data.encounters (player_id, team_id, template_id, "
+            f"wild_monster_id, outcome, details) VALUES ('{player_id}', 1, 1, 1, 'loss', "
+            f"'{json.dumps(details)}'::jsonb) RETURNING id;"
         )
-        assert response.status_code == 201, response.text
-        return response.json()
+        done = run_script("encounters", "BEGIN;\n" + row * count + "\nCOMMIT;")
+        assert done.returncode == 0, done.stderr
+        return [{"id": int(line)} for line in done.stdout.split() if line.isdigit()]
 
     persistence_page = http.get(
         f"{DB_MANAGER}/db/encounters/history",
@@ -242,14 +250,14 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     )
     assert persistence_page.status_code == 403
     # PostgreSQL now() is constant across the two writes in the same transaction.
-    older, newer = insert_batch([operation, operation])
+    older, newer = insert_encounters(2)
     url = f"{GATEWAY}/history?limit=1"
     first = http.get(url, headers=owner)
     assert first.status_code == 200, first.text
     assert [row["id"] for row in first.json()] == [newer["id"]]
     assert first.headers["Access-Control-Expose-Headers"] == "Link"
     next_url = urljoin(url, first.links["next"]["url"])
-    insert_batch([operation])
+    insert_encounters(1)
     last = http.get(next_url, headers=owner)
     assert last.status_code == 200, last.text
     assert [row["id"] for row in last.json()] == [older["id"]]
@@ -257,4 +265,52 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     assert http.get(next_url, headers=other).json() == []
     assert http.get(f"{GATEWAY}/history/{newer['id']}", headers=other).status_code == 404
     detail = http.get(f"{GATEWAY}/history/{newer['id']}", headers=owner)
-    assert detail.json()["details"] == operation["values"]["details"]
+    assert detail.json()["details"] == details
+
+
+def test_encounters_cannot_write_player_data_except_through_the_resolution(http):
+    """The encounters service has no write path to the players' tables of its own."""
+    player_id, owner = register(http)
+    headers = {"X-Service-Token": service_token("encounters", "db-manager")}
+    for operation in (
+        {"op": "increment", "table": "players", "id": player_id, "column": "xp", "by": 9999},
+        {
+            "op": "insert",
+            "table": "player_monsters",
+            "values": {"player_id": player_id, "monster_id": 1, "source": "reward"},
+        },
+    ):
+        denied = http.post(
+            f"{DB_MANAGER}/db/batch", headers=headers, json={"operations": [operation]}
+        )
+        assert denied.status_code == 403, denied.text
+    resolution = f"{DB_MANAGER}/db/encounters/resolution"
+    encounter = {
+        "player_id": player_id,
+        "team_id": 1,
+        "template_id": 1,
+        "wild_monster_id": 1,
+        "outcome": "loss",
+        "details": {"team": []},
+    }
+    # a loss cannot carry a reward, and the caller cannot pick the experience
+    assert (
+        http.post(
+            resolution, headers=headers, json={"encounter": encounter, "reward_monster_id": 2}
+        ).status_code
+        == 400
+    )
+    assert (
+        http.post(
+            resolution, headers=headers, json={"encounter": {**encounter, "xp": 9999}}
+        ).status_code
+        == 400
+    )
+    other = {"X-Service-Token": service_token("teams", "db-manager")}
+    assert http.post(resolution, headers=other, json={"encounter": encounter}).status_code == 403
+    me = http.get(f"{GATEWAY}/players/me", headers=owner).json()
+    assert me["xp"] == 0
+    done = http.post(resolution, headers=headers, json={"encounter": encounter})
+    assert done.status_code == 201, done.text
+    assert done.json()["player"]["xp"] == 5, "the amount comes from the players' side"
+    assert http.get(f"{GATEWAY}/players/me", headers=owner).json()["xp"] == 5

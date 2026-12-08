@@ -5,6 +5,7 @@ from ase_common import (
     DB,
     DbError,
     create_app,
+    created,
     error,
     owned_resource,
     require_jwt,
@@ -37,6 +38,7 @@ def _checked_members(body: dict):
 @app.get("/teams")
 @require_jwt
 def list_teams():
+    """GET /teams: the caller's teams with their members."""
     return jsonify(store.payloads(store.of_player(g.player_id)))
 
 
@@ -44,6 +46,7 @@ def list_teams():
 @require_jwt
 @with_json_body
 def create_team(body):
+    """POST /teams: create a team from monsters the caller owns."""
     member_ids, failure = _checked_members(body)
     if failure:
         return failure
@@ -56,13 +59,14 @@ def create_team(body):
         if exc.conflicts_with("teams_per_player_limit"):
             return error(409, f"you already have {TEAMS_PER_PLAYER} teams: delete one first")
         raise
-    return jsonify(**payload, max_size=TEAM_MAX_SIZE), 201
+    return created({**payload, "max_size": TEAM_MAX_SIZE}, f"/teams/{payload['id']}")
 
 
 @app.get("/teams/<id:team_id>")
 @require_jwt
 @my_team
 def get_team(team):
+    """GET /teams/<id>: one of the caller's teams."""
     return jsonify(store.payload(team))
 
 
@@ -71,6 +75,7 @@ def get_team(team):
 @my_team
 @with_json_body
 def update_team(team, body):
+    """PUT /teams/<id>: rename a team and replace its members."""
     member_ids, failure = _checked_members(body)
     if failure:
         return failure
@@ -85,6 +90,7 @@ def update_team(team, body):
 @require_jwt
 @my_team
 def delete_team(team):
+    """DELETE /teams/<id>: remove a team."""
     db.delete("teams", team["id"])  # team_slots cascade
     return "", 204
 
@@ -93,6 +99,7 @@ def delete_team(team):
 @require_jwt
 @my_team
 def validate_existing_team(team):
+    """POST /teams/<id>/validate: check a stored team against the game rules."""
     member_ids = store.payload(team)["member_ids"]
     problems = validate_team(member_ids, owned_monster_ids(g.player_id))
     return jsonify(valid=not problems, violations=problems, member_ids=member_ids)
@@ -102,6 +109,7 @@ def validate_existing_team(team):
 @require_service("encounters")
 @require_jwt
 def internal_team(team_id: int):
+    """GET /internal/teams/<id> (encounters only): a team for an encounter (owner's token)."""
     team = store.load(team_id)
     if team is None:
         return error(404, "team not found")

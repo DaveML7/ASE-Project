@@ -37,7 +37,7 @@ class FakeDb:
     """Just enough of the db-manager client for one encounter."""
 
     def __init__(self, batch_errors=()):
-        self.batches = []
+        self.saved = []
         self.batch_errors = list(batch_errors)
         self.monsters = [
             {
@@ -100,22 +100,22 @@ class FakeDb:
     def catalogue_by_id(self):
         return {m["id"]: m for m in self.monsters}
 
-    def batch(self, operations):
-        self.batches.append(operations)
+    def record_encounter(self, encounter, reward_monster_id):
+        self.saved.append((encounter, reward_monster_id))
         if self.batch_errors:
             raise self.batch_errors.pop(0)
-        return [
-            {
+        xp = 20 if encounter["outcome"] == "win" else 5
+        return {
+            "encounter": {
                 "id": 7,
                 "template_id": 1,
                 "team_id": 5,
                 "wild_monster_id": 3,
-                "outcome": operations[0]["values"]["outcome"],
-                "details": operations[0]["values"]["details"],
+                "outcome": encounter["outcome"],
+                "details": {**encounter["details"], "xp_gained": xp},
             },
-            *({"id": 99} for _ in operations[1:-1]),
-            {"xp": 20, "level": 1},
-        ]
+            "player": {"id": PLAYER, "xp": xp, "level": 1},
+        }
 
 
 def _client(module, monkeypatch, db, team_owner=PLAYER):
@@ -145,19 +145,27 @@ def _client(module, monkeypatch, db, team_owner=PLAYER):
     return client, {"Authorization": f"Bearer {issue_token(PLAYER, 'ash')}"}
 
 
-def test_win_is_persisted_atomically_with_an_increment(module, monkeypatch):
+def test_win_is_saved_in_one_call_and_the_player_part_is_left_to_the_db_manager(
+    module, monkeypatch
+):
     db = FakeDb()
     client, headers = _client(module, monkeypatch, db)
     response = client.post("/encounters", json={"team_id": 5, "template_id": 1}, headers=headers)
     assert response.status_code == 201
     assert response.json["outcome"] == "win"
-    assert response.json["progress"]["xp_gained"] == 20
+    assert response.json["progress"] == {"xp_gained": 20, "xp": 20, "level": 1}
 
-    assert len(db.batches) == 1, "encounter, reward and xp must share one transaction"
-    kinds = [(op["op"], op["table"]) for op in db.batches[0]]
-    assert kinds[0] == ("insert", "encounters")
-    assert kinds[-1] == ("increment", "players")
-    assert db.batches[0][-1]["by"] == 20, "xp must be incremented, not overwritten"
+    assert len(db.saved) == 1, "encounter, reward and xp must share one transaction"
+    encounter, _ = db.saved[0]
+    assert set(encounter) == {
+        "player_id",
+        "team_id",
+        "template_id",
+        "wild_monster_id",
+        "outcome",
+        "details",
+    }
+    assert "xp_gained" not in encounter["details"], "the experience is not decided by this service"
 
 
 def reward_conflict():
@@ -171,7 +179,7 @@ def test_reward_conflict_is_retried_and_succeeds(module, monkeypatch):
     client, headers = _client(module, monkeypatch, db)
     response = client.post("/encounters", json={"team_id": 5, "template_id": 1}, headers=headers)
     assert response.status_code == 201
-    assert len(db.batches) == 2
+    assert len(db.saved) == 2
 
 
 def test_persistent_conflicts_give_up(module, monkeypatch):
@@ -179,7 +187,7 @@ def test_persistent_conflicts_give_up(module, monkeypatch):
     client, headers = _client(module, monkeypatch, db)
     response = client.post("/encounters", json={"team_id": 5, "template_id": 1}, headers=headers)
     assert response.status_code == 409  # a conflict, reported as one (retryable), not an outage
-    assert len(db.batches) == module.MAX_ATTEMPTS
+    assert len(db.saved) == module.MAX_ATTEMPTS
 
 
 def test_unrelated_conflict_is_not_retried(module, monkeypatch):
@@ -193,7 +201,7 @@ def test_unrelated_conflict_is_not_retried(module, monkeypatch):
         ).status_code
         == 409
     )
-    assert len(db.batches) == 1
+    assert len(db.saved) == 1
 
 
 def test_other_players_team_is_forbidden_and_nothing_is_written(module, monkeypatch):
@@ -203,7 +211,7 @@ def test_other_players_team_is_forbidden_and_nothing_is_written(module, monkeypa
     )
     response = client.post("/encounters", json={"team_id": 5, "template_id": 1}, headers=headers)
     assert response.status_code == 403
-    assert db.batches == []
+    assert db.saved == []
 
 
 @pytest.mark.parametrize(
@@ -228,8 +236,7 @@ def test_a_win_pays_a_reward_only_when_the_chance_roll_succeeds(module, monkeypa
             "/encounters", json={"team_id": 5, "template_id": 1}, headers=headers
         )
         assert response.status_code == 201 and response.json["outcome"] == "win"
-        tables = [op["table"] for op in db.batches[0]]
-        assert ("player_monsters" in tables) is expected
+        assert (db.saved[0][1] is not None) is expected
 
 
 def test_a_team_with_a_monster_the_player_no_longer_owns_is_refused(module, monkeypatch):
@@ -245,7 +252,7 @@ def test_a_team_with_a_monster_the_player_no_longer_owns_is_refused(module, monk
 
     monkeypatch.setattr(module, "call_service", team_with_a_stranger)
     response = client.post("/encounters", json={"team_id": 5, "template_id": 1}, headers=headers)
-    assert response.status_code == 422 and db.batches == []
+    assert response.status_code == 422 and db.saved == []
 
 
 def test_unknown_template_is_reported_as_a_missing_template(module, monkeypatch):

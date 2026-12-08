@@ -26,6 +26,7 @@ from backlog_data import NOT_DONE, STORIES, O  # noqa: E402
 
 
 def markdown() -> str:
+    """The backlog as the Markdown text of docs/backlog.md."""
     lines = [
         "# Project backlog",
         "",
@@ -55,12 +56,15 @@ def markdown() -> str:
             "",
         ]
     lines += ["## Optional stories not implemented", ""]
-    lines += [f"- {sid} - {title}" for sid, title in NOT_DONE.items()]
+    lines += [f"- {sid} - {title}" for sid, title in NOT_DONE.items()] or [
+        "None: every story of the backlog is implemented."
+    ]
     lines.append("")
     return "\n".join(lines)
 
 
 def workbook() -> openpyxl.Workbook:
+    """The backlog as an Excel workbook (stories, criteria, dependencies)."""
     book = openpyxl.load_workbook(SOURCE)
     if "Completed backlog" in book.sheetnames:
         del book["Completed backlog"]
@@ -120,6 +124,7 @@ def save_reproducible(book: openpyxl.Workbook, path: pathlib.Path) -> None:
 
 
 def main() -> None:
+    """Write docs/backlog.md and the spreadsheet."""
     (ROOT / "docs" / "backlog.md").write_text(markdown())
     save_reproducible(workbook(), ROOT / "docs" / "Monster_Tamers_Backlog_completed.xlsx")
 

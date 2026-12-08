@@ -1,4 +1,5 @@
-"""players: profile, saved progress and the personal collection (US-03, US-06, US-09)."""
+"""players: profile, saved progress, the personal collection, the starter choice, monster training
+and friends (US-03, US-06, US-07, US-09, US-13, US-26)."""
 
 from uuid import UUID
 
@@ -7,17 +8,27 @@ from ase_common import (
     DbError,
     collection_entry,
     create_app,
+    created,
     error,
+    is_row_id,
+    owned_resource,
     require_jwt,
     require_service,
     with_json_body,
 )
 from flask import g, jsonify
+from friend_list import MAX_RELATIONS, involves, public_relation
+from player_creation import provision_player, starter_candidates
 
 app = create_app("players")
 db = DB()
+MAX_NICKNAME = 30
 
-STARTER_MONSTERS = 3
+
+def _training_points(player: dict, owned: list[dict]) -> int:
+    """Unspent training points: one per player level above 1, one spent per monster level above 1
+    (the db-manager applies the same rule when it trains a monster, under a lock)."""
+    return player["level"] - 1 - sum(entry["level"] - 1 for entry in owned)
 
 
 def _collection(player_id: str) -> list[dict]:
@@ -37,6 +48,7 @@ def _collection(player_id: str) -> list[dict]:
 @require_service("auth")
 @with_json_body
 def create_player(body):
+    """POST /internal/players (auth only): create the player and the starter monsters."""
     if not isinstance(body.get("username"), str) or not body["username"].strip():
         return error(400, "player_id and username are required")
     try:
@@ -44,56 +56,25 @@ def create_player(body):
     except ValueError:
         return error(400, "player_id must be a UUID")
     username = body["username"].strip()
+    first = body.get("first_monster_id")
+    if first is not None and not is_row_id(first):
+        return error(400, "first_monster_id must be a positive integer")
 
-    def existing_response(player):
-        if player is None or player["username"] != username:
-            return error(409, "player identity already in use")
-        starters = db.select(
-            "player_monsters", player_id=player_id, source="starter", limit=STARTER_MONSTERS
-        )
-        return {
-            "player_id": player_id,
-            "username": username,
-            "starter_monsters": [row["monster_id"] for row in starters],
-        }
+    return provision_player(db, player_id, username, first)
 
-    existing = db.get("players", player_id)
-    if existing is not None:
-        return existing_response(existing)
 
-    starters = db.catalogue()[:STARTER_MONSTERS]
-    operations = [
-        {
-            "op": "insert",
-            "table": "players",
-            "values": {"id": player_id, "username": username},
-        }
-    ]
-    operations += [
-        {
-            "op": "insert",
-            "table": "player_monsters",
-            "values": {"player_id": player_id, "monster_id": monster["id"], "source": "starter"},
-        }
-        for monster in starters
-    ]
-    try:
-        db.batch(operations)
-    except DbError as exc:
-        if exc.conflicts_with("players_pkey") or exc.conflicts_with("players_username_key"):
-            return existing_response(db.get("players", player_id))
-        raise
-    return {
-        "player_id": player_id,
-        "username": username,
-        "starter_monsters": [monster["id"] for monster in starters],
-    }, 201
+@app.get("/internal/starter-candidates")
+@require_service("auth")
+def internal_starter_candidates():
+    """GET /internal/starter-candidates (auth only): the monsters a new player may pick first."""
+    return jsonify(monster_ids=starter_candidates(db))
 
 
 @app.get("/internal/players/<player_id>/monsters")
 @require_service("teams", "encounters")
 @require_jwt
 def internal_collection(player_id: str):
+    """GET /internal/players/<id>/monsters: a collection read by another service (owner token)."""
     # The caller must hold the OWNER's own token: a service cannot read anyone else's data.
     if g.player_id != player_id:
         return error(403, "the token does not belong to that player")
@@ -103,9 +84,11 @@ def internal_collection(player_id: str):
 @app.get("/players/me")
 @require_jwt
 def profile():
+    """GET /players/me: profile and progress of the caller."""
     player = db.get("players", g.player_id)
     if player is None:
         return error(404, "player profile not found")
+    owned = db.select("player_monsters", player_id=g.player_id, order_by="id", limit=500)
     return jsonify(
         player_id=player["id"],
         username=player["username"],
@@ -113,7 +96,8 @@ def profile():
         faction=player["faction"],
         level=player["level"],
         xp=player["xp"],
-        monsters_owned=db.count("player_monsters", player_id=g.player_id),
+        monsters_owned=len(owned),
+        training_points=_training_points(player, owned),
     )
 
 
@@ -121,6 +105,7 @@ def profile():
 @require_jwt
 @with_json_body
 def update_profile(body):
+    """PATCH /players/me: change the avatar and the faction."""
     changes = {}
     if "avatar" in body:
         avatar = body["avatar"]
@@ -150,4 +135,126 @@ def update_profile(body):
 @app.get("/players/me/monsters")
 @require_jwt
 def collection():
+    """GET /players/me/monsters: the caller's collection with each monster's characteristics."""
     return jsonify(_collection(g.player_id))
+
+
+@app.patch("/players/me/monsters/<id:monster_id>")
+@require_jwt
+@owned_resource(
+    lambda monster_id: db.get("player_monsters", monster_id),
+    not_found="monster not found",
+    key="monster",
+)
+@with_json_body
+def customize_monster(body, monster):
+    """PATCH /players/me/monsters/<id>: give one of the caller's monsters a nickname (US-13)."""
+    if set(body) != {"nickname"}:
+        return error(400, "only 'nickname' can be changed")
+    nickname = body["nickname"]  # null removes it
+    if nickname is not None:
+        if not isinstance(nickname, str) or not 1 <= len(nickname.strip()) <= MAX_NICKNAME:
+            return error(400, f"nickname must be null or a string of 1-{MAX_NICKNAME} characters")
+        if any(ord(char) < 32 or ord(char) == 127 for char in nickname):
+            return error(400, "nickname must not contain control characters")
+        nickname = nickname.strip()
+    updated = db.update("player_monsters", monster["id"], {"nickname": nickname})
+    return jsonify(player_monster_id=updated["id"], nickname=updated["nickname"])
+
+
+@app.post("/players/me/monsters/<id:monster_id>/train")
+@require_jwt
+@owned_resource(
+    lambda monster_id: db.get("player_monsters", monster_id),
+    not_found="monster not found",
+    key="monster",
+)
+def train_monster(monster):
+    """POST /players/me/monsters/<id>/train: spend a training point to raise the monster's level."""
+    try:
+        return jsonify(db.train_monster(g.player_id, monster["id"]))
+    except DbError as exc:
+        if exc.status_code == 409:
+            return error(409, "no training points left, or the monster is at the maximum level")
+        raise
+
+
+@app.get("/players/me/friends")
+@require_jwt
+def friends():
+    """GET /players/me/friends: friends, requests I sent and requests I received (US-26)."""
+    return jsonify([public_relation(row) for row in db.friendships_of(g.player_id)])
+
+
+@app.get("/internal/players/<player_id>/friends")
+@require_service("encounters")
+@require_jwt
+def internal_friends(player_id: str):
+    """GET /internal/players/<id>/friends: the accepted friends, read by the encounters service
+    (owner token: a service cannot read anyone else's friends)."""
+    if g.player_id != player_id:
+        return error(403, "the token does not belong to that player")
+    return jsonify(
+        [
+            {"player_id": str(row["other_id"]), "username": row["username"]}
+            for row in db.friendships_of(player_id)
+            if row["status"] == "accepted"
+        ]
+    )
+
+
+@app.post("/players/me/friends")
+@require_jwt
+@with_json_body
+def add_friend(body):
+    """POST /players/me/friends: ask a player, by username, to be a friend. If that player already
+    asked me, the two requests meet and we are friends at once."""
+    username = body.get("username")
+    if not isinstance(username, str) or not 1 <= len(username.strip()) <= 40:
+        return error(400, "username must be a string of 1-40 characters")
+    found = db.select("players", username=username.strip().lower(), limit=1)
+    if not found:
+        return error(404, "player not found")
+    other = found[0]["id"]
+    if other == g.player_id:
+        return error(400, "you cannot add yourself")
+    relations = db.friendships_of(g.player_id)
+    existing = next((row for row in relations if str(row["other_id"]) == other), None)
+    if existing is not None:
+        if existing["status"] == "pending" and not existing["requested_by_me"]:
+            db.update("friendships", existing["id"], {"status": "accepted"})
+            return jsonify(friendship_id=existing["id"], status="friend")
+        return error(409, "you already have a friendship or a request with that player")
+    if len(relations) >= MAX_RELATIONS:
+        return error(409, f"at most {MAX_RELATIONS} friends and open requests")
+    try:
+        row = db.insert("friendships", {"requester_id": g.player_id, "addressee_id": other})
+    except DbError as exc:
+        if exc.conflicts_with("friendships_pair_idx"):  # the other player asked at the same moment
+            return error(409, "you already have a friendship or a request with that player")
+        raise
+    return created({"friendship_id": row["id"], "status": "outgoing"}, "/players/me/friends")
+
+
+@app.post("/players/me/friends/<id:friendship_id>/accept")
+@require_jwt
+def accept_friend(friendship_id: int):
+    """POST /players/me/friends/<id>/accept: accept a request somebody sent me."""
+    row = db.get("friendships", friendship_id)
+    if row is None or not involves(row, g.player_id):
+        return error(404, "friend request not found")
+    if str(row["addressee_id"]) != g.player_id or row["status"] != "pending":
+        return error(409, "only a pending request sent to you can be accepted")
+    db.update("friendships", friendship_id, {"status": "accepted"})
+    return jsonify(friendship_id=friendship_id, status="friend")
+
+
+@app.delete("/players/me/friends/<id:friendship_id>")
+@require_jwt
+def remove_friend(friendship_id: int):
+    """DELETE /players/me/friends/<id>: remove a friend, decline a request or cancel mine."""
+    row = db.get("friendships", friendship_id)
+    if row is None or not involves(row, g.player_id):
+        return error(404, "friendship not found")
+    db.delete("friendships", friendship_id)
+    return "", 204

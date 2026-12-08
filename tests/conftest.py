@@ -1,7 +1,7 @@
 """Shared fixtures: a throw-away key directory standing in for /run/app-config."""
 
 import pytest
-from ase_common import clear_cache
+from ase_common import RevocationList, clear_cache, use_revocations
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
@@ -63,3 +63,12 @@ def forge_hs256(claims: dict, secret: bytes) -> str:
     body = b64(json.dumps(claims).encode())
     signature = b64(hmac.new(secret, head + b"." + body, hashlib.sha256).digest())
     return (head + b"." + body + b"." + signature).decode()
+
+
+@pytest.fixture(autouse=True)
+def no_token_is_revoked():
+    """Services check the revocation list in `require_jwt`; unit tests start with an empty one
+    (the tests of the list itself, of the gateway and of auth install their own)."""
+    use_revocations(RevocationList(lambda: []))
+    yield
+    use_revocations(None)

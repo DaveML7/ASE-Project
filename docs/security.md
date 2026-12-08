@@ -7,10 +7,10 @@ checked. Reuse it in the final report.
 | --- | --- | --- |
 | Containers run in user mode | Services and `init` run as uid 10001, PostgreSQL as `postgres` (uid 70), the frontend (nginx from Alpine) as uid 101. All app containers additionally have `cap_drop: ALL`, `no-new-privileges` and a read-only root filesystem. | `docker compose exec gateway id -u` → `10001`; `touch /x` fails; `CapEff: 0` |
 | HTTPS/TLS everywhere, self-signed certificates | The `init` job creates a private CA and one ECDSA P-256 certificate per service, including PostgreSQL. HTTP clients verify the CA (`CA_CERT`); the PostgreSQL connection requires TLS 1.3 and libpq `verify-full`. | `tests/unit/test_init_provisioning.py` (chain, SAN) |
-| Deny-by-default gateway | The gateway forwards only routes in an explicit table (service + method + exact path regex); `..`, encoded dots, extra segments and unknown services give 404, wrong methods 405. The gateway holds no secret and adds no credential to forwarded requests. | `tests/unit/test_gateway_hardening.py`, `tests/integration/test_pentest_regressions.py` |
-| Abuse limits | Sliding-window rate limits at the gateway: login per client and per client+username, registration per client, encounters per player (`RATE_LIMIT_*` env vars, `429` + `Retry-After`). | same tests |
+| Deny-by-default gateway | The gateway forwards only routes in an explicit table (service + method + exact path regex); `..`, encoded dots, extra segments and unknown services give 404, wrong methods 405. The gateway holds no secret and adds no credential to forwarded requests. | `tests/unit/test_gateway_hardening.py`, `tests/integration/test_gateway_attack_regressions_live.py` |
+| Abuse limits | Sliding-window rate limits at the gateway (per minute): login 60 per client and 10 per client+account (no lockout of the victim, as OWASP advises), registration 30 per client, encounters 30 per player, and a baseline on every other route of 300 per player or 1200 per anonymous address (OWASP API4). Configurable with `RATE_LIMIT_*`, answered with `429` + `Retry-After`. | same tests |
 | Inputs sanitised | Per-endpoint validation and length limits; `MAX_CONTENT_LENGTH` 64 KiB; SQL only through the db-manager allowlist + bound parameters; SVG text escaped. | Postman "invalid input" requests, login injection test |
-| Sensitive data encrypted in the database | `credentials.password_hash` holds an scrypt hash that is **also** AES-256-GCM encrypted by the db-manager (`enc:v1:...`, column identity as associated data). The key exists only in the db-manager's directory. | `psql` on `credentials` shows `enc:v1:`; `services/db_manager/test_field_crypto.py` |
+| Sensitive data encrypted in the database | `credentials.password_hash` holds an scrypt hash that is **also** AES-256-GCM encrypted by the db-manager (`enc:v1:...`, column identity as associated data). The key exists only in the db-manager's directory. | `psql` on `credentials` shows `enc:v1:`; `services/db_manager/dbmanager/test_crypto.py` |
 | OAuth2 + JWT, secure credentials | Resource-owner password flow shape: `POST /auth/login` → EdDSA JWT (30 min, `iss`/`aud`/`jti`), `Authorization: Bearer`. Only the auth service holds the signing key; everyone else verifies with the public key. `POST /auth/logout` revokes the token (blocklist enforced at the gateway). Passwords: min. 8 chars, scrypt, constant-time compare, identical error and time for unknown user and wrong password. | Postman auth/acceptance collections, `test_hardening_helpers`, `test_gateway_hardening` |
 | Service-to-service identity and least privilege | Ed25519 service tokens (60 s) verified with the caller's public key, distributed only to allowed callers; the db-manager applies a per-caller table/operation ACL; internal endpoints also need the owner's user token. No shared secret exists. | `test_service_identity`, `test_db_access_control`, `test_service_identity_live` |
 | Static + dependency analysis, clean images | CI runs ruff, bandit and `pip-audit` (all dependencies, transitive ones pinned) and Trivy on every image (`--ignore-unfixed`, vulnerabilities + secrets, fails on HIGH/CRITICAL). | `.github/workflows/ci.yml` |
@@ -62,7 +62,7 @@ permitted callers and the user-token public key. A compromised service can:
 * sign as itself only (it cannot impersonate another service or mint user tokens);
 * call only the endpoints whose owner granted its public key;
 * touch only the db tables and operations of its role (e.g. `monsters` reads the
-  catalogue; only `auth` reaches credentials; only `encounters` adds XP; history cannot be erased);
+  catalogue; only `auth` reaches credentials; XP changes only inside the resolution of an encounter, with the players role; history cannot be erased);
 * reach a player's data on an internal endpoint only while holding that player's own token.
 
 `/health` of every service answers only to the container's own loopback healthcheck (404
@@ -99,13 +99,12 @@ encounters) and by the unit tests of the encounters service.
 
 ## Known limitations (documented, not hidden)
 
-* Revocation is enforced at the gateway, the only public entry point. Services behind it
-  trust the signature and the 30-minute expiry; a token stolen from inside the network
-  could outlive a logout by at most that time. The blocklist is refreshed every 5 s; if the
-  auth service is down the gateway keeps the last successful list. After startup, protected
-  requests return `503` until the gateway has loaded its first list.
+* Revocation is enforced by every component that verifies a user token (gateway, players, teams,
+  encounters, history), not only at the gateway. Each refreshes the list from auth every 5 s, so a
+  logout is effective everywhere within 5 s (at once in auth and the gateway). If auth is down a service
+  keeps the last successful list; before its first successful load it answers `503` (fail closed).
 * A compromised service can still do what its own role allows (for example `encounters`
-  can add XP). Rights are minimal but not zero; mTLS between services and network
+  can record an encounter for any player, which gives that player 20 or 5 XP and possibly one reward). Rights are minimal but not zero; mTLS between services and network
   policies in a service mesh would be the next hardening step.
 * Service tokens are valid for 60 s and carry a `jti`, but replay within that window is
   not tracked.
@@ -120,14 +119,17 @@ encounters) and by the unit tests of the encounters service.
 For an existing volume that predates the restricted PostgreSQL login, follow the
 [non-destructive upgrade](db-manager-audit.md#upgrade-an-existing-compose-deployment).
 
-The database and the keys that decrypt it are separate volumes and **must be backed up
-together**. Losing `runtime` while keeping `db_data` makes the stored credentials
-undecryptable (logins answer 500) and the database password unknown.
+The five database volumes (one per data owner) and the keys that decrypt them (`runtime`) are
+separate volumes and **must be backed up together** (the five at the same moment, so that an encounter
+is not in one backup and its reward in another). Losing `runtime` while keeping the database volumes makes the stored credentials
+undecryptable (logins answer 500) and the database passwords unknown.
 
 ```bash
 # backup (stack stopped)
-docker run --rm -v monster-tamers_runtime:/r -v monster-tamers_db_data:/d -v "$PWD":/b alpine \
-  tar czf /b/monster-tamers-backup.tgz -C / r d
+docker run --rm -v monster-tamers_runtime:/r -v monster-tamers_db_auth_data:/d1 -v monster-tamers_db_players_data:/d2 \
+  -v monster-tamers_db_monsters_data:/d3 -v monster-tamers_db_teams_data:/d4 \
+  -v monster-tamers_db_encounters_data:/d5 -v "$PWD":/b alpine \
+  tar czf /b/monster-tamers-backup.tgz -C / r d1 d2 d3 d4 d5
 ```
 
 Restore the archive into freshly created volumes with the reverse `tar xzf`. Never run

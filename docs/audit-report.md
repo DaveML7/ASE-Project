@@ -30,9 +30,9 @@ Scripts: `tools/pentest/`. Scope: this project only.
 
 ## Second round (white-box threat model, protocol and logic abuse)
 
-New scripts: `dbfuzz.py` (a *compromised* service talks to the db-manager with its real key:
+New scripts: `dbmanager_fuzz.py` (a *compromised* service talks to the db-manager with its real key:
 8640 mutated requests on every table and operation it may use, plus every right it must NOT
-have), `logic.py` (look-alike usernames, raw HTTP smuggling and oversize cases, concurrency on
+have), `business_logic_abuse.py` (look-alike usernames, raw HTTP smuggling and oversize cases, concurrency on
 limits).
 
 | # | Finding | Impact | Fix |
@@ -61,3 +61,22 @@ gets in.
 
 * Rate limiting state lives in the single gateway process (documented in `docs/security.md`).
 * The scans cover the code and the images at the time of the run; new CVEs appear daily, so keep the CI scan.
+
+## Final round (checked against OWASP and the RFCs)
+
+References read for this round: OWASP Authentication and Credential Stuffing cheat sheets (throttle,
+do not lock the victim out), OWASP API Security Top 10 2023 API4 (a limit on every route, stricter
+on sensitive ones), OWASP Error Handling cheat sheet (generic answers, details only in the server
+log), RFC 6749 section 5.1 (token answers carry `Cache-Control: no-store` and `Pragma: no-cache`).
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| 13 | Only login, registration and encounters were rate limited (API4) | baseline on every route: 300/min per player, 1200/min per anonymous address; verified with Locust (100 players from one address, 60 s, 3380 requests, 0 failures) |
+| 14 | Token answers lacked `Pragma: no-cache` (RFC 6749 5.1) and the gateway would have dropped it | added in auth, forwarded by the gateway, checked by `contract_audit.py` |
+| 15 | A local Trivy scan found libzstd1 (CVE-2026-124851) next to zlib1g: the Dockerfiles upgraded one package by name | `apt-get upgrade` of every installed package in the service and init images |
+
+Battery run on a stack rebuilt from scratch: Ruff, bandit and pip-audit clean; 550 pytest (445 without the stack); 13 Newman
+runs with 0 failed assertions; contract audit 77/77; gateway fuzz (1128 requests) and db-manager
+fuzz (11179 requests) with 0 server errors; black-box 158/158; business-logic and race scripts clean.
+Error answers are generic (`unexpected error`, `persistence layer unavailable`); stack traces,
+SQL and upstream addresses go only to the server log.

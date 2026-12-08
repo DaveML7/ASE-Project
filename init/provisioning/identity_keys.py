@@ -18,6 +18,7 @@ def _master_ed25519(name: str):
 
 
 def provision_keys() -> None:
+    """Create the token key pair and the service keys; public keys go only to allowed callers."""
     for service in CALLERS:
         write(root() / service / "service.key", pem_private(_master_ed25519(service)))
     for callee, callers in ALLOWED_CALLERS.items():

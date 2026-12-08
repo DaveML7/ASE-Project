@@ -1,36 +1,242 @@
 openapi: 3.0.3
 info:
   title: Monsters service (internal)
-  version: 0.1.0
+  version: 1.0.0
+  description: 'Serves the public catalogue and the generated artwork. It never writes.
+
+
+    This API is reachable only inside the Docker network: clients use the public API of the gateway, which
+    forwards the request here with the same `Authorization` header. The service checks the user token
+    itself (signature, expiry, issuer, audience), so it is safe even if reached directly.
+
+
+    Errors always have the body `{"error", "message"}`. The full description of the game, errors, rate
+    limits and caching is in the gateway''s file.'
 servers:
-  - url: https://monsters:5003
+- url: https://monsters:5003
+  description: Inside the Docker network
+tags:
+- name: Monsters
+  description: The public catalogue of every monster in the game.
+security:
+- bearerAuth: []
 paths:
   /monsters:
     get:
-      summary: Full catalogue (cacheable, ETag)
+      tags:
+      - Monsters
+      operationId: listMonsters
+      summary: The monster catalogue
+      description: Public. Cacheable for a minute and revalidated with an `ETag`.
+      security: []
       parameters:
-        - { name: If-None-Match, in: header, required: false, schema: { type: string }, description: ETag from an earlier answer }
-        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 200 } }
-      responses:
-        '200': { description: Catalogue, headers: { ETag: { schema: { type: string } }, Cache-Control: { schema: { type: string } } } }
-        '304': { description: Not modified, the cached copy is still valid }
-        '400': { description: limit is not an integer }
-  /monsters/{monster_id}:
-    get:
-      summary: Monster details (cacheable, ETag)
-      parameters:
-        - { name: If-None-Match, in: header, required: false, schema: { type: string }, description: ETag from an earlier answer }
-        - { name: monster_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200': { description: Monster, headers: { ETag: { schema: { type: string } }, Cache-Control: { schema: { type: string } } } }
-        '304': { description: Not modified }
-        '404': { description: Unknown monster }
-  /monsters/{monster_id}/image:
-    get:
-      summary: Deterministic SVG artwork
+      - name: limit
+        in: query
+        description: Maximum number of monsters.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
-          description: SVG
+          description: The catalogue.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=60
           content:
-            image/svg+xml: { schema: { type: string } }
-        '404': { description: Unknown monster }
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Monster'
+        '304':
+          description: Not modified; use the copy you already have.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /monsters/{monster_id}:
+    parameters:
+    - $ref: '#/components/parameters/MonsterId'
+    get:
+      tags:
+      - Monsters
+      operationId: getMonster
+      summary: One monster's characteristics
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The monster.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Monster'
+        '304':
+          description: Not modified.
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /monsters/{monster_id}/image:
+    parameters:
+    - $ref: '#/components/parameters/MonsterId'
+    get:
+      tags:
+      - Monsters
+      operationId: getMonsterImage
+      summary: The monster's picture
+      description: A deterministic SVG (colour of the element, initial and name). Cached for an hour.
+      security: []
+      responses:
+        '200':
+          description: The image.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=3600
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  headers:
+    ETag:
+      description: Version of the answer, for `If-None-Match`.
+      schema:
+        type: string
+        example: '"b3c1f1d0"'
+  parameters:
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: The `ETag` of the copy the client already holds.
+      schema:
+        type: string
+    MonsterId:
+      name: monster_id
+      in: path
+      required: true
+      description: Catalogue id of the monster.
+      schema:
+        type: integer
+        minimum: 1
+        example: 7
+  responses:
+    BadRequest:
+      description: 'The request is malformed: not valid JSON, wrong type, missing or out-of-range field,
+        a NUL
+
+        character, or JSON nested too deeply. The message says what to fix.
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Bad Request
+            message: member_ids must be a list of integers
+    NotFound:
+      description: 'The resource does not exist or belongs to another player (the two cases are
+
+        indistinguishable on purpose).
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Not Found
+            message: team not found
+  schemas:
+    Error:
+      type: object
+      description: The one error body of the whole API.
+      required:
+      - error
+      - message
+      properties:
+        error:
+          type: string
+          description: The HTTP reason phrase.
+          example: Not Found
+        message:
+          type: string
+          description: What went wrong and how to fix it. Never contains internal details.
+          example: team not found
+    Monster:
+      type: object
+      description: A monster of the catalogue.
+      required:
+      - id
+      - name
+      - element
+      - hp
+      - attack
+      - defence
+      - rarity
+      - description
+      - image_url
+      properties:
+        id:
+          type: integer
+          example: 7
+        name:
+          type: string
+          example: Sproutle
+        element:
+          type: string
+          enum:
+          - fire
+          - water
+          - nature
+          - air
+          - earth
+          description: Fire beats nature, nature beats water, water beats fire, air beats earth and earth
+            beats air.
+        hp:
+          type: integer
+          example: 55
+        attack:
+          type: integer
+          example: 13
+        defence:
+          type: integer
+          example: 8
+        rarity:
+          type: string
+          enum:
+          - common
+          - rare
+          - epic
+          - legendary
+        description:
+          type: string
+        image_url:
+          type: string
+          description: Path of the picture, relative to the API base URL.
+          example: /monsters/7/image
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The `access_token` returned by `/auth/login` or `/auth/register`.
+    serviceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: A 60-second Ed25519-signed token naming the calling service (`iss`) and this service
+        (`aud`), verified with the caller's public key. Only the listed callers are accepted.

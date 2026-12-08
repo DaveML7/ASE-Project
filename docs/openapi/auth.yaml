@@ -1,48 +1,375 @@
 openapi: 3.0.3
 info:
   title: Auth service (internal)
-  version: 0.1.0
+  version: 1.0.0
+  description: 'Registers accounts, checks passwords and issues the signed user tokens. It is the only
+    holder of the token signing key and of the credentials.
+
+
+    This API is reachable only inside the Docker network: clients use the public API of the gateway, which
+    forwards the request here with the same `Authorization` header. The service checks the user token
+    itself (signature, expiry, issuer, audience), so it is safe even if reached directly.
+
+
+    Errors always have the body `{"error", "message"}`. The full description of the game, errors, rate
+    limits and caching is in the gateway''s file.'
 servers:
-  - url: https://auth:5001
+- url: https://auth:5001
+  description: Inside the Docker network
+tags:
+- name: Authentication
+  description: Account creation, login and logout.
+- name: Service to service
+  description: Routes used by other services only.
+security:
+- bearerAuth: []
 paths:
   /auth/register:
     post:
-      summary: Create credentials and bootstrap the player
+      tags:
+      - Authentication
+      operationId: register
+      summary: Create an account
+      description: 'Creates the account, the player profile and the three starter monsters in one step
+        and
+
+        signs the player in. The username is lower-cased: `Ash` and `ash` are the same account.
+
+        '
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [username, password]
-              properties:
-                username: { type: string, minLength: 3, maxLength: 20 }
-                password: { type: string, format: password, minLength: 8 }
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              username: ash
+              password: pikachu-123
       responses:
-        '201': { description: player_id and JWT }
-        '400': { description: Invalid username or password }
-        '409': { description: Username already taken }
-        '503': { description: Player bootstrap failed }
+        '201':
+          description: Account created and signed in.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: The username is already taken.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Conflict
+                message: username already taken
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /auth/login:
     post:
-      summary: Exchange credentials for a JWT
+      tags:
+      - Authentication
+      operationId: login
+      summary: Log in
+      description: 'Password grant. A wrong password and an unknown user get the same `401` answer and
+        cost the
+
+        same time, so usernames cannot be discovered.
+
+        '
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+            example:
+              username: ash
+              password: pikachu-123
       responses:
-        '200': { description: access_token }
-        '401': { description: Invalid credentials }
+        '200':
+          description: Signed in.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Pragma:
+              description: Always `no-cache` (RFC 6749 section 5.1).
+              schema:
+                type: string
+                example: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Wrong credentials (the same answer for every reason).
+          headers:
+            WWW-Authenticate:
+              $ref: '#/components/headers/WwwAuthenticate'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Unauthorized
+                message: invalid username or password
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/me:
     get:
-      summary: Token introspection
-      security: [{ bearerAuth: [] }]
+      tags:
+      - Authentication
+      operationId: whoAmI
+      summary: Who the presented token belongs to
       responses:
-        '200': { description: player_id and username }
-        '401': { description: Invalid token }
+        '200':
+          description: The token's owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /auth/logout:
     post:
-      summary: Revoke the presented token (it is refused by the gateway immediately)
-      security: [{ bearerAuth: [] }]
+      tags:
+      - Authentication
+      operationId: logout
+      summary: Revoke the presented token
+      description: The token stops working immediately, on every request that follows.
       responses:
-        '204': { description: Token revoked }
-        '401': { description: Missing, invalid or already revoked token }
+        '204':
+          description: Token revoked. No body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /internal/revoked:
+    get:
+      tags:
+      - Service to service
+      operationId: listRevokedTokens
+      summary: Ids of the revoked tokens that have not expired yet (gateway only)
+      description: The gateway reloads this list every few seconds and refuses the listed tokens; expired
+        ones are harmless and are purged by the next logout.
+      security:
+      - serviceToken: []
+      responses:
+        '200':
+          description: The revoked token ids.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - jtis
+                properties:
+                  jtis:
+                    type: array
+                    items:
+                      type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
+  headers:
+    Location:
+      description: URL of the resource that was just created.
+      schema:
+        type: string
+        example: /api/v1/teams/569
+    NoStore:
+      description: 'Always `no-store`: answers that carry a token are never cached.'
+      schema:
+        type: string
+        example: no-store
+    RetryAfter:
+      description: Seconds to wait before trying again.
+      schema:
+        type: integer
+        example: 11
+    WwwAuthenticate:
+      description: The authentication scheme to use (RFC 6750 section 3).
+      schema:
+        type: string
+        example: Bearer realm="monster-tamers"
+  responses:
+    BadRequest:
+      description: 'The request is malformed: not valid JSON, wrong type, missing or out-of-range field,
+        a NUL
+
+        character, or JSON nested too deeply. The message says what to fix.
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Bad Request
+            message: member_ids must be a list of integers
+    Forbidden:
+      description: The service token is missing, invalid, expired, or from a caller that is not allowed
+        here; or the owner's user token belongs to another player.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Forbidden
+            message: invalid service identity
+    TooManyRequests:
+      description: Rate limit reached.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Too Many Requests
+            message: too many requests, slow down
+    Unauthorized:
+      description: Missing, invalid, expired or revoked token.
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WwwAuthenticate'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unauthorized
+            message: invalid or expired token
+    Unavailable:
+      description: A dependency is temporarily unavailable (circuit open); retry after the delay.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Service Unavailable
+            message: a dependency is temporarily unavailable, retry shortly
+  schemas:
+    Credentials:
+      type: object
+      required:
+      - username
+      - password
+      properties:
+        username:
+          type: string
+          example: ash
+        password:
+          type: string
+          format: password
+          example: pikachu-123
+    Error:
+      type: object
+      description: The one error body of the whole API.
+      required:
+      - error
+      - message
+      properties:
+        error:
+          type: string
+          description: The HTTP reason phrase.
+          example: Not Found
+        message:
+          type: string
+          description: What went wrong and how to fix it. Never contains internal details.
+          example: team not found
+    Identity:
+      type: object
+      required:
+      - player_id
+      - username
+      properties:
+        player_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+    RegisterRequest:
+      type: object
+      required:
+      - username
+      - password
+      properties:
+        username:
+          type: string
+          pattern: ^[A-Za-z0-9_]{3,20}$
+          description: 3-20 letters, digits or underscores; stored lower-case.
+          example: ash
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          example: pikachu-123
+        first_monster_id:
+          type: integer
+          minimum: 1
+          description: Optional (US-07). The monster the player wants as the first starter; it must be
+            one of the common monsters of the catalogue (`GET /monsters`, rarity `common`). The other
+            two starters are the default ones. A different choice is a 400.
+          example: 4
+    RegistrationResponse:
+      allOf:
+      - $ref: '#/components/schemas/TokenResponse'
+      - type: object
+        required:
+        - player_id
+        - username
+        properties:
+          player_id:
+            type: string
+            format: uuid
+            example: 09eaa035-353b-420e-9afc-273efc7b3b8f
+          username:
+            type: string
+            example: ash
+    TokenResponse:
+      type: object
+      description: An OAuth 2.0 access token answer (RFC 6749 section 5.1).
+      required:
+      - access_token
+      - token_type
+      - expires_in
+      properties:
+        access_token:
+          type: string
+          description: The signed JWT. Send it as the `Authorization` header as `Bearer <token>`.
+          example: eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIuLi4ifQ.c2lnbmF0dXJl
+        token_type:
+          type: string
+          enum:
+          - Bearer
+        expires_in:
+          type: integer
+          description: Lifetime in seconds.
+          example: 1800
   securitySchemes:
-    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The `access_token` returned by `/auth/login` or `/auth/register`.
+    serviceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: A 60-second Ed25519-signed token naming the calling service (`iss`) and this service
+        (`aud`), verified with the caller's public key. Only the listed callers are accepted.

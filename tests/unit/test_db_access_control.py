@@ -1,7 +1,7 @@
 """db-manager authorisation: every service gets only the rights of its own role."""
 
 import pytest
-from dbmanager.policy import ACCESS, CALLERS, TABLES, authorize
+from dbmanager.access_policy import ACCESS, CALLERS, TABLES, authorize
 from werkzeug.exceptions import Forbidden
 
 
@@ -27,21 +27,32 @@ def test_a_compromised_monsters_service_can_only_read_the_catalogue():
     assert rights == {("monsters", "select")}
 
 
-def test_only_encounters_can_change_experience_or_write_results():
+def test_only_encounters_can_write_results_and_nobody_changes_experience_directly():
     for service in ("auth", "players", "monsters", "teams", "history"):
-        assert not allowed(service, "players", "increment")
         assert not allowed(service, "encounters", "insert")
-    assert allowed("encounters", "players", "increment")
+    for service in CALLERS:
+        assert not allowed(service, "players", "increment"), "only the resolution route does it"
     assert not allowed("encounters", "players", "update"), "no direct XP/level overwrite"
     assert not allowed("encounters", "encounters", "delete"), "history cannot be erased"
     assert not allowed("history", "encounters", "insert")
 
 
-def test_collections_are_managed_by_players_and_extended_only_by_rewards():
+def test_the_encounters_service_has_no_right_on_the_players_tables():
+    """Data ownership: players' tables are written by the players role only."""
+    from dbmanager.access_policy import DEDICATED_RIGHTS
+
+    player_tables = {name for name, spec in TABLES.items() if spec.schema == "players_data"}
+    for source in (ACCESS, DEDICATED_RIGHTS):
+        assert not set(source.get("encounters", {})) & player_tables
+    assert DEDICATED_RIGHTS["players"]["players"] == {"increment"}
+
+
+def test_collections_are_managed_by_players_only():
     assert allowed("players", "players", "update")
-    assert allowed("encounters", "player_monsters", "insert")
-    assert not allowed("encounters", "player_monsters", "delete")
-    assert not allowed("teams", "player_monsters", "insert")
+    assert allowed("players", "player_monsters", "insert")
+    for service in ("encounters", "teams", "history", "monsters", "auth"):
+        assert not allowed(service, "player_monsters", "insert")
+        assert not allowed(service, "player_monsters", "delete")
 
 
 @pytest.mark.parametrize(

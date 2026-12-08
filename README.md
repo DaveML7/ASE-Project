@@ -1,7 +1,7 @@
 # Monster Tamers
 
 Backend for the ASE 2026/2027 "Monster Tamer" project: a microservice game backend
-(API gateway + 7 services + PostgreSQL) plus a minimal browser client.
+(an API gateway, six domain services, a db-manager and PostgreSQL) plus a minimal browser client.
 
 ## Get started
 
@@ -16,10 +16,13 @@ cd ASE-Project
 docker compose up
 ```
 
-In another terminal:
+When every container is *healthy* (`docker compose ps` shows nine services: `db`, `db-manager`,
+`auth`, `players`, `monsters`, `teams`, `encounters`, `history`, `gateway`; `init` has finished and
+exited) the backend is ready. In another terminal:
 
 ```bash
 curl -k https://localhost:8443/health
+# {"status":"ok"}
 ```
 
 What `docker compose up` does:
@@ -27,44 +30,102 @@ What `docker compose up` does:
 1. builds every image and runs the one-shot `init` job, which generates the secrets and
    the TLS certificates into a Docker volume (nothing secret is in the repository or in
    an image - see [docs/security.md](docs/security.md));
-2. creates the database from `db/init.sql` on the first start;
+2. starts one PostgreSQL server per data owner (`db-auth`, `db-players`, `db-monsters`, `db-teams`,
+   `db-encounters`), each creating its own database from `db/schema/<owner>.sql` on the first start;
 3. publishes **only** the API gateway on `https://localhost:8443`.
 
-> **Upgrading from an older checkout?** This version stores every service's tables in its
-> own PostgreSQL schema with its own role, so a database volume created by an older version
-> cannot be reused: run `docker compose down -v` once before `docker compose up`.
+> **Upgrading from an older checkout?** This version gives every data-owning service its own
+> PostgreSQL server (and volume), so a database volume created by an older version cannot be
+> reused: run `docker compose down -v` once before `docker compose up`.
 
 `docker compose down` stops everything and keeps your data; `docker compose down -v`
 also deletes the database **and** the generated secrets (a clean slate). To upgrade an
-existing database created before the restricted PostgreSQL login, follow the
-[non-destructive upgrade steps](docs/db-manager-audit.md#upgrade-an-existing-compose-deployment).
+existing database from before the per-service servers, see the
+[upgrade note](docs/db-manager-audit.md#upgrade-an-existing-compose-deployment).
 
 ### Minimal API walkthrough
+
+Every step shows what you should see (values such as ids, tokens and the dice roll differ).
 
 ```bash
 API=https://localhost:8443/api/v1
 
-# register -> returns a JWT and creates the starter collection
-TOKEN=$(curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
-  -d '{"username":"ash","password":"pikachu123"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+# 1. register -> a JWT (valid 30 minutes) and the 3 starter monsters
+curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
+  -d '{"username":"ash","password":"pikachu123"}'
+# {"player_id":"9919ff08-...","username":"ash","access_token":"eyJhbGciOiJFZERTQSIs...",
+#  "token_type":"Bearer","expires_in":1800}
+TOKEN=<paste the access_token>
 
-# browse the catalogue (public) and your own monsters
-curl -ks $API/monsters | head -c 400
-curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me/monsters
+# 2. the catalogue is public; your own collection needs the token
+curl -ks $API/monsters | head -c 200
+# [{"id":1,"name":"Cinderpup","element":"fire","hp":45,"attack":14,"defence":6,"rarity":"common",...
+curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me/monsters | head -c 200
+# [{"player_monster_id":1,"monster_id":1,"name":"Cinderpup",...,"nickname":null,"level":1},...
 
-# create a team from the three starter monsters
-MINE=$(curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me/monsters \
-  | python3 -c 'import json,sys;print([m["player_monster_id"] for m in json.load(sys.stdin)][:3])')
+# 3. a team from the three starter monsters (ids 1, 2, 3 on a fresh database; use your own ids)
 curl -ks -X POST $API/teams -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d "{\"name\":\"Starter squad\",\"member_ids\":$MINE}"
+  -H 'Content-Type: application/json' -d '{"name":"Starter squad","member_ids":[1,2,3]}'
+# {"id":1,"name":"Starter squad","member_ids":[1,2,3],"max_size":3}      <- "id" is the team_id
 
-# start an encounter (the server decides the outcome), then read the history
+# 4. an encounter: the server rolls the dice and saves the result, the reward and the XP
 curl -ks -X POST $API/encounters -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"team_id":1,"template_id":1}'
+# {"id":1,"outcome":"loss","wild_monster_id":7,
+#  "details":{"template":"Forest Ambush","xp_gained":5,"difficulty":1,
+#             "resolution":{"team_power":66,"element_advantage":1.0,"score":78.33,
+#                           "threshold":79.0,"success":false},
+#             "team":[...your three monsters...],"wild_monster":{...}},
+#  "created_at":"2026-12-07T20:12:06+00:00",
+#  "progress":{"xp_gained":5,"xp":5,"level":1}}
+
+# 5. history (a summary per encounter) and profile (the progress is saved)
 curl -ks -H "Authorization: Bearer $TOKEN" $API/history
+# [{"id":1,"template_id":1,"wild_monster_id":7,"outcome":"loss","summary":{"template":"Forest Ambush",
+#   "wild_monster":"Sproutle","team":["Cinderpup","Flameox","Pyrelisk"],"reward":null},"created_at":"..."}]
+curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me
+# {"player_id":"...","username":"ash","avatar":"default","faction":null,"level":1,"xp":5,"monsters_owned":3}
+
+# 6. without a token every protected route answers 401 in the same JSON shape as every error
+curl -ks $API/players/me
+# {"error":"Unauthorized","message":"missing bearer token"}
 ```
 
-Log in again with `POST /auth/login` whenever the token expires (default 1 hour).
+**How to read an encounter.** `team_power` is the sum of attack x level of your monsters;
+`threshold` is how much the wild monster demands; `score` is the power times the element advantage
+and a random factor between 0.85 and 1.15. You win when `score >= threshold` (+20 XP and, with 50%
+chance, a new monster; otherwise +5 XP). The full rules are in [docs/game-rules.md](docs/game-rules.md).
+The level is `1 + xp / 100`. Run step 4 a few times: wins and losses both happen, and `progress`
+grows each time.
+
+A token expires after 30 minutes: log in again with `POST /auth/login`.
+
+### What happens inside one request
+
+Each request gets an id (`rid=...`) that every service writes to its log, so one action can be
+followed through the whole system:
+
+```bash
+docker compose logs --no-log-prefix gateway encounters teams players db-manager | grep rid=<id>
+```
+
+Starting an encounter (step 4) goes through these hops, all over HTTPS with a signed service token:
+
+1. **gateway** checks the JWT, the rate limit and the route, then forwards to `encounters`;
+2. **encounters** asks `teams` for the team and `players` for your collection (both need *your*
+   token, so a service cannot read another player's data), then resolves the fight;
+3. **encounters** sends the result to the **db-manager**, which in *one* database transaction writes
+   the encounter (with the encounters role) and then the reward and the XP (with the players role);
+4. the answer travels back, and the encounter is now in `history` and in `progress`.
+
+Useful commands to look around:
+
+```bash
+docker compose ps                        # one line per container, all "healthy"
+docker compose logs -f gateway           # access log of the only public service
+docker compose logs db-manager | tail    # every database request, with the id of the API call
+docker compose restart && curl ...       # the progress is still there (it lives in PostgreSQL)
+```
 
 ## Frontend (separate Docker container)
 
@@ -107,10 +168,12 @@ done
 for c in auth monsters; do
   newman run docs/postman/$c.postman_collection.json -e docs/postman/integration.postman_environment.json --insecure
 done
-for c in players teams encounters history; do
+for c in players teams history; do
   newman run docs/postman/$c.postman_collection.json -e docs/postman/integration.postman_environment.json \
     --insecure --folder Setup --folder "Public API"
 done
+newman run docs/postman/encounters.postman_collection.json -e docs/postman/integration.postman_environment.json \
+  --insecure --folder Setup --folder "Public API" --folder "Interactive battles" --folder "Friendly duels"
 newman run docs/postman/acceptance.postman_collection.json -e docs/postman/integration.postman_environment.json --insecure
 GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest tests/integration -q   # concurrency, persistence, pen-test regressions, service identity (needs docker compose)
 
@@ -121,6 +184,21 @@ locust -f tests/locust/locustfile.py --host https://localhost:8443
 
 Every endpoint has one valid-input and one invalid-input request in `docs/postman/`.
 The collections are generated by `python tests/api/build_collections.py`.
+
+**What a green run looks like**
+
+| Command | Expected result |
+| --- | --- |
+| `python -m pytest -q` (no stack) | about 340 passed, about 70 skipped (the skipped ones need the stack) |
+| `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` (stack running) | about 410 passed, none skipped |
+| `newman run ...` | `failed` column `0` in the "assertions" row of the summary table |
+| `node --test tests/unit/*.cjs` | `# pass 11`, `# fail 0` |
+| `python tools/pentest/contract_audit.py` | `51 requests checked, 0 problem(s)` |
+
+Beyond the course tests there are audit scripts (`tools/pentest/`, see its README): black-box attacks,
+fuzzers that send thousands of malformed requests, and concurrency checks. The results and what
+they found are in [docs/audit-report.md](docs/audit-report.md); speed and complexity are in
+[docs/performance.md](docs/performance.md).
 
 Manual persistence check (US-03/US-25): play an encounter, run `docker compose restart`,
 log in again - level, XP, collection and history are unchanged.
@@ -155,14 +233,15 @@ log in again - level, XP, collection and history are unchanged.
 
 * `gateway` – single HTTPS entry point; validates the JWT and forwards requests. No business logic.
 * `auth` – registration, login, logout/revocation, EdDSA JWT issuing (the only holder of the signing key), password hashing.
-* `players` – profile, level/XP, personal collection, starter monsters.
+* `players` – profile, level/XP, personal collection, starter monsters (US-07: the player may pick the first one), monster nicknames and training (US-13), friends (US-26).
 * `monsters` – public catalogue and generated SVG artwork.
 * `teams` – team creation/modification and the team rules.
-* `encounters` – encounter templates, resolution, rewards and progress updates.
+* `encounters` – encounter templates, the one-request fight, interactive battles (attack, capture, flee: US-21/22) and friendly duels (US-27); it writes only its own data (the db-manager applies the reward and the XP to the player, with a two-phase commit across the two servers).
 * `history` – read-only view of past encounters.
 * `db-manager` – the only component that talks SQL; validates table/column names and
-  offers a transactional batch endpoint. Domain services never touch PostgreSQL directly.
-* `postgres` – single data store created by `db/init.sql`.
+  offers a transactional batch endpoint and the transaction that saves an encounter's result. Domain services never touch PostgreSQL directly.
+* `db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters` – one PostgreSQL server per data owner (same image,
+  `DB_OWNER` picks `db/schema/<owner>.sql`); each has its own volume, certificate and passwords.
 * `init` – one-shot job that provisions secrets and TLS certificates per service.
 
 Service-to-service calls carry a short-lived Ed25519 service token (no shared secret) and use HTTPS, verifying the
@@ -179,6 +258,10 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 | GET | `/players/me` | Profile and progress |
 | PATCH | `/players/me` | Update avatar/faction |
 | GET | `/players/me/monsters` | Personal collection |
+| PATCH | `/players/me/monsters/{id}` | Give a monster a nickname (US-13) |
+| POST | `/players/me/monsters/{id}/train` | Spend a training point to raise a monster one level (US-13) |
+| GET, POST | `/players/me/friends` | Friends and requests / ask a player by username (US-26) |
+| POST, DELETE | `/players/me/friends/{id}/accept`, `/players/me/friends/{id}` | Accept a request / remove, decline or cancel (US-26) |
 | GET | `/monsters`, `/monsters/{id}` | Catalogue and details (public) |
 | GET | `/monsters/{id}/image` | Monster artwork (public) |
 | GET, POST | `/teams` | List / create teams |
@@ -186,10 +269,32 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 | POST | `/teams/{id}/validate` | Validate a stored team |
 | GET, POST | `/encounters` | Encounter list / start and resolve |
 | GET | `/encounters/{id}` | Encounter details |
+| POST | `/encounters/battles` | Open an interactive battle (US-21/22) |
+| GET | `/encounters/battles/current`, `/encounters/battles/{id}` | Resume / read a battle |
+| POST | `/encounters/battles/{id}/actions` | `attack`, `capture` or `flee` |
+| GET, POST | `/encounters/duels` | Duels sent and received / challenge a friend (US-27) |
+| GET | `/encounters/duels/{id}` | One duel |
+| POST | `/encounters/duels/{id}/accept`, `/encounters/duels/{id}/decline` | Fight a challenge with a team / decline or cancel |
 | GET | `/history`, `/history/{id}` | Encounter history |
 
 Full specifications: [docs/openapi/](docs/openapi) (`gateway.yaml` for the public API,
 one file per internal microservice).
+
+## Where to read what
+
+| Question | Document |
+| --- | --- |
+| (Italiano) What does the project ask, how was each delivery met, which problems were solved? | [docs/descrizione-sistema-it.md](docs/descrizione-sistema-it.md), PDF: [docs/Monster_Tamers_Descrizione_Completa.pdf](docs/Monster_Tamers_Descrizione_Completa.pdf) |
+| What is the whole system, and how is each specification implemented? | [docs/system-description.md](docs/system-description.md) |
+| What does each module and function do? | [docs/module-reference.md](docs/module-reference.md) (generated from the docstrings) |
+| How is it built, who owns which data? | [docs/architecture.md](docs/architecture.md) |
+| What are the game rules? | [docs/game-rules.md](docs/game-rules.md) |
+| Does it meet every requirement of the course? | [docs/requirements-compliance.md](docs/requirements-compliance.md) |
+| What are the endpoints, with examples and errors? | [docs/openapi/gateway.yaml](docs/openapi/gateway.yaml) |
+| How is it protected, and what could still go wrong? | [docs/security.md](docs/security.md), [THREAT_MODEL.md](THREAT_MODEL.md) |
+| What did the audits find and fix? | [docs/audit-report.md](docs/audit-report.md) |
+| Is it fast? | [docs/performance.md](docs/performance.md) |
+| Which user stories are done, and how are they tested? | [docs/backlog.md](docs/backlog.md) |
 
 ## Repository layout
 
@@ -197,14 +302,16 @@ one file per internal microservice).
 common/            shared Flask factory, JWT helpers, secret loading, db-manager client
 services/          one folder per microservice (app.py + rules + unit tests)
 init/              first-start job: secrets and TLS certificates, one directory per service
-docker/Dockerfile  single parameterised image for the services (build arg SERVICE)
-db/                schema + seed data baked into a postgres image
+services/<name>/Dockerfile  one image per microservice (multi-stage, own requirements.txt, generated by
+                    tools/build_service_images.py); docker/gunicorn.conf.py is the shared server config
+db/                one schema file per data owner (`db/schema/`), generated grants (`db/access/`), one postgres image
 frontend/          static client with its own Dockerfile (runs outside the backend network)
 docs/              OpenAPI, Postman collections, backlog, security and design notes, report material
 docs/requirements/ the course PDF and backlog spreadsheet this project implements
-tests/unit/        unit tests; tests/integration/ stack tests; tests/api/ collection generator
-tests/locust/      performance tests
-tools/             generator of the completed backlog
+tests/unit/        unit tests (Python and the frontend's Node tests)
+tests/integration/ tests against the running stack; tests/performance/ complexity tests
+tests/api/         generator of the Postman collections; tests/locust/ load tests
+tools/             generators (OpenAPI, images, database grants, backlog) and tools/pentest/ audit scripts
 ```
 
 ## Security
@@ -238,4 +345,4 @@ All mandatory (red and yellow) user stories are implemented with Given/When/Then
 acceptance criteria, dependencies and the tests that prove them: see
 [docs/backlog.md](docs/backlog.md) (spreadsheet copy:
 `docs/Monster_Tamers_Backlog_completed.xlsx`). Optional US-04 and US-08 are partially
-implemented (avatar and faction); US-07, US-13, US-21, US-22, US-26 and US-27 are not.
+implemented (avatar and faction); US-07, US-13, US-21, US-22, US-26 and US-27 are implemented too, so every story of the backlog is done.

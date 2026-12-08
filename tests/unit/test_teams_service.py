@@ -44,6 +44,10 @@ class FakeDb:
     def get(self, table, row_id):
         return self.teams.get(row_id)
 
+    def team_with_members(self, team_id):
+        team = self.teams.get(team_id)
+        return None if team is None else {**team, "member_ids": list(self.slots.get(team_id, []))}
+
     def insert(self, table, values):
         team = {"id": self.next_id, **values}
         self.teams[self.next_id] = team
@@ -215,5 +219,5 @@ def test_the_sql_trigger_and_the_service_agree_on_the_team_limit():
 
     from team_rules import TEAMS_PER_PLAYER
 
-    init = (pathlib.Path(__file__).parents[2] / "db" / "init.sql").read_text()
+    init = (pathlib.Path(__file__).parents[2] / "db" / "schema" / "teams.sql").read_text()
     assert re.search(rf"count\(\*\) FROM teams_data\.teams.*>= {TEAMS_PER_PLAYER} THEN", init)

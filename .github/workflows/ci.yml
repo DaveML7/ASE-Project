@@ -29,6 +29,7 @@ jobs:
         run: |
           pip-audit -r requirements.txt
           pip-audit -r init/requirements.txt
+          for f in services/*/requirements.txt; do pip-audit -r $f; done
       - name: Unit tests (pytest)
         run: python -m pytest -q
       - name: Collections and backlog are in sync with their generators
@@ -36,7 +37,10 @@ jobs:
           python tests/api/build_collections.py
           python tools/build_backlog.py
           python tools/build_db_access.py
-          git diff --exit-code docs/postman docs/backlog.md docs/Monster_Tamers_Backlog_completed.xlsx db/app-access.sql
+          python tools/build_service_openapi.py
+          python tools/build_service_images.py
+          python tools/build_module_reference.py
+          git diff --exit-code services/*/Dockerfile services/*/requirements.txt docs/openapi docs/postman docs/backlog.md docs/module-reference.md docs/Monster_Tamers_Backlog_completed.xlsx db/access
 
   stack:
     name: Build the architecture, run component/integration/performance tests, scan the images
@@ -59,8 +63,8 @@ jobs:
           npm install --global newman@6.2.1
           pip install -r requirements-dev.txt -r tests/locust/requirements.txt
 
-      - name: Frontend history tests
-        run: node --test tests/unit/frontend_history.test.cjs
+      - name: Frontend tests (request flow, history paging, rendering)
+        run: node --test tests/unit/frontend_flow.test.cjs tests/unit/frontend_history.test.cjs
 
       - name: Component tests (Newman, every microservice on its own port)
         run: |
@@ -75,17 +79,23 @@ jobs:
             newman run docs/postman/$c.postman_collection.json \
               -e docs/postman/integration.postman_environment.json --insecure
           done
-          for c in players teams encounters history; do
+          for c in players teams history; do
             newman run docs/postman/$c.postman_collection.json \
               -e docs/postman/integration.postman_environment.json --insecure \
               --folder Setup --folder "Public API"
           done
+          newman run docs/postman/encounters.postman_collection.json \
+            -e docs/postman/integration.postman_environment.json --insecure \
+            --folder Setup --folder "Public API" \
+            --folder "Interactive battles" --folder "Friendly duels"
 
       - name: Acceptance criteria and progress integrity
         run: |
           newman run docs/postman/acceptance.postman_collection.json \
             -e docs/postman/integration.postman_environment.json --insecure
           GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest tests/integration -q
+      - name: Contract audit (status codes, headers and JSON shapes of every endpoint)
+        run: GATEWAY_URL=https://localhost:8443/api/v1 python tools/pentest/contract_audit.py
 
       - name: Performance smoke test (Locust against the gateway only)
         run: |

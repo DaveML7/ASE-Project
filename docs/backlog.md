@@ -33,6 +33,12 @@ integration and acceptance collections, concurrency test).
 | US-28 | Mandatory (red) | Perform the main game actions through a simple interface | US-02 | Done |
 | US-04 | Optional (green) | Choose or update my player name and avatar | US-01 | Partial (avatar and faction; username fixed) |
 | US-08 | Optional (green) | Choose a faction or equivalent starting affiliation | US-04 | Partial (stored, no gameplay effect) |
+| US-07 | Optional (green) | Choose my first monster | US-01 | Done |
+| US-13 | Optional (green) | Improve or customize my monsters | US-05 | Done |
+| US-21 | Optional (green) | Leave or escape an encounter | US-18 | Done |
+| US-22 | Optional (green) | Choose actions during an encounter | US-21 | Done |
+| US-26 | Optional (green) | Add and manage friends | US-02 | Done |
+| US-27 | Optional (green) | Challenge a friend | US-26 | Done |
 
 ## Acceptance criteria
 
@@ -43,7 +49,7 @@ integration and acceptance collections, concurrency test).
 - Given a username of 3-20 letters, digits or underscores that is not taken and a password of at least 8 characters, When I POST /auth/register, Then I get 201, a player id and a JWT, and my profile and starter collection exist.
 - Given a username that is already taken, When I register, Then I get 409.
 - Given an invalid username, a too-short password or an empty body, When I register, Then I get 400 and nothing is created.
-- Given any successful registration, Then the password is never returned and is stored only as a scrypt hash that is also encrypted in the database.
+- Given a successful registration, When I read any answer or the database, Then the password is never returned and is stored only as a scrypt hash that is also encrypted.
 
 - **Dependencies:** none
 - **Implemented by:** auth: POST /auth/register; players: POST /internal/players
@@ -77,12 +83,12 @@ integration and acceptance collections, concurrency test).
 
 - Given no, a malformed or an expired token, When I call any protected endpoint, Then I get 401.
 - Given another player's team, encounter or history entry, When I request it, Then I get 404 (read) or 403 (use).
-- Given a request to an /internal/* endpoint or to the db-manager without a valid service identity, or from a service not allowed to call it, Then I get 403; and given a valid service but a token of another player, Then I get 403 too.
-- Given I log out, Then my token is refused at once (401) while my other sessions keep working.
-- Given a database dump, Then no password hash can be read without the data-encryption key held only by the db-manager.
-- Given any hop between client, gateway and services, Then it uses HTTPS (TLS 1.3 only).
-- Given a path such as /players/../internal/..., Then the gateway answers 404 and the internal endpoints stay unreachable.
-- Given repeated wrong logins for one account, Then the gateway answers 429 with Retry-After, and an unknown account takes as long to refuse as an existing one.
+- Given a request without a valid service identity, or from a service not allowed to call it, When it reaches an /internal/* endpoint or the db-manager, Then I get 403; and Given a valid service holding another player's token, When it asks for my data, Then I get 403 too.
+- Given I am logged in, When I log out, Then my token is refused at once (401) while my other sessions keep working.
+- Given a copy of the database, When someone reads the credentials table, Then no password hash can be read without the data-encryption key held only by the db-manager.
+- Given any call between client, gateway and services, When I connect, Then it uses HTTPS (TLS 1.3 only) and a TLS 1.2 client is refused.
+- Given a path such as /players/../internal/..., When I send it to the gateway, Then it answers 404 and the internal endpoints stay unreachable.
+- Given repeated wrong logins for one account, When I exceed the limit, Then the gateway answers 429 with Retry-After; and Given an unknown account, When I log in, Then it takes as long to refuse as an existing one.
 
 - **Dependencies:** US-01, US-02
 - **Implemented by:** gateway + every service: JWT check; db-manager: AES-256-GCM columns; init job: TLS and secrets
@@ -103,7 +109,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given I own monsters, When I GET /players/me/monsters, Then each entry has player_monster_id, name, element, hp, attack, defence, rarity, level and image_url.
-- Given I am not logged in, Then I get 401. Given another player, Then they never see my monsters.
+- Given I am not logged in, When I ask for a collection, Then I get 401; and Given another player, When they list their monsters, Then they never see mine.
 
 - **Dependencies:** US-06
 - **Implemented by:** players: GET /players/me/monsters
@@ -114,7 +120,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given the seeded catalogue, When I GET /monsters without a token, Then I get at least 10 monsters, each with an image URL and its characteristics.
-- Given limit=3, Then at most 3 are returned; given limit=abc, Then I get 400.
+- Given limit=3, When I list the catalogue, Then at most 3 are returned; and Given limit=abc, When I list it, Then I get 400.
 
 - **Dependencies:** none
 - **Implemented by:** monsters: GET /monsters
@@ -125,7 +131,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given an existing monster id, When I GET /monsters/{id}, Then I get its element, hp, attack, defence and rarity; and /monsters/{id}/image returns an image (SVG).
-- Given an unknown id, Then I get 404.
+- Given an unknown monster id, When I ask for its details or image, Then I get 404.
 
 - **Dependencies:** US-10
 - **Implemented by:** monsters: GET /monsters/{id}, /monsters/{id}/image
@@ -136,11 +142,11 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given I win an encounter and still miss catalogue monsters, When the encounter is resolved, Then at most one monster I do not own may be added with source 'reward', and it appears in my collection and survives a restart.
-- Given I lose, Then no monster is added. Given I own every monster, Then no duplicate is created.
-- Given the reward and the encounter result, Then they are stored in the same transaction.
+- Given I lose an encounter, When it is saved, Then no monster is added; and Given I own every monster, When I win, Then no duplicate is created.
+- Given a won encounter with a reward, When it is saved, Then the reward and the result are stored in the same transaction.
 
 - **Dependencies:** US-06, US-19
-- **Implemented by:** encounters: reward selection; db-manager: batch transaction, UNIQUE(player_id, monster_id)
+- **Implemented by:** encounters: reward selection; db-manager: resolution transaction, UNIQUE(player_id, monster_id)
 - **Verified by:** acceptance 'US-12'; pytest test_win_is_persisted_atomically...; test_reward_conflict_is_retried_and_succeeds; test_progress_integrity
 
 ### US-14 - Create a team using monsters from my collection
@@ -148,8 +154,8 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given 1-3 distinct monsters that I own, When I POST /teams, Then I get 201 and the team is stored and listed (at most 20 teams per player: a 21st gives 409).
-- Given a monster I do not own (also another player's), a duplicate, more than 3 monsters or none, Then I get 422 with the violations.
-- Given a body that is not a list of integers, Then I get 400.
+- Given a monster I do not own (also another player's), a duplicate, more than 3 monsters or none, When I create a team, Then I get 422 with the violations.
+- Given a body whose member_ids is not a list of integers, When I create a team, Then I get 400.
 
 - **Dependencies:** US-09
 - **Implemented by:** teams: POST /teams, GET /teams, GET /teams/{id}
@@ -161,7 +167,7 @@ integration and acceptance collections, concurrency test).
 
 - Given one of my teams, When I PUT /teams/{id} with new members, Then only the new members remain.
 - Given one of my teams, When I DELETE it, Then it is gone and a second delete gives 404.
-- Given another player's team, Then update and delete give 404.
+- Given another player's team, When I update or delete it, Then I get 404.
 
 - **Dependencies:** US-14
 - **Implemented by:** teams: PUT /teams/{id}, DELETE /teams/{id}
@@ -172,7 +178,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a stored team, When I POST /teams/{id}/validate, Then I get valid=true or the list of violations.
-- Given the rules (1-3 monsters, all owned, no duplicates), Then create and update enforce exactly the same checks.
+- Given the rules (1-3 monsters, all owned, no duplicates), When I create or update a team, Then both apply exactly the same checks.
 
 - **Dependencies:** US-14
 - **Implemented by:** teams: POST /teams/{id}/validate; team_rules.validate_team
@@ -183,7 +189,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given I am logged in, When I GET /encounters, Then I see every template with its name, difficulty 1-5 and wild monster.
-- Given no token, Then I get 401.
+- Given no token, When I call the endpoint, Then I get 401.
 
 - **Dependencies:** US-02
 - **Implemented by:** encounters: GET /encounters
@@ -194,8 +200,8 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a valid team of mine and an existing template, When I POST /encounters, Then I get 201 with the resolved encounter.
-- Given another player's team, Then 403; an unknown team or template, Then 404; non-integer ids or an empty body, Then 400; no token, Then 401.
-- Given a body that also contains 'outcome' or 'xp_gained', Then those fields are ignored.
+- Given another player's team, When I start an encounter, Then I get 403 (404 through the gateway); Given an unknown team or template, Then 404; Given non-integer ids or an empty body, Then 400; Given no token, Then 401.
+- Given a body that also contains 'outcome' or 'xp_gained', When I start an encounter, Then those fields are ignored.
 
 - **Dependencies:** US-14, US-16, US-17
 - **Implemented by:** encounters: POST /encounters
@@ -206,8 +212,8 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a valid team, When the encounter starts, Then the server alone computes the result with the rules in docs/game-rules.md and both win and loss are possible.
-- Given a win, Then +20 XP; given a loss, Then +5 XP; and the level is derived from the XP.
-- Given the teams or players service is down, Then 502 and nothing is persisted.
+- Given an encounter, When I win, Then I get +20 XP; When I lose, Then +5 XP; and the level is derived from the XP.
+- Given the teams or players service is down, When I start an encounter, Then I get 502 or 503 and nothing is persisted.
 
 - **Dependencies:** US-18
 - **Implemented by:** encounters: encounter_rules.resolve; docs/game-rules.md
@@ -218,7 +224,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given an encounter of mine, When I GET /encounters/{id}, Then I get the outcome, my team snapshot, the wild monster, the resolution figures and the reward if any.
-- Given another player's or an unknown id, Then I get 404.
+- Given another player's or an unknown encounter id, When I ask for its details, Then I get 404.
 
 - **Dependencies:** US-18
 - **Implemented by:** encounters: GET /encounters/{id}
@@ -229,7 +235,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given I played encounters, When I GET /history, Then I see only mine, newest first, with outcome and summary.
-- Given limit=1, Then at most one entry; limit=abc, Then 400; no token, Then 401.
+- Given limit=1, When I list my history, Then at most one entry is returned; Given limit=abc, Then 400; Given no token, Then 401.
 
 - **Dependencies:** US-18
 - **Implemented by:** history: GET /history
@@ -240,7 +246,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a past encounter of mine, When I GET /history/{id}, Then I get the full snapshot (team, wild monster, resolution, reward).
-- Given I later delete the team, Then the snapshot is still returned. Given another player's id, Then 404.
+- Given I later delete the team, When I read the old encounter, Then the snapshot is still returned; and Given another player's id, When I read it, Then 404.
 
 - **Dependencies:** US-23
 - **Implemented by:** history: GET /history/{id}
@@ -250,14 +256,14 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (yellow)* - **Done**
 
-- Given a client request that contains an outcome, XP or reward, Then it is ignored: only the encounters service decides.
-- Given an encounter, Then its result, any reward and the XP increase are written in ONE database transaction.
-- Given 12 concurrent encounters of one player, Then the XP equals the sum of the individual gains, there are 12 history entries and no monster is granted twice.
-- Given the XP, Then the level is computed by the database and cannot be written by any service.
-- Given a restart of every container, Then all saved progress is still there.
+- Given a client request that contains an outcome, XP or reward, When the encounter is started, Then it is ignored: only the encounters service decides.
+- Given an encounter, When it is saved, Then its result, any reward and the XP increase are written in ONE database transaction.
+- Given 12 concurrent encounters of one player, When they all finish, Then the XP equals the sum of the individual gains, there are 12 history entries and no monster is granted twice.
+- Given the XP, When any service tries to write the level, Then the database refuses: the level is computed by the database.
+- Given a restart of every container, When I log in again, Then all saved progress is still there.
 
 - **Dependencies:** US-05, US-12, US-19
-- **Implemented by:** encounters: atomic batch + `increment` op + retry; db: generated `level` column
+- **Implemented by:** db-manager: one transaction (encounter as encounters role, reward and `increment` as players role) + retry; db: generated `level` column
 - **Verified by:** pytest test_concurrent_encounters_keep_progress_consistent; test_encounters_service; acceptance 'US-25'; Postman 'client cannot choose the outcome'
 
 ### US-28 - Perform the main game actions through a simple interface
@@ -265,7 +271,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given the backend is running, When I open the static frontend (outside Docker), Then I can register, log in, browse the catalogue, see my collection, create a team, start an encounter and read my history.
-- Given the frontend, Then it only calls the gateway over HTTPS and contains no game logic.
+- Given the frontend, When it runs, Then it only calls the gateway over HTTPS and contains no game logic.
 
 - **Dependencies:** US-02
 - **Implemented by:** frontend/ (static HTML/JS, own container or http.server)
@@ -276,7 +282,7 @@ integration and acceptance collections, concurrency test).
 *Optional (green)* - **Partial (avatar and faction; username fixed)**
 
 - Given I am logged in, When I PATCH /players/me with an avatar of 1-40 characters or a faction up to 40 characters, Then the change is saved and returned.
-- Given an empty or too long avatar, or an empty body, Then 400. The username itself is immutable by design (it is the login identifier).
+- Given an empty or too long avatar, or an empty body, When I update my profile, Then I get 400. The username itself is immutable by design (it is the login identifier).
 
 - **Dependencies:** US-01
 - **Implemented by:** players: PATCH /players/me
@@ -292,11 +298,78 @@ integration and acceptance collections, concurrency test).
 - **Implemented by:** players: PATCH /players/me (faction field)
 - **Verified by:** Postman players 'profile - update avatar and faction'
 
+### US-07 - Choose my first monster
+
+*Optional (green)* - **Done**
+
+- Given I register with a first_monster_id of a common monster, When the account is created, Then my starter collection holds that monster and the two default starters.
+- Given a first_monster_id that is not a common catalogue monster, a wrong type or an unknown id, When I register, Then I get 400 and no account is created.
+- Given I register without first_monster_id, When the account is created, Then the three default starters are given as before.
+
+- **Dependencies:** US-01
+- **Implemented by:** auth: POST /auth/register (first_monster_id); players: GET /internal/starter-candidates
+- **Verified by:** Postman auth 'register - first monster *'; unit test_starter_choice
+
+### US-13 - Improve or customize my monsters
+
+*Optional (green)* - **Done**
+
+- Given a monster of mine, When I PATCH its nickname with 1-30 printable characters, Then it is stored and shown in my collection; another player's monster gives 404.
+- Given training points (player level - 1 minus the levels my monsters have gained), When I POST /players/me/monsters/{id}/train, Then the monster gains one level and one point is spent.
+- Given no training points left or a monster at the maximum level, When I train, Then I get 409 and nothing changes; two parallel trainings cannot spend the same point.
+
+- **Dependencies:** US-05
+- **Implemented by:** players: PATCH and POST train on /players/me/monsters/{id}; db-manager: monster_training.py
+- **Verified by:** Postman players 'monster - nickname/train *'; unit test_player_monsters_service; live test_monster_training_live
+
+### US-21 - Leave or escape an encounter
+
+*Optional (green)* - **Done**
+
+- Given an open battle, When I POST the action flee, Then with a 50% chance the battle ends with outcome fled, no experience and no reward; otherwise the wild monster strikes and the battle goes on.
+- Given a battle I started, When I leave the app, Then GET /encounters/battles/current gives it back and I can resume it; an unplayed battle is abandoned after 30 minutes.
+- Given a finished battle, When I act on it, Then I get 409; another player's battle is 404.
+
+- **Dependencies:** US-18
+- **Implemented by:** encounters: /encounters/battles*; db-manager: battle_operations.py, encounter_results.py
+- **Verified by:** Postman encounters 'battle - *'; unit test_battle_rules, test_battles_duels_service; live test_battles_and_duels_live
+
+### US-22 - Choose actions during an encounter
+
+*Optional (green)* - **Done**
+
+- Given an open battle, When I POST the action attack, Then my team hits the wild monster, the wild monster strikes back, and the answer shows both hit-point bars and the log.
+- Given an open battle, When I POST the action capture, Then it works with a chance that grows as the wild monster weakens, and a captured monster joins my collection; a monster I already own cannot be captured (409).
+- Given an unknown action or a stale turn, When I act, Then I get 400 or 409; two parallel actions cannot both apply; the result of a finished battle is saved once, with the experience, in one transaction.
+
+- **Dependencies:** US-21
+- **Implemented by:** encounters: POST /encounters/battles, POST /encounters/battles/{id}/actions; battle_rules.py
+- **Verified by:** Postman encounters 'battle - *'; unit test_battle_rules; live test_battles_and_duels_live
+
+### US-26 - Add and manage friends
+
+*Optional (green)* - **Done**
+
+- Given another player's username, When I POST /players/me/friends, Then a request is sent; if that player already asked me we become friends at once.
+- Given a request sent to me, When I accept it, Then we are friends; either side can remove a friend, decline or cancel a request.
+- Given a relationship that does not involve me, When I read, accept or remove it, Then I get 404; asking twice, asking myself or exceeding 50 relationships is refused.
+
+- **Dependencies:** US-02
+- **Implemented by:** players: /players/me/friends*; db-manager: friend_operations.py; players table friendships
+- **Verified by:** Postman players 'friends - *'; unit test_friends_service; live test_friends_live
+
+### US-27 - Challenge a friend
+
+*Optional (green)* - **Done**
+
+- Given a friend and one of my teams, When I POST /encounters/duels, Then a pending challenge is created and my team stays hidden; a non-friend is refused with 403.
+- Given a challenge sent to me, When I accept it with one of my teams, Then the duel is fought once, both players see the winner and both teams, and no experience or reward is given.
+- Given a pending challenge, When either player declines or cancels it, Then it is closed; a settled duel gives 409 and a stranger gets 404.
+
+- **Dependencies:** US-26
+- **Implemented by:** encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py
+- **Verified by:** Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live
+
 ## Optional stories not implemented
 
-- US-07 - Choose my first monster
-- US-13 - Improve or customize my monsters
-- US-21 - Leave or escape an encounter
-- US-22 - Choose actions during an encounter
-- US-26 - Add and manage friends
-- US-27 - Challenge a friend
+None: every story of the backlog is implemented.

@@ -3,189 +3,288 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
     <title>Monster Tamers</title>
     <style>
+      /* Design plan. The interface is monochrome ink and bone; colour is spent only where the data
+         lives: the five elements. Fire, water, nature, air and earth each own one hue, used for a
+         monster's plate, its glow and its bars. The memorable object is the monster plate (a
+         specimen card with the portrait on an element-tinted ground and stats as bars) and the
+         battle report that answers an encounter. */
       :root {
-        color-scheme: light;
-        --ink: #172a3a;
-        --ink-soft: #4d6070;
-        --paper: #eaf2f0;
-        --surface: #ffffff;
-        --line: #c9d8d4;
-        --action: #1f5eff;
-        --action-ink: #ffffff;
-        --win: #1d7a52;
-        --loss: #a8403a;
-        --fire: #e4572e;
-        --water: #2a7de1;
-        --nature: #2f9e5a;
-        --air: #8a6fe0;
-        --earth: #9a6b36;
-        --display: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif;
-        --body: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+        color-scheme: dark;
+        --ink: #0b1218;
+        --ground: #101b24;
+        --panel: #162430;
+        --panel-2: #1c2e3c;
+        --line: #2a4152;
+        --bone: #edf2ef;
+        --muted: #9ab0b6;
+        --win: #6fd6a2;
+        --loss: #f08a7e;
+        --fire: #ef6c3b;
+        --water: #4a9ff0;
+        --nature: #52b96f;
+        --air: #a893f2;
+        --earth: #c0904f;
+        --display: "Palatino Linotype", "Book Antiqua", Palatino, "Iowan Old Style", Georgia, serif;
+        --body: "Segoe UI", "Avenir Next", system-ui, -apple-system, sans-serif;
       }
       * { box-sizing: border-box; }
+      html { scroll-padding-top: 4.5rem; }
       body {
-        margin: 0;
-        background: var(--paper);
-        color: var(--ink);
-        font: 1rem/1.5 var(--body);
+        margin: 0; min-height: 100vh; color: var(--bone); font: 1rem/1.5 var(--body);
+        background:
+          radial-gradient(60rem 28rem at 85% -8%, rgba(74, 159, 240, 0.13), transparent 70%),
+          radial-gradient(48rem 24rem at 8% 0%, rgba(239, 108, 59, 0.09), transparent 70%),
+          var(--ground);
+        background-attachment: fixed;
       }
-      h1, h2, h3 { font-family: var(--display); line-height: 1.15; margin: 0; }
-      h1 { font-size: 2.1rem; letter-spacing: -0.01em; }
-      h2 { font-size: 1.25rem; margin-bottom: 0.6rem; }
-      code { font-size: 0.85em; }
-      .page { max-width: 72rem; margin: 0 auto; padding: 1.25rem 1.25rem 3rem; }
-      .masthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; padding-bottom: 1rem; }
-      .masthead p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; }
-      #status { min-height: 1.5rem; margin: 0 0 0.75rem; font-weight: 600; }
-      #status.error { color: var(--loss); }
-      #status.muted { color: var(--ink-soft); font-weight: 400; }
-
-      /* layout: a rail with what the player does, a main column with what the player has */
-      .layout { display: grid; gap: 1.5rem; grid-template-columns: 1fr; }
-      @media (min-width: 62rem) { .layout { grid-template-columns: 21rem 1fr; align-items: start; } }
-      .rail { display: grid; gap: 1.25rem; }
-      .main { display: grid; gap: 1.75rem; min-width: 0; }
-      section { min-width: 0; }
-      .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 0.5rem; padding: 1rem; }
-      #auth-section { max-width: 30rem; }
-
-      /* form controls */
-      .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-      input, select, button {
-        font: inherit; color: inherit; min-height: 2.5rem; padding: 0.4rem 0.7rem;
-        border: 1px solid var(--line); border-radius: 0.4rem; background: var(--surface);
-      }
-      input, select { flex: 1 1 9rem; min-width: 0; }
-      button { cursor: pointer; font-weight: 600; }
-      button:hover:not(:disabled) { border-color: var(--ink-soft); }
-      button.primary { background: var(--action); border-color: var(--action); color: var(--action-ink); }
-      button.primary:hover:not(:disabled) { background: #174bd0; }
-      button:disabled { opacity: 0.55; cursor: not-allowed; }
-      :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
-      .hint { color: var(--ink-soft); font-size: 0.9rem; margin: 0.5rem 0 0; }
+      h1, h2, h3, p { margin: 0; }
+      h2 { font-family: var(--display); font-size: 1.3rem; letter-spacing: 0.01em; }
       [hidden] { display: none !important; }
+      :focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; border-radius: 4px; }
 
-      /* tamer card */
-      #profile .name { font-family: var(--display); font-size: 1.5rem; font-weight: 700; }
-      #profile .meta { color: var(--ink-soft); margin: 0.15rem 0 0; font-variant-numeric: tabular-nums; }
-      .level { display: inline-block; margin-right: 0.5rem; padding: 0 0.5rem; border-radius: 0.3rem; background: var(--ink); color: #fff; font-weight: 700; }
-      #teams { color: var(--ink-soft); font-size: 0.92rem; margin-top: 0.6rem; }
+      /* ---- top bar */
+      .topbar { position: sticky; top: 0; z-index: 5; background: rgba(11, 18, 24, 0.86); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+      .topbar-inner { max-width: 76rem; margin: 0 auto; padding: 0.7rem 1.25rem; display: flex; align-items: center; gap: 1rem; }
+      .brand { display: flex; align-items: center; gap: 0.65rem; font-family: var(--display); font-weight: 700; font-size: 1.25rem; letter-spacing: 0.02em; }
+      .brand svg { width: 1.9rem; height: 1.9rem; flex: none; }
+      .tagline { margin-left: auto; color: var(--muted); font-size: 0.9rem; }
 
-      /* monsters: the element is the colour, the card is a quiet row */
-      .grid { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
-      .card {
-        display: flex; gap: 0.75rem; align-items: center; padding: 0.55rem 0.75rem 0.55rem 0.6rem;
-        background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 0.4rem;
+      .page { max-width: 76rem; margin: 0 auto; padding: 1.25rem 1.25rem 4rem; }
+      #status { min-height: 1.5rem; margin-bottom: 0.75rem; font-weight: 600; }
+      #status.error { color: var(--loss); }
+      #status.muted { color: var(--win); font-weight: 500; }
+
+      /* ---- panels and controls */
+      .panel { background: linear-gradient(180deg, var(--panel), #13212b); border: 1px solid var(--line); border-radius: 0.9rem; padding: 1.15rem 1.25rem; }
+      .panel h2 { margin-bottom: 0.75rem; }
+      .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+      input, select, button { font: inherit; color: inherit; min-height: 2.6rem; padding: 0.4rem 0.8rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--ink); }
+      input, select { flex: 1 1 10rem; min-width: 0; }
+      input::placeholder { color: #6f878e; }
+      select { appearance: none; padding-right: 2rem; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 1.1rem) 55%, calc(100% - 0.8rem) 55%; background-size: 0.3rem 0.3rem; background-repeat: no-repeat; }
+      button { cursor: pointer; font-weight: 600; transition: border-color 0.15s, background 0.15s; }
+      button:hover:not(:disabled) { border-color: var(--muted); background: var(--panel-2); }
+      button.primary { background: var(--bone); border-color: var(--bone); color: var(--ink); }
+      button.primary:hover:not(:disabled) { background: #fff; border-color: #fff; }
+      button.big { min-height: 3.1rem; padding: 0.5rem 1.6rem; font-size: 1.05rem; }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .hint { color: var(--muted); font-size: 0.9rem; margin-top: 0.6rem; }
+      .label { display: block; margin-bottom: 0.3rem; color: var(--muted); font-size: 0.85rem; }
+
+      /* ---- signed out: a pitch beside the sign-in panel */
+      .welcome { display: grid; gap: 1.5rem; align-items: center; grid-template-columns: 1fr; padding: 1.25rem 0 0.5rem; }
+      @media (min-width: 52rem) { .welcome { grid-template-columns: 1.15fr 1fr; } }
+      .welcome h1 { font-family: var(--display); font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; letter-spacing: -0.01em; }
+      .welcome p { margin-top: 0.9rem; color: var(--muted); max-width: 34rem; font-size: 1.05rem; }
+      .loop { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
+      .loop span { padding: 0.25rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--bone); font-size: 0.9rem; }
+
+      /* ---- signed in: a console first, then what the player has */
+      .dashboard { display: grid; gap: 1.25rem; grid-template-columns: 1fr; margin-top: 0.5rem; }
+      @media (min-width: 64rem) {
+        .dashboard { grid-template-columns: 21rem 1fr; grid-template-areas: "trainer console" "teams console" "history history" "collection collection" "catalogue catalogue"; align-items: start; }
+        #player-section { grid-area: trainer; } .console { grid-area: console; }
+        #team-section { grid-area: teams; } #history-section { grid-area: history; }
+        #collection-section { grid-area: collection; } #catalogue-section { grid-area: catalogue; }
       }
-      .card[data-element="fire"] { border-left-color: var(--fire); }
-      .card[data-element="water"] { border-left-color: var(--water); }
-      .card[data-element="nature"] { border-left-color: var(--nature); }
-      .card[data-element="air"] { border-left-color: var(--air); }
-      .card[data-element="earth"] { border-left-color: var(--earth); }
-      .card img { width: 52px; height: 52px; border-radius: 0.35rem; flex: none; }
-      .card .title { font-weight: 700; }
-      .card .stats { color: var(--ink-soft); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
 
-      /* the one memorable element: the encounter ticket */
-      #result-section { background: var(--ink); color: #f2f7f6; border-radius: 0.5rem; padding: 1.25rem; }
+      /* trainer card */
+      #profile .name { font-family: var(--display); font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+      #profile .meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; margin-top: 0.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+      .level { padding: 0.05rem 0.6rem; border-radius: 999px; background: var(--bone); color: var(--ink); font-weight: 700; }
+      #player-section .row { margin-top: 1rem; }
+
+      /* encounter console */
+      .console { display: grid; gap: 1rem; }
+      .console-controls { display: grid; gap: 0.8rem; grid-template-columns: 1fr; }
+      @media (min-width: 40rem) { .console-controls { grid-template-columns: 1fr 1.4fr auto; align-items: end; } }
+
+      /* battle report: the answer to an encounter */
+      #result-section { border-radius: 0.9rem; padding: 1.25rem 1.35rem; background: linear-gradient(135deg, #1b2f3d, #0f1a23); border: 1px solid var(--line); border-left-width: 6px; }
+      #result-section.win { border-left-color: var(--win); }
+      #result-section.loss { border-left-color: var(--loss); }
       .ticket-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; }
-      .ticket-head .verdict { font-family: var(--display); font-size: 2rem; font-weight: 700; }
-      .ticket-head .verdict.win { color: #7be0ae; }
-      .ticket-head .verdict.loss { color: #ff9a92; }
-      .ticket-head .vs { color: #b9cbd2; }
-      .bars { display: grid; gap: 0.55rem; margin: 1rem 0 0.75rem; }
-      .bar-label { display: flex; justify-content: space-between; font-size: 0.9rem; color: #cfdde2; font-variant-numeric: tabular-nums; }
-      .bar { height: 0.8rem; border-radius: 0.4rem; background: #29465a; overflow: hidden; }
-      .bar > span { display: block; height: 100%; border-radius: 0.4rem; }
-      .bar.score > span { background: #7be0ae; }
-      .bar.score.lost > span { background: #ff9a92; }
-      .bar.threshold > span { background: #b9cbd2; }
-      .ticket-foot { color: #cfdde2; font-size: 0.95rem; margin: 0; }
+      .ticket-head .verdict { font-family: var(--display); font-size: 2.2rem; font-weight: 700; line-height: 1; }
+      .ticket-head .verdict.win { color: var(--win); }
+      .ticket-head .verdict.loss { color: var(--loss); }
+      .ticket-head .vs { color: var(--muted); }
+      .bars { display: grid; gap: 0.7rem; margin: 1.1rem 0 0.9rem; }
+      .bar-label { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+      .bar { height: 0.7rem; border-radius: 999px; background: #0b141b; overflow: hidden; }
+      .bar > span { display: block; height: 100%; border-radius: 999px; transition: width 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+      .bar.score > span { background: var(--win); }
+      .bar.score.lost > span { background: var(--loss); }
+      .bar.threshold > span { background: var(--muted); }
+      .ticket-foot { color: var(--bone); }
 
-      #history { white-space: pre-wrap; color: var(--ink-soft); font-variant-numeric: tabular-nums; margin: 0.6rem 0; }
-      .empty { color: var(--ink-soft); }
+      /* teams */
+      .team-list, .history-list { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+      .team { display: grid; grid-template-columns: 1fr auto; gap: 0 0.6rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+      .team-name { font-weight: 700; }
+      .team-size { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+      .team-members { grid-column: 1 / -1; color: var(--muted); font-size: 0.92rem; }
 
-      @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+      /* history: a timeline, the outcome carries the colour */
+      .history-entry { display: grid; grid-template-columns: auto auto 1fr; gap: 0 0.5rem; align-items: baseline; padding: 0.65rem 0 0.65rem 0.85rem; border-top: 1px solid var(--line); border-left: 3px solid var(--line); }
+      .history-entry.win { border-left-color: var(--win); }
+      .history-entry.loss { border-left-color: var(--loss); }
+      .history-id { color: var(--muted); font-variant-numeric: tabular-nums; }
+      .outcome { font-weight: 700; }
+      .history-entry.win .outcome { color: var(--win); }
+      .history-entry.loss .outcome { color: var(--loss); }
+      .history-detail { grid-column: 1 / -1; color: var(--muted); font-size: 0.9rem; }
+      .empty { color: var(--muted); padding: 0.5rem 0; }
+
+      /* ---- monster plates */
+      .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin-bottom: 0.9rem; }
+      .section-head h2 { margin: 0; }
+      .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+      .chip { min-height: 2rem; padding: 0.1rem 0.8rem; border-radius: 999px; font-size: 0.88rem; background: transparent; }
+      .chip[aria-pressed="true"] { background: var(--bone); color: var(--ink); border-color: var(--bone); }
+      .grid { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr)); }
+      .card { --tint: var(--line); position: relative; display: grid; grid-template-columns: 5.2rem 1fr; gap: 0.9rem; align-items: center; padding: 0.8rem 0.9rem 0.8rem 0.8rem; border: 1px solid var(--line); border-radius: 0.9rem; background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 20%, var(--panel)), var(--panel) 70%); overflow: hidden; }
+      .card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--tint); }
+      .card[data-element="fire"] { --tint: var(--fire); }
+      .card[data-element="water"] { --tint: var(--water); }
+      .card[data-element="nature"] { --tint: var(--nature); }
+      .card[data-element="air"] { --tint: var(--air); }
+      .card[data-element="earth"] { --tint: var(--earth); }
+      .card img { width: 5.2rem; height: 5.2rem; border-radius: 0.7rem; background: color-mix(in srgb, var(--tint) 35%, var(--ink)); box-shadow: 0 0 1.4rem color-mix(in srgb, var(--tint) 45%, transparent); }
+      .card p { margin: 0; }
+      .card .title { display: flex; align-items: baseline; gap: 0 0.5rem; font-family: var(--display); font-size: 1.12rem; font-weight: 700; }
+      .card .element { font-family: var(--body); font-size: 0.8rem; font-weight: 500; color: var(--tint); }
+      .card .tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+      .tag { padding: 0 0.5rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+      .card[data-rarity="rare"] .tag.rarity { color: var(--water); border-color: var(--water); }
+      .card[data-rarity="epic"] .tag.rarity { color: var(--air); border-color: var(--air); }
+      .card[data-rarity="legendary"] .tag.rarity { color: #f1c75b; border-color: #f1c75b; }
+      .stats { display: grid; gap: 0.3rem; margin-top: 0.5rem; }
+      .stat { display: grid; grid-template-columns: 2.1rem 1fr 2rem; gap: 0.5rem; align-items: center; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+      .stat abbr { text-decoration: none; color: var(--muted); }
+      .stat b { text-align: right; font-weight: 600; }
+      .stat .bar { height: 0.35rem; }
+      .stat .bar > span { background: var(--tint); transition: none; }
+
+      .colophon { margin-top: 3rem; color: #6f878e; font-size: 0.8rem; }
+      @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
     </style>
   </head>
   <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="15" fill="#162430" stroke="#2a4152" />
+            <path d="M16 4 L22 14 L16 28 L10 14 Z" fill="#ef6c3b" />
+            <path d="M4 16 L14 10 L28 16 L14 22 Z" fill="#4a9ff0" opacity="0.85" />
+          </svg>
+          Monster Tamers
+        </div>
+        <p class="tagline">Collect, team up, win.</p>
+      </div>
+    </header>
+
     <div class="page">
-      <header class="masthead">
-        <h1>Monster Tamers</h1>
-        <p>Talks only to the API gateway on <code id="api-base-label"></code></p>
-      </header>
       <p id="status" class="error" role="status" aria-live="polite"></p>
 
-      <section id="auth-section" class="panel">
-        <h2>Sign in to play</h2>
-        <div class="row">
-          <input id="username" placeholder="Username" autocomplete="username" aria-label="Username" />
-          <input id="password" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password" />
+      <section id="auth-section" class="welcome">
+        <div>
+          <h1>Raise a team. Win the wild.</h1>
+          <p>
+            Collect monsters of five elements, put up to three of them in a team and send it into an
+            encounter. Win to earn experience and, sometimes, a monster you do not have yet.
+          </p>
+          <div class="loop" aria-label="How the game works">
+            <span>Prepare a team</span><span>Start an encounter</span><span>Read the result</span><span>Grow your collection</span>
+          </div>
         </div>
-        <div class="row" style="margin-top: 0.6rem">
-          <button id="login" class="primary">Log in</button>
-          <button id="register">Create account</button>
+        <div class="panel">
+          <h2>Sign in</h2>
+          <div class="row">
+            <input id="username" placeholder="Username" autocomplete="username" aria-label="Username" />
+            <input id="password" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password" />
+          </div>
+          <div class="row" style="margin-top: 0.8rem">
+            <button id="login" class="primary">Log in</button>
+            <button id="register">Create account</button>
+          </div>
+          <p class="hint">New here? Create an account first: you start with three monsters.</p>
         </div>
-        <p class="hint">New here? Create an account first: you start with three monsters.</p>
       </section>
 
-      <div class="layout">
-        <div class="rail">
-          <section id="player-section" class="panel" hidden>
-            <div id="profile"></div>
-            <div class="row" style="margin-top: 0.75rem"><button id="logout">Log out</button></div>
-          </section>
+      <div class="dashboard">
+        <section id="player-section" class="panel" hidden>
+          <div id="profile"></div>
+          <div class="row"><button id="logout">Log out</button></div>
+        </section>
 
-          <section id="team-section" class="panel" hidden>
-            <h2>Your teams</h2>
-            <div class="row">
-              <input id="team-name" placeholder="Team name" aria-label="Team name" />
-              <button id="create-team">Create team</button>
-            </div>
-            <p class="hint">A new team takes your first three monsters.</p>
-            <div id="teams"></div>
-          </section>
-
+        <div class="console">
           <section id="encounter-section" class="panel" hidden>
             <h2>Start an encounter</h2>
-            <div class="row">
-              <select id="team-select" aria-label="Team"></select>
-              <select id="encounter-select" aria-label="Encounter"></select>
-            </div>
-            <div class="row" style="margin-top: 0.6rem">
-              <button id="start-encounter" class="primary">Start encounter</button>
+            <div class="console-controls">
+              <div>
+                <label class="label" for="team-select">Your team</label>
+                <select id="team-select"></select>
+              </div>
+              <div>
+                <label class="label" for="encounter-select">Opponent</label>
+                <select id="encounter-select"></select>
+              </div>
+              <button id="start-encounter" class="primary big">Start encounter</button>
             </div>
           </section>
-        </div>
-
-        <div class="main">
           <section id="result-section" hidden aria-live="polite">
             <div id="encounter-result"></div>
           </section>
-
-          <section id="collection-section" hidden>
-            <h2>My collection</h2>
-            <div id="collection" class="grid"></div>
-          </section>
-
-          <section id="history-section" hidden>
-            <h2>Encounter history</h2>
-            <div class="row">
-              <button id="refresh-history">Newest</button>
-              <button id="older-history" disabled>Older</button>
-            </div>
-            <div id="history"></div>
-          </section>
-
-          <section id="catalogue-section" hidden>
-            <h2>All monsters</h2>
-            <div id="catalogue" class="grid"></div>
-          </section>
         </div>
+
+        <section id="team-section" class="panel" hidden>
+          <h2>Your teams</h2>
+          <div class="row">
+            <input id="team-name" placeholder="Team name" aria-label="Team name" />
+            <button id="create-team">Create team</button>
+          </div>
+          <p class="hint">A new team takes your first three monsters.</p>
+          <ul id="teams" class="team-list"></ul>
+        </section>
+
+        <section id="history-section" class="panel" hidden>
+          <h2>Encounter history</h2>
+          <div class="row">
+            <button id="refresh-history">Latest</button>
+            <button id="older-history" disabled>Older</button>
+          </div>
+          <ul id="history" class="history-list"></ul>
+        </section>
+
+        <section id="collection-section" hidden>
+          <div class="section-head"><h2>Your monsters</h2></div>
+          <div id="collection" class="grid"></div>
+        </section>
+
+        <section id="catalogue-section">
+          <div class="section-head">
+            <h2 id="catalogue-title">Monsters you can meet</h2>
+            <div id="catalogue-filters" class="chips" role="group" aria-label="Filter by element">
+              <button class="chip" data-element="" aria-pressed="true">All</button>
+              <button class="chip" data-element="fire" aria-pressed="false">Fire</button>
+              <button class="chip" data-element="water" aria-pressed="false">Water</button>
+              <button class="chip" data-element="nature" aria-pressed="false">Nature</button>
+              <button class="chip" data-element="air" aria-pressed="false">Air</button>
+              <button class="chip" data-element="earth" aria-pressed="false">Earth</button>
+            </div>
+          </div>
+          <div id="catalogue" class="grid"></div>
+        </section>
       </div>
+      <footer class="colophon">Connected to <span id="api-base-label"></span></footer>
     </div>
+    <script src="api.js"></script>
+    <script src="views.js"></script>
+    <script src="history.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

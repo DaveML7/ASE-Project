@@ -5,7 +5,10 @@ in the matching pure functions, then in the unit tests.
 
 ## Collection
 
-* A new player receives 3 starter monsters (lowest catalogue ids, `source='starter'`).
+* A new player receives 3 starter monsters (`source='starter'`): by default the ones with the lowest
+  catalogue ids. With `first_monster_id` at registration (US-07) the player picks the first one among the
+  common monsters (`GET /internal/starter-candidates` is the list the players service accepts); the other
+  two are the default starters. Anything else is a 400 and no account is created.
 * Winning an encounter awards one monster the player does not own yet with probability
   50% (`REWARD_CHANCE`), picked with rarity weights: common 6, rare 3, epic 1.5, legendary 0.5 (`pick_reward`).
 * If the player owns every catalogue monster, a win awards nothing (no duplicates).
@@ -14,6 +17,16 @@ in the matching pure functions, then in the unit tests.
 
 Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an image at
 `/monsters/{id}/image`. Element is one of fire, water, nature, air, earth.
+
+## Nicknames and training (US-13)
+
+* A monster can have a nickname of 1-30 printable characters (`PATCH /players/me/monsters/{id}`; `null`
+  removes it). Nothing else of a monster can be edited.
+* Training raises a monster by one level (`POST /players/me/monsters/{id}/train`, maximum level 100). Each
+  player level above 1 gives one training point and each monster level above 1 spends one:
+  `points = player level - 1 - sum(monster level - 1)`. The points are counted from the data, never stored,
+  and the db-manager locks the player's row while it checks them, so parallel trainings cannot spend the
+  same point. No points left, or a monster at the maximum level, is a 409.
 
 ## Teams
 
@@ -40,21 +53,62 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
    The random numbers (roll and reward) come from the operating system (`SystemRandom`),
    so earlier results cannot be used to predict later ones. A team containing a monster
    the player no longer owns is refused (422) instead of fighting with fewer members.
-4. Outcomes: `win` (+20 XP, possible reward) or `loss` (+5 XP, no reward).
+4. Outcomes: `win` (+20 XP, possible reward), `loss` (+5 XP, no reward) or, only in an interactive battle,
+   `fled` (no XP, no reward).
 5. Level is `1 + xp / 100` (integer division), computed by the database as a generated
    column: no service can write it, so level and XP cannot disagree.
-6. Encounter row, reward and XP increase are written in one transaction, and the XP
-   is changed with an atomic `xp = xp + n` (never read-modify-write), so concurrent
-   encounters cannot overwrite each other. If two simultaneous wins pick the same
-   reward, the unique constraint rejects the second and the service retries (up to 3
-   attempts, re-reading the collection) before answering 502. Both
+6. Encounter row, reward and XP increase are written in one transaction by the db-manager
+   (the encounter with the encounters role, the reward and the XP with the players role; the
+   amounts are decided there, not by the encounters service). The XP is changed with an atomic
+   `xp = xp + n` (never read-modify-write), so concurrent encounters cannot overwrite each
+   other. If two simultaneous wins pick the same reward, the unique constraint rejects the
+   second and the service retries (up to 3 attempts, re-reading the collection) before
+   answering 409 (retryable). Both
    outcomes are always possible: a weak team can only win on a lucky roll, a very
    strong team can only lose on an unlucky one, and mid-strength teams vary.
 
+## Interactive battles (US-21, US-22)
+
+`POST /encounters` stays the one-request fight above. `POST /encounters/battles` instead opens a battle that
+the player plays action by action (`POST /encounters/battles/{id}/actions`: `attack`, `capture` or `flee`).
+Each action is followed by the wild monster's counter-attack, unless it ended the battle.
+
+* Hit points: the catalogue value raised 10% per level; the wild monster starts at its catalogue hit points.
+* `attack`: the standing members hit together. Damage = sum of (attack raised 10% per level) x
+  (1 + 15% x share of the team strong against the wild element) x a roll in 0.85-1.15, minus half the wild
+  defence, at least 1. When the wild monster reaches 0 hp the battle is a win.
+* `capture`: works with a chance by rarity (common 50%, rare 35%, epic 20%, legendary 10%), multiplied by
+  1.5 at 0 hp down to 0.5 at full hp, between 5% and 95%. A captured monster ends the battle as a win and is
+  the reward. A monster the player already owns cannot be captured (409).
+* `flee`: works half of the time and ends the battle as `fled` (no XP, no reward); otherwise the wild
+  monster strikes.
+* The wild monster hits the first standing member: attack x (1 + 15% per difficulty step above 1) x a roll,
+  minus half the member's defence, at least 1. A member at 0 hp is out; with every member out the battle is a
+  loss. On a win without capture the usual reward chance applies.
+* A player has at most one open battle (`GET /encounters/battles/current` resumes it); one nobody has played
+  for 30 minutes is abandoned. The state is saved after every action with a `turn` counter: two parallel
+  actions cannot both apply (the second is a 409), and the final result, the reward, the XP and the closing of
+  the battle happen together, so a battle can end only once.
+
+## Friends and duels (US-26, US-27)
+
+* A player asks another by username; the other accepts or declines, and either side can remove a friend or
+  cancel a request. If both ask each other the two requests meet and they are friends at once. At most 50
+  friends and open requests per player; asking twice or oneself is refused.
+* A friend can be challenged with one of the challenger's teams (`POST /encounters/duels`); a non-friend is a
+  403. At most 10 pending challenges per player and one per friend. The challenger's team is stored as a
+  snapshot and stays hidden until the duel is settled.
+* The friend accepts with one of their own teams and the duel is fought once: each team scores
+  `team power x (1 + 15% x advantage) x a roll in 0.85-1.15` (advantage: the share of the team whose element
+  beats an element of the other team); the higher score wins (a tie goes to the challenger). Both players then
+  see the winner and both teams. A duel gives no XP and no reward. Either player can decline or cancel a
+  pending duel; a settled one is a 409; a stranger gets 404.
+
 ## Lifecycle and contingencies
 
-* An encounter is created and resolved in the same request; there is no dangling
-  "open" encounter state to clean up (documented simplification, US-21 stays optional).
+* A one-request encounter is created and resolved in the same request; an interactive battle is the only
+  "open" state, and it is closed by its result or abandoned after 30 minutes.
 * If the teams or players service is unreachable, the encounter request fails with
-  502 and nothing is persisted (no partial reward, no XP change).
+  502 and nothing is persisted (no partial reward, no XP change). The result itself crosses two database
+  servers with a two-phase commit, so a crash between them leaves it either complete or absent.
 * Deleting a team does not touch history: the team snapshot lives in the result.

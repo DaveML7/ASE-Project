@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 def root() -> Path:
+    """The runtime volume that receives one directory per service."""
     return Path(os.getenv("RUNTIME_DIR", "/runtime"))
 
 
@@ -15,14 +16,21 @@ def master() -> Path:
 
 
 DOMAIN_SERVICES = ["auth", "players", "monsters", "teams", "encounters", "history"]
-TLS_SERVICES = ["gateway", *DOMAIN_SERVICES, "db-manager", "db"]
+# Every service that owns data has its own PostgreSQL server, `db-<service>`.
+DB_OWNERS = ["auth", "players", "monsters", "teams", "encounters"]
+DB_SERVERS = [f"db-{owner}" for owner in DB_OWNERS]
+TLS_SERVICES = ["gateway", *DOMAIN_SERVICES, "db-manager", *DB_SERVERS]
 
-# secret name -> services whose directory receives a copy (least privilege)
-SECRET_AUDIENCE = {
-    "postgres_password": ["db"],
-    "db_app_password": ["db", "db-manager"],
-    "data_encryption_key": ["db-manager"],
-}
+# master secret name -> {service: file name in that service's directory} (least privilege):
+# every server has its own administrator password and its own application password, which only
+# that server and the db-manager receive.
+SECRET_AUDIENCE = {"data_encryption_key": {"db-manager": "data_encryption_key"}}
+for _owner in DB_OWNERS:
+    SECRET_AUDIENCE[f"postgres_password_{_owner}"] = {f"db-{_owner}": "postgres_password"}
+    SECRET_AUDIENCE[f"db_app_password_{_owner}"] = {
+        f"db-{_owner}": "db_app_password",
+        "db-manager": f"db_app_password_{_owner}",
+    }
 
 # Every service that calls another one signs with its own key (the db-manager only verifies).
 CALLERS = ["gateway", *DOMAIN_SERVICES]
@@ -31,7 +39,7 @@ ALLOWED_CALLERS = {
     "db-manager": DOMAIN_SERVICES,
     "players": ["auth", "teams", "encounters"],
     "teams": ["encounters"],
-    "auth": ["gateway"],
+    "auth": ["gateway", "players", "teams", "encounters", "history"],  # revocation list
 }
 # who verifies user tokens (the public key); monsters serves only public routes
 JWT_VERIFIERS = ["gateway", "auth", "players", "teams", "encounters", "history"]

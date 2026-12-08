@@ -12,6 +12,7 @@ if [ "$1" = postgres ]; then
     cp /run/app-config/tls.key "$key"
     set -- "$@" -c ssl=on -c ssl_min_protocol_version=TLSv1.3 \
         -c ssl_cert_file=/run/app-config/tls.crt -c "ssl_key_file=$key" \
-        -c hba_file=/etc/postgresql/monster-tamers-hba.conf
+        -c hba_file=/etc/postgresql/monster-tamers-hba.conf \
+        -c "max_prepared_transactions=${MAX_PREPARED_TRANSACTIONS:-0}"
 fi
 exec docker-entrypoint.sh "$@"

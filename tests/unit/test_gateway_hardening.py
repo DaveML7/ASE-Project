@@ -6,7 +6,7 @@ import pathlib
 
 import pytest
 import requests
-from ase_common import decode_token, issue_token
+from ase_common import decode_token, issue_token, use_revocations
 
 SERVICE = pathlib.Path(__file__).parents[2] / "services" / "gateway" / "app.py"
 PLAYER = "11111111-1111-1111-1111-111111111111"
@@ -47,13 +47,14 @@ class FakeAuth:
 
 @pytest.fixture
 def gateway(key_dir, monkeypatch):
+    use_revocations(None)  # the gateway builds its own list, fetching from the (fake) auth service
     spec = importlib.util.spec_from_file_location("gateway_app", SERVICE)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     session = FakeSession()
     monkeypatch.setattr(module, "peer_session", lambda: session)
     module.auth = FakeAuth()
-    monkeypatch.setattr(module, "call_service", module.auth)
+    monkeypatch.setattr("ase_common.service_client.call_service", module.auth)
     module.session = session
     return module
 
@@ -109,7 +110,13 @@ def test_no_service_credential_is_forwarded(gateway, auth_header):
     response = gateway.app.test_client().get("/api/v1/players/me", headers=auth_header)
     assert response.status_code == 200
     forwarded = gateway.session.calls[0]["headers"]
-    assert set(forwarded) <= {"Authorization", "Content-Type", "Accept", "X-Request-ID"}
+    assert set(forwarded) <= {
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "X-Request-ID",
+        "X-Forwarded-For",
+    }
     assert forwarded["Authorization"] == auth_header["Authorization"]
     assert gateway.session.calls[0]["url"] == "https://players:5002/players/me"
 
@@ -123,6 +130,7 @@ def test_client_cannot_inject_internal_headers(gateway, auth_header):
         "Content-Type",
         "Accept",
         "X-Request-ID",
+        "X-Forwarded-For",
     }
 
 
@@ -299,3 +307,127 @@ def test_padding_or_case_does_not_open_a_fresh_login_counter(gateway):
         for i in range(limit + 2)
     ]
     assert codes[:limit] == [200] * limit and codes[-1] == 429
+
+
+def test_requests_arriving_during_the_first_revocation_load_wait_instead_of_failing():
+    """Found with the load test: right after a start, parallel first requests got 503 while one
+    thread was still loading the list. They must wait for it and succeed."""
+    import threading
+    import time
+
+    from ase_common.revocation import RevocationList
+
+    def slow_fetch():
+        time.sleep(0.2)
+        return []
+
+    revocations = RevocationList(slow_fetch, refresh_seconds=5)
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(revocations.is_revoked("jti")))
+        for _ in range(12)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [False] * 12
+
+
+def test_a_failed_first_load_is_retried_within_a_second():
+    from ase_common.revocation import RevocationList, RevocationUnavailable
+
+    now = [0.0]
+    calls = []
+
+    def fetch():
+        calls.append(1)
+        if len(calls) == 1:
+            raise ConnectionError("auth is still starting")
+        return ["revoked"]
+
+    revocations = RevocationList(fetch, refresh_seconds=5, clock=lambda: now[0])
+    with pytest.raises(RevocationUnavailable):
+        revocations.is_revoked("x")
+    now[0] = 1.5  # far less than the normal 5 s interval
+    assert revocations.is_revoked("revoked") is True
+
+
+def test_405_lists_the_allowed_methods_and_the_preflight_is_cacheable(gateway, auth_header):
+    client = gateway.app.test_client()
+    refused = client.delete("/api/v1/teams", headers=auth_header)
+    assert refused.status_code == 405 and refused.headers["Allow"] == "GET, POST"
+    preflight = client.options("/api/v1/teams")
+    assert preflight.status_code == 204 and preflight.headers["Access-Control-Max-Age"] == "600"
+
+
+def test_the_gateway_puts_its_prefix_on_the_location_of_a_created_resource(gateway, auth_header):
+    FakeResponse.headers = {"Content-Type": "application/json", "Location": "/teams/7"}
+    FakeResponse.status_code = 201
+    try:
+        response = gateway.app.test_client().post("/api/v1/teams", json={}, headers=auth_header)
+    finally:
+        FakeResponse.headers = {"Content-Type": "application/json"}
+        FakeResponse.status_code = 200
+    assert response.headers["Location"] == "/api/v1/teams/7"
+
+
+def test_the_gateway_tells_services_the_client_address_and_keeps_retry_after(gateway, auth_header):
+    FakeResponse.headers = {"Content-Type": "application/json", "Retry-After": "11"}
+    FakeResponse.status_code = 503
+    try:
+        response = gateway.app.test_client().get(
+            "/api/v1/players/me", headers={**auth_header, "X-Forwarded-For": "6.6.6.6"}
+        )
+    finally:
+        FakeResponse.headers = {"Content-Type": "application/json"}
+        FakeResponse.status_code = 200
+    assert response.headers["Retry-After"] == "11"
+    forwarded = gateway.session.calls[0]["headers"]["X-Forwarded-For"]
+    assert forwarded != "6.6.6.6"  # set by the gateway from the connection, not by the client
+
+
+def test_waiters_do_not_retry_a_failed_first_load_one_after_another():
+    """Review finding: with auth down at start, each queued thread used to run its own slow fetch."""
+    import threading
+    import time
+
+    from ase_common.revocation import RevocationList, RevocationUnavailable
+
+    calls = []
+
+    def slow_failing_fetch():
+        calls.append(1)
+        time.sleep(1.2)  # longer than the 1 s first-retry interval
+        raise ConnectionError("auth is down")
+
+    revocations = RevocationList(slow_failing_fetch, refresh_seconds=5)
+    outcomes = []
+
+    def ask():
+        try:
+            revocations.is_revoked("x")
+        except RevocationUnavailable:
+            outcomes.append("503")
+
+    threads = [threading.Thread(target=ask) for _ in range(6)]
+    started = time.monotonic()
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert outcomes == ["503"] * 6 and len(calls) == 1
+    assert time.monotonic() - started < 3  # one slow fetch, not six in a row
+
+
+def test_every_route_has_a_baseline_limit_per_player_and_per_anonymous_address(gateway):
+    """OWASP API4: no route may be called without limit; the specific limits stay stricter."""
+    from throttling import Throttle
+
+    throttle = Throttle(limits={**gateway.throttle.limits, "player": 3, "public_ip": 2})
+    assert [throttle.retry_after("teams", "GET", "", "1.1.1.1", "p1", None) for _ in range(4)][
+        -1
+    ] > 0
+    assert throttle.retry_after("teams", "GET", "", "1.1.1.1", "p2", None) == 0  # per player
+    codes = [throttle.retry_after("monsters", "GET", "", "9.9.9.9", "", None) for _ in range(3)]
+    assert codes[:2] == [0, 0] and codes[2] > 0

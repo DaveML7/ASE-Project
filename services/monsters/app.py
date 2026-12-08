@@ -6,7 +6,7 @@ is ever parsed.
 
 from xml.sax.saxutils import escape  # nosec B406
 
-from ase_common import DB, cacheable_json, create_app, monster_public, parse_limit
+from ase_common import DB, cacheable, create_app, monster_public, parse_limit
 from flask import Response, abort
 
 app = create_app("monsters", required_keys=("service",))  # public routes only: no user-token key
@@ -34,18 +34,18 @@ def _find(monster_id: int) -> dict:
 
 
 @app.get("/monsters")
+@cacheable(CATALOGUE_MAX_AGE, public=True)
 def catalogue():
+    """The catalogue, at most `limit` monsters (cached and revalidated with an ETag)."""
     limit = parse_limit(default=100, maximum=MAX_LIMIT)
-    return cacheable_json(
-        [monster_public(monster) for monster in db.catalogue()[:limit]],
-        CATALOGUE_MAX_AGE,
-        public=True,
-    )
+    return [monster_public(monster) for monster in db.catalogue()[:limit]]
 
 
 @app.get("/monsters/<id:monster_id>")
+@cacheable(CATALOGUE_MAX_AGE, public=True)
 def monster(monster_id: int):
-    return cacheable_json(monster_public(_find(monster_id)), CATALOGUE_MAX_AGE, public=True)
+    """One monster's public characteristics."""
+    return monster_public(_find(monster_id))
 
 
 @app.get("/monsters/<id:monster_id>/image")

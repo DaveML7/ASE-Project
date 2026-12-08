@@ -1,78 +1,381 @@
 openapi: 3.0.3
 info:
   title: History service (internal)
-  version: 0.2.0
+  version: 1.0.0
+  description: 'Read-only view of a player''s past encounters.
+
+
+    This API is reachable only inside the Docker network: clients use the public API of the gateway, which
+    forwards the request here with the same `Authorization` header. The service checks the user token
+    itself (signature, expiry, issuer, audience), so it is safe even if reached directly.
+
+
+    Errors always have the body `{"error", "message"}`. The full description of the game, errors, rate
+    limits and caching is in the gateway''s file.'
 servers:
-  - url: https://history:5006
-security: [{ bearerAuth: [] }]
+- url: https://history:5006
+  description: Inside the Docker network
+tags:
+- name: History
+  description: The player's past encounters.
+security:
+- bearerAuth: []
 paths:
   /history:
     get:
-      summary: Caller's past encounters, newest first
-      description: Sorted by creation time descending, then by descending ID for ties.
+      tags:
+      - History
+      operationId: listHistory
+      summary: The player's previous encounters, newest first
+      description: Keyset pagination; follow the `Link` header while it is present.
       parameters:
-        - name: limit
-          in: query
-          schema: { type: integer, default: 50 }
-          description: Integer clamped to the range 1–200.
-        - name: before
-          in: query
-          schema: { type: integer, format: int64, minimum: 1 }
-          description: Return encounters older than this entry. An unknown or foreign ID returns an empty page.
+      - name: limit
+        in: query
+        description: Entries per page.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: before
+        in: query
+        description: Cursor taken from the `Link` header of the previous page (an encounter id).
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
       responses:
         '200':
-          description: Array of encounter summaries
+          description: A page of entries.
           headers:
             Link:
-              description: A relative rel="next" link when an older page exists; absent on the last page.
-              schema: { type: string }
+              description: Present when an older page exists (`rel="next"`).
+              schema:
+                type: string
+                example: <?limit=50&before=874>; rel="next"
           content:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/HistoryEntry' }
-        '400': { description: Invalid limit or cursor }
-        '401': { description: Missing, invalid, or expired token }
+                items:
+                  $ref: '#/components/schemas/HistoryEntry'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /history/{encounter_id}:
+    parameters:
+    - $ref: '#/components/parameters/EncounterId'
     get:
-      summary: One past encounter with the full snapshot
-      parameters:
-        - name: encounter_id
-          in: path
-          required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+      tags:
+      - History
+      operationId: getHistoryEntry
+      summary: One previous encounter with its details
       responses:
         '200':
-          description: Encounter summary and stored snapshot
+          description: The entry plus the stored snapshot.
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/HistoryEntry'
-                  - type: object
-                    required: [details]
-                    properties:
-                      details: { type: object, description: Snapshot as recorded, or empty if no object was stored. }
-        '401': { description: Missing, invalid, or expired token }
-        '404': { description: Not found or not owned }
+                $ref: '#/components/schemas/HistoryDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
-  securitySchemes:
-    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  headers:
+    WwwAuthenticate:
+      description: The authentication scheme to use (RFC 6750 section 3).
+      schema:
+        type: string
+        example: Bearer realm="monster-tamers"
+  parameters:
+    EncounterId:
+      name: encounter_id
+      in: path
+      required: true
+      description: Id of one of the player's encounters.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 875
+  responses:
+    BadRequest:
+      description: 'The request is malformed: not valid JSON, wrong type, missing or out-of-range field,
+        a NUL
+
+        character, or JSON nested too deeply. The message says what to fix.
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Bad Request
+            message: member_ids must be a list of integers
+    NotFound:
+      description: 'The resource does not exist or belongs to another player (the two cases are
+
+        indistinguishable on purpose).
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Not Found
+            message: team not found
+    Unauthorized:
+      description: Missing, invalid, expired or revoked token.
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WwwAuthenticate'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unauthorized
+            message: invalid or expired token
   schemas:
+    EncounterDetails:
+      type: object
+      description: Everything needed to explain the result for ever (a snapshot, immutable).
+      required:
+      - template
+      - difficulty
+      - wild_monster
+      - team
+      - resolution
+      - xp_gained
+      properties:
+        template:
+          type: string
+          example: Forest Ambush
+        difficulty:
+          type: integer
+        wild_monster:
+          $ref: '#/components/schemas/Monster'
+        team:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMemberSnapshot'
+        resolution:
+          $ref: '#/components/schemas/Resolution'
+        xp_gained:
+          type: integer
+          example: 20
+        reward:
+          allOf:
+          - $ref: '#/components/schemas/Monster'
+          description: The monster added to the collection; absent when none was awarded.
+    Error:
+      type: object
+      description: The one error body of the whole API.
+      required:
+      - error
+      - message
+      properties:
+        error:
+          type: string
+          description: The HTTP reason phrase.
+          example: Not Found
+        message:
+          type: string
+          description: What went wrong and how to fix it. Never contains internal details.
+          example: team not found
+    HistoryDetail:
+      allOf:
+      - $ref: '#/components/schemas/HistoryEntry'
+      - type: object
+        required:
+        - details
+        properties:
+          details:
+            $ref: '#/components/schemas/EncounterDetails'
     HistoryEntry:
       type: object
-      required: [id, template_id, wild_monster_id, outcome, created_at, summary]
+      required:
+      - id
+      - template_id
+      - wild_monster_id
+      - outcome
+      - summary
+      - created_at
       properties:
-        id: { type: integer, format: int64 }
-        template_id: { type: integer, format: int64 }
-        wild_monster_id: { type: integer, format: int64 }
-        outcome: { type: string, enum: [win, loss] }
-        created_at: { type: string, example: 'Sat, 21 Nov 2026 12:00:00 GMT' }
+        id:
+          type: integer
+          format: int64
+        template_id:
+          type: integer
+        wild_monster_id:
+          type: integer
+        outcome:
+          type: string
+          enum:
+          - win
+          - loss
+          - fled
         summary:
-          type: object
-          required: [template, wild_monster, team, reward]
-          properties:
-            template: { type: string, nullable: true }
-            wild_monster: { type: string, nullable: true }
-            team: { type: array, items: { type: string } }
-            reward: { type: string, nullable: true }
+          $ref: '#/components/schemas/HistorySummary'
+        created_at:
+          type: string
+          format: date-time
+    HistorySummary:
+      type: object
+      description: The short form shown in the list.
+      required:
+      - template
+      - wild_monster
+      - team
+      - reward
+      properties:
+        template:
+          type: string
+          nullable: true
+        wild_monster:
+          type: string
+          nullable: true
+          description: Name of the monster faced.
+        team:
+          type: array
+          description: Names of the members that fought.
+          items:
+            type: string
+        reward:
+          type: string
+          nullable: true
+          description: Name of the monster won, if any.
+    Monster:
+      type: object
+      description: A monster of the catalogue.
+      required:
+      - id
+      - name
+      - element
+      - hp
+      - attack
+      - defence
+      - rarity
+      - description
+      - image_url
+      properties:
+        id:
+          type: integer
+          example: 7
+        name:
+          type: string
+          example: Sproutle
+        element:
+          type: string
+          enum:
+          - fire
+          - water
+          - nature
+          - air
+          - earth
+          description: Fire beats nature, nature beats water, water beats fire, air beats earth and earth
+            beats air.
+        hp:
+          type: integer
+          example: 55
+        attack:
+          type: integer
+          example: 13
+        defence:
+          type: integer
+          example: 8
+        rarity:
+          type: string
+          enum:
+          - common
+          - rare
+          - epic
+          - legendary
+        description:
+          type: string
+        image_url:
+          type: string
+          description: Path of the picture, relative to the API base URL.
+          example: /monsters/7/image
+    Resolution:
+      type: object
+      description: How the result was computed. The player wins when `score >= threshold`.
+      properties:
+        mode:
+          type: string
+          enum:
+          - battle
+          description: Present only for an interactive battle (then there is no score).
+        turns:
+          type: integer
+        captured:
+          type: boolean
+        log:
+          type: array
+          items:
+            type: object
+        success:
+          type: boolean
+        score:
+          type: number
+          description: team_power x (1 + 0.15 x element_advantage) x a random roll between 0.85 and 1.15.
+          example: 72.13
+        threshold:
+          type: number
+          description: (defence x 3 + hp of the wild monster) x (1 + 0.15 x (difficulty - 1)).
+          example: 79.0
+        team_power:
+          type: number
+          description: Sum over the members of attack x level.
+          example: 66
+        element_advantage:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Share of the team that is strong against the wild monster's element.
+          example: 1.0
+    TeamMemberSnapshot:
+      type: object
+      description: A member as it was when the encounter was resolved.
+      required:
+      - player_monster_id
+      - monster_id
+      - name
+      - element
+      - level
+      - attack
+      - defence
+      - hp
+      properties:
+        player_monster_id:
+          type: integer
+        monster_id:
+          type: integer
+        name:
+          type: string
+        element:
+          type: string
+        level:
+          type: integer
+        attack:
+          type: integer
+        defence:
+          type: integer
+        hp:
+          type: integer
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The `access_token` returned by `/auth/login` or `/auth/register`.
+    serviceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: A 60-second Ed25519-signed token naming the calling service (`iss`) and this service
+        (`aud`), verified with the caller's public key. Only the listed callers are accepted.

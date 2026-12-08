@@ -19,9 +19,7 @@ x-service-health: &service_health
   retries: 6
 
 x-app: &app
-  build:
-    context: .
-    dockerfile: docker/Dockerfile
+  # every microservice has its own Dockerfile in services/<name>/ (build context: the repo root)
   restart: unless-stopped
   networks: [backend]
   # Hardening on top of the non-root user: no capabilities, no privilege gain,
@@ -58,8 +56,12 @@ services:
     volumes:
       - runtime:/runtime
 
-  db:
+  # One PostgreSQL server per service that owns data (auth, players, monsters, teams,
+  # encounters): the data of a service is on its own server, with its own passwords, certificate
+  # and volume. The same image runs all of them; DB_OWNER selects the schema it loads.
+  db-auth: &database
     build: {context: ./db}
+    image: monster-tamers-db
     restart: unless-stopped
     # Run the database as the unprivileged postgres user (uid 70), not root.
     user: postgres
@@ -67,18 +69,19 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
-    mem_limit: 512m
-    memswap_limit: 512m
+    mem_limit: 256m
+    memswap_limit: 256m
     pids_limit: 256
     logging: *logging
     tmpfs: [/tmp, /var/run/postgresql]
-    environment:
+    environment: &database_env
       POSTGRES_DB: ${POSTGRES_DB:-monster_tamers}
       POSTGRES_USER: ${POSTGRES_USER:-monster}
       POSTGRES_PASSWORD_FILE: /run/app-config/postgres_password
+      DB_OWNER: auth
     volumes:
-      - db_data:/var/lib/postgresql/data
-      - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db}}
+      - db_auth_data:/var/lib/postgresql/data
+      - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db-auth}}
     depends_on:
       init:
         condition: service_completed_successfully
@@ -88,36 +91,77 @@ services:
       timeout: 5s
       retries: 10
 
+  db-players:
+    <<: *database
+    environment:
+      <<: *database_env
+      DB_OWNER: players
+      MAX_PREPARED_TRANSACTIONS: "20"
+    volumes:
+      - db_players_data:/var/lib/postgresql/data
+      - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db-players}}
+
+  db-monsters:
+    <<: *database
+    environment:
+      <<: *database_env
+      DB_OWNER: monsters
+    volumes:
+      - db_monsters_data:/var/lib/postgresql/data
+      - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db-monsters}}
+
+  db-teams:
+    <<: *database
+    environment:
+      <<: *database_env
+      DB_OWNER: teams
+    volumes:
+      - db_teams_data:/var/lib/postgresql/data
+      - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db-teams}}
+
+  db-encounters:
+    <<: *database
+    environment:
+      <<: *database_env
+      DB_OWNER: encounters
+    volumes:
+      - db_encounters_data:/var/lib/postgresql/data
+      - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db-encounters}}
+
   db-manager:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: db-manager}}
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      args: {SERVICE: db_manager}
+    build: {context: ., dockerfile: services/db_manager/Dockerfile}
     environment:
       SERVICE_NAME: db-manager
       PORT: 5010
       HEALTH_PATH: /ready
-      POSTGRES_PASSWORD_FILE: /run/app-config/db_app_password
       DATA_ENCRYPTION_KEY_FILE: /run/app-config/data_encryption_key
-      PGHOST: db
+      # one server per data-owning service: host db-<service>, password db_app_password_<service>
+      DB_APP_PASSWORD_AUTH_FILE: /run/app-config/db_app_password_auth
+      DB_APP_PASSWORD_PLAYERS_FILE: /run/app-config/db_app_password_players
+      DB_APP_PASSWORD_MONSTERS_FILE: /run/app-config/db_app_password_monsters
+      DB_APP_PASSWORD_TEAMS_FILE: /run/app-config/db_app_password_teams
+      DB_APP_PASSWORD_ENCOUNTERS_FILE: /run/app-config/db_app_password_encounters
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-monster_tamers}
       PGUSER: monster_tamers_app
     depends_on:
       init:
         condition: service_completed_successfully
-      db:
-        condition: service_healthy
+      db-auth: {condition: service_healthy}
+      db-players: {condition: service_healthy}
+      db-monsters: {condition: service_healthy}
+      db-teams: {condition: service_healthy}
+      db-encounters: {condition: service_healthy}
     healthcheck: *service_health
 
   auth:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: auth}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: auth}}
+    build: {context: ., dockerfile: services/auth/Dockerfile}
     environment: &svc_env
       SERVICE_NAME: auth
       PORT: 5001
@@ -127,7 +171,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: players}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: players}}
+    build: {context: ., dockerfile: services/players/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: players
@@ -138,7 +182,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: monsters}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: monsters}}
+    build: {context: ., dockerfile: services/monsters/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: monsters
@@ -149,7 +193,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: teams}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: teams}}
+    build: {context: ., dockerfile: services/teams/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: teams
@@ -160,7 +204,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: encounters}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: encounters}}
+    build: {context: ., dockerfile: services/encounters/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: encounters
@@ -171,7 +215,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: history}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: history}}
+    build: {context: ., dockerfile: services/history/Dockerfile}
     environment:
       <<: *svc_env
       SERVICE_NAME: history
@@ -182,7 +226,7 @@ services:
     <<: *app
     volumes:
       - {type: volume, source: runtime, target: /run/app-config, read_only: true, volume: {subpath: gateway}}
-    build: {context: ., dockerfile: docker/Dockerfile, args: {SERVICE: gateway}}
+    build: {context: ., dockerfile: services/gateway/Dockerfile}
     environment:
       # The gateway verifies user tokens with the PUBLIC key and may only ask the auth
       # service for the revocation list; it has no secret and no database access.
@@ -211,5 +255,9 @@ networks:
     driver: bridge
 
 volumes:
-  db_data:
+  db_auth_data:
+  db_players_data:
+  db_monsters_data:
+  db_teams_data:
+  db_encounters_data:
   runtime:
