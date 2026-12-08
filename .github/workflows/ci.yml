@@ -79,11 +79,15 @@ jobs:
             newman run docs/postman/$c.postman_collection.json \
               -e docs/postman/integration.postman_environment.json --insecure
           done
-          for c in players teams encounters history; do
+          for c in players teams history; do
             newman run docs/postman/$c.postman_collection.json \
               -e docs/postman/integration.postman_environment.json --insecure \
               --folder Setup --folder "Public API"
           done
+          newman run docs/postman/encounters.postman_collection.json \
+            -e docs/postman/integration.postman_environment.json --insecure \
+            --folder Setup --folder "Public API" \
+            --folder "Interactive battles" --folder "Friendly duels"
 
       - name: Acceptance criteria and progress integrity
         run: |

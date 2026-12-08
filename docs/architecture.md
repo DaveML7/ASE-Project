@@ -7,10 +7,10 @@ Short rationale list to reuse in the final report. Keep it in sync when the desi
 | Service | Owns | Backlog |
 | --- | --- | --- |
 | auth | credentials, tokens | US-01, US-02, US-05 |
-| players | profile, level/XP, collection | US-03, US-04, US-06, US-09, US-12 (write side) |
+| players | profile, level/XP, collection, friendships | US-03, US-04, US-06, US-07, US-09, US-12 (write side), US-13, US-26 |
 | monsters | catalogue, artwork | US-10, US-11 |
 | teams | teams and team rules | US-14, US-15, US-16 |
-| encounters | encounters, resolution, rewards | US-17..US-20 |
+| encounters | encounters, resolution, rewards, open battles, duels | US-17..US-22, US-27 |
 | history | read model of past encounters | US-23, US-24 |
 | gateway | routing, token validation, CORS | US-28 |
 
@@ -23,18 +23,29 @@ as the cursor for older rows. Details use the stored snapshot, not the live team
 
 * The course material allows the "Endpoint-based interaction" architectural smell,
   which is exactly what a db-manager creates. One db-manager is the only application service that
-  issues SQL; each service has its own schema and role inside the one PostgreSQL server.
+  issues SQL; each data owner (auth, players, monsters, teams, encounters) has its own PostgreSQL server,
+  with its own schema, role, volume, certificate and passwords.
 * `db-manager` only accepts allowlisted tables/columns and parameterised values;
   callers cannot inject identifiers or statements.
 * `POST /db/encounters/resolution` makes "encounter resolved + reward granted + XP updated" atomic
   (US-19, US-12, US-25): one transaction, the encounter written as the encounters role, the reward and
   the XP as the players role. `POST /db/batch` runs several generic operations in one transaction.
-* Trade-off: the database server is a single point of failure. Acceptable at this scale and
-  documented as a deliberate choice (see "Data ownership" below).
+* Because the data lives on five servers, the db-manager keeps one connection pool per server and a
+  transaction may touch only one of them. The only operation that spans two servers is an encounter's
+  result (the encounter on the encounters server, the reward and the XP on the players server): it is a
+  **two-phase commit**. Phase 1 applies reward and XP and runs `PREPARE TRANSACTION` on the players
+  server; the decision is the insert of the encounter row (carrying the transaction id) on the encounters
+  server; phase 2 is `COMMIT PREPARED`. If the db-manager dies in between, a background recovery
+  (`in_doubt_recovery.py`) looks for the row: present means commit, absent means roll back. Only the
+  players server enables prepared transactions.
+* A lost server now takes down only the features that depend on its data (the other four keep their
+  own), instead of all of them. The db-manager remains one component: its availability is the
+  remaining shared dependency (documented in the threat model).
 
 ## Database image and volume
 
-`db/Dockerfile` copies `db/init.sql` into the image instead of bind-mounting it:
+`db/Dockerfile` copies `db/schema/*.sql` (one file per data owner) and the generated `db/access/*.sql`
+into one image (`DB_OWNER` selects which pair a container loads) instead of bind-mounting them:
 a bind mount fails when the repository lives in a home directory the `postgres`
 user cannot traverse. The service also sets `user: postgres` so the database
 container is unprivileged; a fresh named volume inherits the image's directory
@@ -46,7 +57,10 @@ and no service can write the level.
 
 ## No cross-service foreign keys except inside one owner
 
-`credentials` has no FK to `players`: auth stores a pending credential before asking
+There are no foreign keys between services at all: they live on different servers. The db-manager
+checks every cross-service reference (`references.py`: a collection entry's monster exists in the
+catalogue, a team's player exists, an encounter's wild monster exists) before a write, and the REFERENCES map of
+`access_policy.py` says which ones. `credentials` has no FK to `players`: auth stores a pending credential before asking
 players to create the profile. A retry with the same credentials reuses the player ID;
 profile creation acknowledges a matching existing profile and does not duplicate starters.
 Login is enabled only after auth marks registration complete.
@@ -70,10 +84,12 @@ history must survive. The resolved team is snapshotted in `encounters.details`.
 * Internal endpoints (`/internal/*`) need the service token AND the end user's own JWT,
   whose subject must own the resource: a service cannot read data of a player whose token
   it does not hold.
-* Logout stores the token id in `revoked_tokens`; the gateway refreshes that list every
-  5 seconds (and updates it instantly on logout) and refuses revoked tokens. Auth reads
-  all pages of active revocations; the gateway keeps locally acknowledged logouts until
-  their token expires, independently of refreshes.
+* Logout stores the token id in `revoked_tokens`. Every component that verifies a user token (the
+  gateway, players, teams, encounters, history) refuses revoked tokens: `require_jwt` consults a shared
+  `RevocationList` (`ase_common/revocation.py`) that each service refreshes from auth's
+  `/internal/revoked` every 5 seconds; auth itself updates its list instantly on logout. If the list
+  cannot be loaded the service fails closed (503). Auth reads all pages of active revocations; a
+  locally acknowledged logout is kept until its token expires, independently of refreshes.
 * Ownership is enforced server-side from the token subject: teams, encounters and
   history are filtered by `player_id`, never by a client-supplied id.
 * Secrets and TLS keys are generated at first start and delivered per service
@@ -85,8 +101,9 @@ Team edits lock the team row and replace the name and slots in one transaction.
 The persistence service also checks that all selected monsters belong to the team owner.
 
 `encounters` resolves an encounter and sends it to `POST /db/encounters/resolution`. The
-`db-manager` saves, in **one** transaction, the encounter (as the encounters role), then the
-optional reward and the XP increase (as the players role, `SET LOCAL ROLE`). The amounts are
+`db-manager` saves the encounter (as the encounters role) and the optional reward and XP increase (as
+the players role, `SET LOCAL ROLE`) as **one unit** across the two servers, with the two-phase commit
+described above. The amounts are
 decided there (20 for a win, 5 for a loss, a reward only with a win), not by the caller. XP uses
 an atomic increment (`xp = xp + n`), never read-modify-write. Two simultaneous wins may pick the same
 unowned reward: the unique constraint rejects the second, which re-reads the
@@ -133,8 +150,6 @@ failures are fast and the system recovers on its own.
 
 ## Placeholder / deliberate shortcuts
 
-* Revocation is enforced at the gateway (the only public entry point); services behind it
-  trust the signature and the 30-minute expiry (see security.md).
 * Monster artwork is an SVG rendered on demand instead of stored assets, so the
   repository stays asset-free.
 * The roll and the reward come from the operating system's random source (`SystemRandom`), so they
@@ -149,8 +164,8 @@ Every service owns a PostgreSQL schema (`auth_data`, `players_data`, `monsters_d
 tables its access policy lists. The db-manager connects with a single login role
 (`monster_tamers_app`, `INHERIT FALSE`) and runs every request under `SET LOCAL ROLE
 svc_<caller>`, so a compromised service, or a bug in the db-manager's policy check, still hits a
-PostgreSQL `permission denied`. The grants in `db/app-access.sql` are generated from
-`services/db_manager/dbmanager/access_policy.py` by `tools/build_db_access.py`; CI fails if the committed
+PostgreSQL `permission denied`. The grants in `db/access/<owner>.sql` are generated from
+`services/db_manager/dbmanager/access_policy.py` by `tools/build_db_access.py`; CI fails if a committed
 file drifts from the generator. `tests/integration/test_db_isolation_live.py` proves the isolation
 against the running database.
 

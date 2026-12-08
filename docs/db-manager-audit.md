@@ -18,6 +18,13 @@ Scope: the persistence service, PostgreSQL deployment and schema, and the caller
 
 ## Upgrade an existing Compose deployment
 
+> **Superseded layout.** The procedure below was written when one PostgreSQL server (`db`, volume
+> `db_data`) held every schema. The database is now split into one server per data owner
+> (`db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters`, see
+> [architecture.md](architecture.md)): there is no in-place migration, so an old volume is replaced by
+> `docker compose down -v` followed by `docker compose up -d --build --wait`. To keep data, export it
+> from the old server before. The text below is kept as the record of that earlier audit.
+
 Fresh deployments provision the role and schema automatically. PostgreSQL does not run first-start scripts again for an existing volume. Back up **both** `db_data` and `runtime` together first, following [Backup and recovery](security.md#backup-and-recovery). Keep the same Compose project name, database name, and bootstrap user. `monster_tamers_app` is reserved for the application role.
 
 ```sh

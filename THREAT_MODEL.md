@@ -17,7 +17,7 @@ flowchart LR
         E["Encounters"]
         H["History"]
         D["DB manager (per-service role)"]
-        DB[("PostgreSQL: 1 schema per service")]
+        DB[("5 PostgreSQL servers: one per data owner")]
         I["Init job (keys, certificates, secrets)"]
     end
     P -->|"1 HTTPS, bearer token"| G
@@ -42,7 +42,7 @@ flowchart LR
 
 Trust boundary 1: the Internet/browser to the gateway (the only published port, 8443).
 Trust boundary 2: between services (each holds only its own keys and the public keys of its callers).
-Trust boundary 3: db-manager to PostgreSQL (each service runs as its own database role).
+Trust boundary 3: db-manager to PostgreSQL (five servers, one per data owner; each service runs as its own database role, and an encounter's result crosses two servers with a two-phase commit).
 Trust boundary 4: the repository/CI to the running system (an agent never touches production).
 
 ## 2. Assets
@@ -50,10 +50,10 @@ Trust boundary 4: the repository/CI to the running system (an agent never touche
 | Asset | Where | Why it matters |
 | --- | --- | --- |
 | Passwords | `auth_data.credentials` (scrypt hash, AES-256-GCM encrypted) | account takeover |
-| User tokens | EdDSA JWT, 30 min, revocable | impersonation |
+| User tokens | EdDSA JWT, 30 min, revocable in every verifying service | impersonation |
 | Signing keys | `init` volume (token key only in auth, service keys per service) | forging tokens or service calls |
 | Data-encryption key | db-manager only | decrypting the database |
-| Player progress | XP, level, collection, teams, history | game integrity, fairness |
+| Player progress | XP, level, collection, teams, history, open battles, duels, friendships | game integrity, fairness |
 | Availability | gateway and services | the game must stay playable |
 
 ## 3. Attack surfaces
@@ -85,7 +85,12 @@ dependencies, the CI pipeline and the repository.
 | 17 | E | Containers | Escape through a root container | non-root, `cap_drop: ALL`, read-only root, `no-new-privileges`, limits | `docker inspect` (documented), CI Trivy | Covered |
 | 18 | E | Supply chain | Vulnerable library or image | bandit, pip-audit, Trivy on 11 images, Dependabot | CI jobs `quality` and `stack` | Covered |
 | 19 | S/T | AI agent | An agent adds a secret, weakens a control or a test | `AGENTS.md` rules, Ruff + pre-commit, CI, human review of every pull request | CI (any failing test turns the run red) | Partial: relies on review |
-| 20 | D | Token theft | A stolen token works until it expires | 30 min lifetime, logout revokes at once at the gateway | `test_logout_revokes_the_token_immediately` | Partial: no refresh token flow |
+| 20 | D | Token theft | A stolen token works until it expires | 30 min lifetime, logout revokes it in every service within 5 s (the gateway and auth at once), fail closed if the list is unavailable | `test_logout_revokes_the_token_immediately`, `test_service_identity_live` (a logged-out token is refused by the services directly) | Partial: no refresh token flow |
+| 21 | T/R | Result across two servers | The db-manager dies between the two commits: the reward is given without the encounter, or the encounter without the reward | two-phase commit: reward and XP are *prepared* on the players server, the encounter row is the decision, then `COMMIT PREPARED`; a background recovery commits or rolls back an in-doubt transaction by looking for the row | `test_two_phase_commit_live`, `test_encounter_results` | Covered |
+| 22 | E | Prepared transactions | A leftover prepared transaction holds locks for ever | only the players server allows them (`max_prepared_transactions`), the recovery resolves any older than a minimum age | `test_two_phase_commit_live` | Covered |
+| 23 | T | Battles | Two parallel actions, a replayed action or an action on a finished battle changes the state twice | the battle state carries a `turn` counter checked by the db-manager (compare and set), a battle is closed in the same transaction as its result | `test_battles_and_duels_live` (parallel actions), `test_battle_and_duel_operations` | Covered |
+| 24 | I/E | Duels and friends | A stranger reads or answers a duel; a player challenges a non-friend; the challenger's team is spied on before the answer | a duel is visible only to its two players (404 otherwise), a challenge needs an accepted friendship, the challenger's team is stored as a snapshot and shown only once the duel is settled; friendships are visible only to the two sides | `test_battles_and_duels_live`, `test_friends_live` | Covered |
+| 25 | D | Revocation fetch | The auth service is down so a service cannot refresh its list | the last list is kept; before the first load the service answers 503 rather than accept an unchecked token | `test_view_decorators` | Covered |
 
 ## 5. Ranking of the remaining gaps
 

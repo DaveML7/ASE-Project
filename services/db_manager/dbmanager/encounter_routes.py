@@ -65,10 +65,10 @@ def _battle_ref(battle) -> dict:
     return {"id": validation.row_id("battles", battle.get("id")), "turn": turn, "state": state}
 
 
-@bp.post("/db/battles")
+@bp.post("/db/battles/open")
 @require_service("encounters")
 def open_battle():
-    """POST /db/battles: open a battle for a player (409 if one is already open)."""
+    """POST /db/battles/open: open a battle for a player (409 if one is already open)."""
     spec = TABLES["battles"]
     body = validation.require_object(request.get_json(silent=True), "body")
     values = validation.require_object(body.get("battle"), "battle")

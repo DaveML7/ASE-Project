@@ -38,7 +38,7 @@ game logic. The client is optional: everything can be done with `curl` (see the 
                              +-----+------+
                                    v     (verified TLS, one role per caller)
                              +------------+
-                             | PostgreSQL |  five schemas, one per owner service
+                             | PostgreSQL |  five servers, one per owner service
                              +------------+
 ```
 
@@ -46,13 +46,13 @@ game logic. The client is optional: everything can be done with `curl` (see the 
 | --- | --- | --- |
 | `gateway` | Forwards only the routes of an explicit table; checks the token, the revocation list and the rate limits; no business logic | yes, port 8443 |
 | `auth` | Registration, login, logout, password hashing, issuing user tokens (the only holder of the signing key) | no |
-| `players` | Profile, level and experience, the personal collection, the starter monsters | no |
+| `players` | Profile, level and experience, the personal collection, the starter monsters (and the choice of the first), nicknames, training, friends | no |
 | `monsters` | The public catalogue and generated SVG artwork | no |
 | `teams` | Creating, changing, deleting and validating teams | no |
-| `encounters` | Encounter templates and the resolution of a fight | no |
+| `encounters` | Encounter templates, the resolution of a fight, interactive battles and friendly duels | no |
 | `history` | Read-only view of past encounters | no |
 | `db-manager` | Authorises, validates and executes every database request | no |
-| `PostgreSQL` | The data, with TLS and a restricted application login | no |
+| `db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters` | One PostgreSQL server per data owner, each with TLS, its own volume and passwords and a restricted application login | no |
 | `init` | One-shot job: creates secrets, key pairs, a CA and a certificate per service | no |
 
 Everything except the gateway lives on a Docker network with no published ports (the test override
@@ -73,9 +73,12 @@ Following `POST /encounters` (the most complete one):
    is not the one asking.
 4. It resolves the fight with the pure functions of `encounter_rules.py` and picks a reward (a monster the
    player does not own yet, with a probability).
-5. It sends the result to the **db-manager** (`POST /db/encounters/resolution`). In **one transaction** the
-   db-manager writes the encounter with the encounters role, then the reward and the experience with the
-   players role. The amounts (20 or 5 XP, a reward only on a win) are decided there.
+5. It sends the result to the **db-manager** (`POST /db/encounters/resolution`). The result lives on two
+   servers, so the db-manager runs a **two-phase commit**: the reward and the experience are applied with the
+   players role and *prepared* on the players server; the encounter row (the decision) is written on the
+   encounters server; then the prepared transaction is committed. A background recovery finishes any
+   transaction left in doubt by a crash. The amounts (20 or 5 XP, nothing for a flight, a reward only on a win)
+   are decided there.
 6. The answer goes back with the outcome, the details and the new progress. The request id is in the log of
    every service it crossed, so `grep rid=<id>` over the logs shows the whole path.
 
@@ -83,14 +86,14 @@ Following `POST /encounters` (the most complete one):
 
 ### 4.1 Functional requirements: the user stories
 
-All red and yellow (mandatory) stories are done; the Given/When/Then criteria and the tests that prove
+All stories, mandatory (red and yellow) and optional (green), are done; the Given/When/Then criteria and the tests that prove
 each are in [backlog.md](backlog.md).
 
 | Story | What the player can do | Implemented by |
 | --- | --- | --- |
 | US-01 Create an account | `POST /auth/register`: 3-20 letters, digits or `_`; password 8-128 characters | `services/auth/app.py`, `account_registration.py`; the username is lower-cased and unique by database constraint |
 | US-02 Log in | `POST /auth/login` returns a 30-minute token (OAuth2 password-grant shape) | `services/auth/app.py`, `common/ase_common/user_tokens.py` |
-| US-03 Progress kept | Level, experience, collection, teams and history live in PostgreSQL; a restart or a new login changes nothing | `players_data` schema, volume `db_data`; `tests/integration/test_progress_integrity.py` |
+| US-03 Progress kept | Level, experience, collection, teams and history live in PostgreSQL; a restart or a new login changes nothing | `players_data` schema on the `db-players` server, volume `db_players_data`; `tests/integration/test_progress_integrity.py` |
 | US-05 Account data protected | scrypt password hash, additionally encrypted with AES-256-GCM in the column; no credential leaves any API | `services/auth/password_hashing.py`, `dbmanager/column_encryption.py`, `field_cipher.py` |
 | US-06 Starter monsters | Three starters on registration, with a retry that never duplicates them | `services/players/player_creation.py` |
 | US-09 My monsters | `GET /players/me/monsters`, each with its characteristics and level | `services/players/app.py` |
@@ -101,11 +104,14 @@ each are in [backlog.md](backlog.md).
 | US-18, US-19 Start and resolve | `POST /encounters`: the server computes the result; the client cannot send an outcome | `encounter_rules.py` (rules), `encounter_resolution.py` (flow) |
 | US-20 Result details | The stored snapshot: team, wild monster, score against threshold, XP, reward | `GET /encounters/{id}` |
 | US-23, US-24 History | `GET /history` (keyset pages, newest first, `Link` header) and `GET /history/{id}` | `services/history/app.py`, `dbmanager/encounter_history.py` |
-| US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/encounter_results.py`, `db/init.sql`; `tests/integration/`, `concurrency_races.py` |
+| US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/encounter_results.py`, `db/schema/*.sql`; `tests/integration/`, `concurrency_races.py` |
 | US-28 Simple interface | A static page: sign in, collection, teams, encounters, battle report, history | `frontend/` |
 | US-04, US-08 (optional) | Avatar and faction via `PATCH /players/me` (the username is the login identifier and is immutable) | `services/players/app.py` |
-
-Not implemented (optional): US-07, 13, 21, 22, 26, 27.
+| US-07 (optional) Choose the first monster | `first_monster_id` at registration, one of the common monsters; the two others are the default starters | `services/players/player_creation.py` (`choose_starters`), `services/auth/account_registration.py` |
+| US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname) and `POST .../train` (a level for a training point, counted from the data under a lock) | `services/players/app.py`, `dbmanager/monster_training.py` |
+| US-21, US-22 (optional) Leave an encounter, choose actions | `POST /encounters/battles`, then `POST /encounters/battles/{id}/actions` with `attack`, `capture` or `flee`; the state is saved after every action | `services/encounters/battle_rules.py` (rules), `battle_flow.py` (flow), `dbmanager/battle_operations.py` |
+| US-26 (optional) Friends | `/players/me/friends`: ask by username, accept, remove, cancel; visible only to the two sides | `services/players/friend_list.py`, `dbmanager/friend_operations.py` |
+| US-27 (optional) Challenge a friend | `POST /encounters/duels`, `accept`, `decline`; the challenger's team stays hidden until the answer; no XP | `services/encounters/duel_rules.py`, `duel_flow.py`, `dbmanager/duel_operations.py` |
 
 ### 4.2 The game rules ([game-rules.md](game-rules.md))
 
@@ -113,7 +119,10 @@ Not implemented (optional): US-07, 13, 21, 22, 26, 27.
 * The threshold is `(defence x 3 + hp) x (1 + (difficulty - 1) x 0.15)`.
 * Element advantage (fire > nature > water > fire; air and earth beat each other) adds up to 15%.
 * `score = power x (1 + 0.15 x advantage) x uniform(0.85, 1.15)`; the player wins when `score >= threshold`.
-* A win gives 20 XP and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP.
+* A win gives 20 XP and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP; fleeing from an
+  interactive battle gives nothing.
+* An interactive battle is played turn by turn (attack, capture, flee) against the wild monster's hit points;
+  a duel between friends compares two team scores and gives no XP. Both are in [game-rules.md](game-rules.md).
 * The level is `1 + xp / 100`, a generated database column: no service can write it.
 * The rules are pure functions (no I/O), unit-tested, and use the operating system's random source.
 
@@ -121,10 +130,10 @@ Not implemented (optional): US-07, 13, 21, 22, 26, 27.
 
 | Requirement | How it is implemented |
 | --- | --- |
-| Microservices, one `docker compose up` | `docker-compose.yml`: gateway, six domain services, db-manager, PostgreSQL, the init job. No configuration file needed |
+| Microservices, one `docker compose up` | `docker-compose.yml`: gateway, six domain services, db-manager, five PostgreSQL servers, the init job. No configuration file needed |
 | REST over HTTPS | Flask services over TLS 1.3; a private CA and one certificate per service are generated by `init`; certificates are always verified (`verify=False` is forbidden and tested) |
-| Per-service data store | One PostgreSQL schema and one `NOLOGIN` role per service; the db-manager runs each request as the caller's role (`SET LOCAL ROLE`), so the database itself refuses what the policy does not list |
-| OAuth2 / JWT (Access Security lab) | Password grant at `/auth/login`; EdDSA tokens with `iss`, `aud`, `exp`, `jti`; logout revokes the token at once (list checked by the gateway); 401 for a bad token, 403 for a foreign resource |
+| Per-service data store | One PostgreSQL **server** per data owner, each with its own schema, `NOLOGIN` role, volume and passwords; the db-manager runs each request as the caller's role (`SET LOCAL ROLE`), so the database itself refuses what the policy does not list; no foreign key crosses a server, so the db-manager checks cross-service references before it writes |
+| OAuth2 / JWT (Access Security lab) | Password grant at `/auth/login`; EdDSA tokens with `iss`, `aud`, `exp`, `jti`; logout revokes the token (the revocation list is checked by the gateway and by every service that verifies a user token); 401 for a bad token, 403 for a foreign resource |
 | Service-to-service identity | Ed25519 keys per service, 60-second signed tokens, public keys handed only to allowed callers; no shared secret |
 | Input validation, sensitive data encrypted | Validation in every service (types, sizes, characters); the db-manager accepts only allow-listed tables and columns with bound parameters; AES-256-GCM columns; scrypt hashes |
 | Containers in user mode | Non-root users, `cap_drop: ALL`, read-only filesystem, `no-new-privileges`, memory and process limits |
@@ -139,22 +148,24 @@ Not implemented (optional): US-07, 13, 21, 22, 26, 27.
 
 ## 5. The data
 
-Five schemas, one owner each (`db/init.sql`; grants generated from `access_policy.py`):
+Five servers, one schema and one owner each (`db/schema/<owner>.sql`; grants generated from `access_policy.py` into `db/access/<owner>.sql`):
 
 | Schema | Tables | Notes |
 | --- | --- | --- |
 | `auth_data` | `credentials`, `revoked_tokens` | encrypted hash; a credential is pending until the profile exists; revocations expire with the token and are purged |
-| `players_data` | `players`, `player_monsters` | `level` is generated from `xp`; unique `(player_id, monster_id)` prevents duplicates |
+| `players_data` | `players`, `player_monsters`, `friendships` | `level` is generated from `xp`; unique `(player_id, monster_id)` prevents duplicates; one friendship per pair |
 | `monsters_data` | `monsters` | the seed catalogue |
 | `teams_data` | `teams`, `team_slots` | a trigger under a per-player advisory lock enforces the 20-team limit even under concurrency |
-| `encounters_data` | `encounter_templates`, `encounters` | the encounter stores a JSON snapshot of the team and the opponent, so history survives later edits |
+| `encounters_data` | `encounter_templates`, `encounters`, `battles`, `duels` | the encounter stores a JSON snapshot of the team and the opponent, so history survives later edits; a battle holds its state as JSON and a `turn` counter; a duel holds the challenger's team snapshot |
 
 Indexes cover the hot queries (history by player and time, teams by player); live tests read the
 query plans to prove they are used.
 
-**Ownership.** A service writes only its own tables. The one effect across schemas, an encounter's
-reward and experience, is applied by a db-manager transaction that runs it with the players' role, so the
-owner's rules decide the amounts and the encounters role has no right on the players' tables.
+**Ownership.** A service writes only its own tables. The one effect across servers, an encounter's
+reward and experience, is applied by the db-manager with the players' role (and committed in two phases
+with the encounter row), so the owner's rules decide the amounts and the encounters role has no right on the
+players' tables. References that used to be foreign keys (a monster of a collection, the player of a team) are
+checked by the db-manager (`references.py`) before it writes.
 
 ## 6. Security, layer by layer
 
@@ -162,7 +173,7 @@ owner's rules decide the amounts and the encounters role has no right on the pla
    10 per address and account, registration 30, encounters 30 per player, 300 per player and 1200 per
    anonymous address in general); body size limit; CORS limited to the frontend origin; uniform JSON errors
    that never carry a stack trace or a SQL detail.
-2. **Identity.** Short-lived EdDSA user tokens, revocable; asymmetric service tokens; the owner's own token
+2. **Identity.** Short-lived EdDSA user tokens, revocable in every service that verifies them; asymmetric service tokens; the owner's own token
    is required on internal endpoints that touch player data.
 3. **Data.** Scrypt plus AES-256-GCM for credentials; parameterised SQL only; one database role per service.
 4. **Runtime.** Unprivileged, read-only containers with limits; each container mounts only its own keys.
@@ -234,14 +245,15 @@ tools/               generators (OpenAPI, images, grants, backlog, module refere
 ```
 
 Generated files (never edited by hand): `docs/openapi/<service>.yaml`, `services/*/Dockerfile` and
-`requirements.txt`, `db/app-access.sql`, `docs/postman/*.json`, `docs/backlog.md` and its spreadsheet,
+`requirements.txt`, `db/access/<owner>.sql`, `docs/postman/*.json`, `docs/backlog.md` and its spreadsheet,
 and [module-reference.md](module-reference.md).
 
 ## 10. Known limits and choices
 
-* One PostgreSQL **server** is shared (separate schemas and roles); a server per service would make the
-  encounter result a distributed transaction. This is a deliberate choice, recorded in
-  [architecture.md](architecture.md).
-* Revocation is checked at the gateway; services behind it rely on the signature and the 30-minute expiry.
+* There is no known functional gap: every story of the backlog is implemented. Open points are operational.
+* The five database servers remove the single shared server, but the db-manager is still one component
+  that every service goes through; its availability is the remaining shared dependency.
+* A revoked token is refused everywhere within 5 seconds (at once in the gateway and in auth); during that
+  window a stolen token still works in the other services.
 * Rate-limit counters live in the gateway process (one process, no shared store).
-* The final report PDF and the optional stories 07, 13, 21, 22, 26 and 27 are not done.
+* The final report PDF needs the course template and is not in the repository.

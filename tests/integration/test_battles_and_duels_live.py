@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 import requests
 import urllib3
+from database_access import scalar
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 GATEWAY = os.getenv("GATEWAY_URL", "").rstrip("/")
@@ -219,3 +220,20 @@ def test_only_friends_can_be_challenged_and_strangers_see_nothing(http):
     assert http.post(f"{path}/decline", headers=b["h"]).json()["status"] == "declined"
     assert http.post(f"{path}/decline", headers=a["h"]).status_code == 409
     assert http.get(path).status_code == 401
+
+
+def test_a_battle_nobody_has_played_for_half_an_hour_is_abandoned_by_the_next_one(http):
+    player = register(http)
+    old = start(http, player).json()
+    scalar(
+        "encounters",
+        "UPDATE encounters_data.battles SET updated_at = now() - interval '31 minutes' "
+        f"WHERE id = {old['id']}",
+    )
+    fresh = start(http, player)
+    assert fresh.status_code == 201, fresh.text
+    assert (
+        http.get(f"{GATEWAY}/encounters/battles/{old['id']}", headers=player["h"]).json()["status"]
+        == "abandoned"
+    )
+    assert act(http, player, old["id"], "attack").status_code == 409

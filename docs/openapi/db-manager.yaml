@@ -135,11 +135,15 @@ paths:
         '409': { description: "Team limit reached (constraint teams_per_player_limit) or members not owned" }
   /db/encounters/resolution:
     post:
-      summary: Save an encounter and apply its result to the player in one transaction (encounters only)
+      summary: Save an encounter and apply its result to the player, across two servers (encounters only)
       description: |
-        The encounter row is written with the encounters role; the reward and the experience are
-        written with the players role, in the same transaction. The experience is decided here
-        (win 20, loss 5), never by the caller, and only a win may carry a reward.
+        A two-phase commit. Phase 1: the reward and the experience are written with the players role and
+        prepared on the players server. Decision: the encounter row (carrying the transaction id) is
+        written on the encounters server. Phase 2: the prepared transaction is committed. A background
+        recovery finishes a transaction left in doubt (row present: commit, absent: roll back). The
+        experience is decided here (win 20, loss 5, fled 0), never by the caller, and only a win may
+        carry a reward. With `battle`, the interactive battle is closed in the same transaction as the
+        encounter row, so a battle that is not open or has moved on makes the whole result fail.
       requestBody:
         required: true
         content:
@@ -156,15 +160,122 @@ paths:
                     team_id: { type: integer, format: int64 }
                     template_id: { type: integer, format: int64 }
                     wild_monster_id: { type: integer, format: int64 }
-                    outcome: { type: string, enum: [win, loss] }
+                    outcome: { type: string, enum: [win, loss, fled] }
                     details: { type: object }
                 reward_monster_id: { type: integer, format: int64, nullable: true }
+                battle:
+                  type: object
+                  description: The interactive battle this result ends.
+                  required: [id, turn, state]
+                  properties:
+                    id: { type: integer, format: int64 }
+                    turn: { type: integer, minimum: 0 }
+                    state: { type: object }
       responses:
         '201': { description: "`encounter` (the stored row, details with `xp_gained`) and `player` (id, xp, level)" }
-        '400': { description: "Malformed request, unknown outcome, reward on a loss, or extra fields" }
+        '400': { description: "Malformed request, unknown outcome, reward on a loss or a flight, or extra fields" }
         '403': { description: Caller is not the encounters service }
         '404': { description: Player not found }
-        '409': { description: "Reward already owned (constraint player_monsters_player_id_monster_id_key)" }
+        '409': { description: "Reward already owned (constraint player_monsters_player_id_monster_id_key), or the battle changed or is no longer open" }
+  /db/battles/open:
+    post:
+      summary: Open an interactive battle (encounters only)
+      description: An abandoned open battle of the same player (no action for 30 minutes) is closed first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [battle]
+              properties:
+                battle:
+                  type: object
+                  required: [player_id, team_id, template_id, wild_monster_id, state]
+                  properties:
+                    player_id: { type: string, format: uuid }
+                    team_id: { type: integer, format: int64 }
+                    template_id: { type: integer, format: int64 }
+                    wild_monster_id: { type: integer, format: int64 }
+                    state: { type: object }
+      responses:
+        '201': { description: The battle row }
+        '400': { description: Malformed request }
+        '403': { description: Caller is not the encounters service }
+        '409': { description: "The player already has an open battle (constraint battles_one_open_per_player_idx)" }
+  /db/battles/{id}/advance:
+    post:
+      summary: Save the state after an action, if the battle is still at the given turn (encounters only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [player_id, turn, state]
+              properties:
+                player_id: { type: string, format: uuid }
+                turn: { type: integer, minimum: 0 }
+                state: { type: object }
+      responses:
+        '200': { description: The battle row with the turn increased }
+        '400': { description: Malformed request }
+        '403': { description: Caller is not the encounters service }
+        '409': { description: The battle changed or is no longer open }
+  /db/duels/{id}/settle:
+    post:
+      summary: Resolve or decline a pending duel, once (encounters only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actor_id, status]
+              properties:
+                actor_id: { type: string, format: uuid, description: "One of the two players of the duel" }
+                status: { type: string, enum: [resolved, declined] }
+                winner_id: { type: string, format: uuid, description: Required with `resolved` }
+                details: { type: object, description: Required with `resolved` }
+      responses:
+        '200': { description: The settled duel row }
+        '400': { description: Malformed request }
+        '403': { description: "Caller is not the encounters service, or a player other than the challenged one resolves" }
+        '404': { description: "Duel not found, or the actor is not one of its players" }
+        '409': { description: The duel is no longer pending }
+  /db/player_monsters/{id}/train:
+    post:
+      summary: Spend a training point of the owner on a monster (players only)
+      description: The player row is locked while the points are counted, so parallel trainings cannot spend one point twice.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [player_id]
+              properties:
+                player_id: { type: string, format: uuid }
+      responses:
+        '200': { description: "`player_monster_id`, `level` and `training_points` after the training" }
+        '400': { description: Malformed request }
+        '404': { description: Monster not found for that player }
+        '409': { description: "No training point left, or the monster is at the maximum level" }
+  /db/players/{id}/friends:
+    get:
+      summary: A player's friendships with the other player's name and level (players only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "The friendships, oldest first" }
+        '400': { description: Malformed id }
+        '403': { description: Caller is not the players service }
   /db/revoked_tokens/expired:
     delete:
       summary: Remove revocations whose token has expired anyway (auth only)

@@ -66,8 +66,8 @@ def test_opening_a_battle_first_abandons_an_old_one(monkeypatch):
     )
     cursor = Cursor()
     row = battle_operations.open_battle(cursor, {"player_id": PLAYER, "state": {}})
-    assert "abandoned" in text(cursor, 0) and "30 minutes" in text(cursor, 0)
-    assert cursor.statements[0][1] == [PLAYER]
+    assert "abandoned" in text(cursor, 0) and "make_interval" in text(cursor, 0)
+    assert cursor.statements[0][1] == [PLAYER, battle_operations.STALE_AFTER_MINUTES]
     assert inserted[0][0] == "battles" and row["id"] == 1
 
 

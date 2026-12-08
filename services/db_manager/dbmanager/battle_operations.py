@@ -12,7 +12,7 @@ from psycopg2.extras import Json
 from . import repository
 from .sql_builder import table_ref
 
-STALE_AFTER = "30 minutes"  # an open battle nobody has played for this long is abandoned
+STALE_AFTER_MINUTES = 30  # an open battle nobody has played for this long is abandoned
 
 
 def open_battle(cursor, values: dict) -> dict:
@@ -23,9 +23,9 @@ def open_battle(cursor, values: dict) -> dict:
     cursor.execute(
         sql.SQL(
             "UPDATE {} SET status = 'abandoned' WHERE player_id = %s AND status = 'open' "
-            "AND updated_at < now() - interval '" + STALE_AFTER + "'"
+            "AND updated_at < now() - make_interval(mins => %s)"
         ).format(table_ref("battles")),
-        [values["player_id"]],
+        [values["player_id"], STALE_AFTER_MINUTES],
     )
     return repository.insert(cursor, "battles", values)
 

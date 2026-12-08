@@ -25,7 +25,7 @@ La traccia (*Functional Requirements*, otto sezioni) si può riassumere così.
 | **Test** | Test di componente (almeno 3 servizi interni, per ogni endpoint uno con input valido e uno non valido) e di integrazione con Postman/Bruno; test di prestazioni con Locust solo sul gateway; test che verificano i criteri di accettazione. |
 | **Sicurezza** | Container senza privilegi di root; HTTPS ovunque con certificati autofirmati; input ripuliti e dati sensibili cifrati nel database; autenticazione OAuth2 con JWT (come nel laboratorio *Access Security*); analisi statica e delle dipendenze automatica; immagini Docker senza vulnerabilità critiche o alte. |
 | **Valutazione** | Correttezza e usabilità (si deve poter installare ed eseguire seguendo la documentazione), qualità della documentazione, scelte progettuali giustificate, test, sicurezza (il professore proverà ad attaccare il sistema), funzionalità extra (fino a 3 punti). |
-| **Backlog** | Vanno realizzate tutte le user story **rosse e gialle**; le **verdi** sono facoltative e danno un voto più alto. |
+| **Backlog** | Vanno realizzate tutte le user story **rosse e gialle**; le **verdi** sono facoltative e danno un voto più alto. Qui sono realizzate **tutte**, anche le verdi. |
 
 ## 3. Cosa deve fare il sistema
 
@@ -94,7 +94,7 @@ e mostro. Il risultato resta nello storico e i 5 PE restano nel profilo.
                              +-----+------+
                                    v    (TLS verificato, un ruolo per chiamante)
                              +------------+
-                             | PostgreSQL |  cinque schemi, uno per servizio
+                             | PostgreSQL |  cinque server, uno per servizio
                              +------------+
 ```
 
@@ -102,13 +102,13 @@ e mostro. Il risultato resta nello storico e i 5 PE restano nel profilo.
 | --- | --- | --- |
 | **gateway** | È l'unico punto d'ingresso pubblico (porta 8443). Inoltra solo le rotte previste, controlla il token e applica i limiti di richieste. | Un solo punto da proteggere; i servizi interni non sono raggiungibili da fuori. |
 | **auth** | Registrazione, login, logout, cifratura delle password, emissione dei token. | Isola il materiale più delicato (credenziali, chiave di firma). |
-| **players** | Profilo, livello, esperienza, collezione, mostri iniziali. | È il proprietario dei dati del giocatore. |
+| **players** | Profilo, livello, esperienza, collezione, mostri iniziali (e la scelta del primo), soprannomi, allenamento, amici. | È il proprietario dei dati del giocatore. |
 | **monsters** | Catalogo pubblico e immagini (SVG generate al volo). | Dati di sola lettura, molto richiesti: si possono mettere in cache. |
 | **teams** | Creare, modificare, eliminare e validare squadre. | Le regole delle squadre cambiano indipendentemente dal resto. |
-| **encounters** | Elenco degli incontri e calcolo dell'esito. | Contiene le regole di gioco. |
+| **encounters** | Elenco degli incontri, calcolo dell'esito, battaglie interattive e duelli fra amici. | Contiene le regole di gioco. |
 | **history** | Vista in sola lettura degli incontri passati. | Separa la lettura dalla scrittura. |
 | **db-manager** | Autorizza, convalida ed esegue ogni richiesta al database; nessuno scrive SQL altrove. | Un unico confine per l'accesso ai dati (ed è l'unico "smell" ammesso dal professore). |
-| **PostgreSQL** | Archivio dei dati, con TLS e un ruolo ristretto. | Persistenza permanente. |
+| **db-auth, db-players, db-monsters, db-teams, db-encounters** | Un server PostgreSQL per ogni proprietario dei dati, ciascuno con TLS, volume, certificato e password propri e un ruolo ristretto. | Persistenza permanente; il guasto o la compromissione di un archivio non coinvolge gli altri. |
 | **init** | Job che parte una volta sola e genera segreti, chiavi e certificati. | Nessun segreto sta nel repository o nelle immagini. |
 
 Tutto, tranne il gateway, vive su una rete Docker interna **senza porte pubblicate**. Il frontend gira in un
@@ -126,9 +126,13 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
    leggere i dati di un giocatore che non sta facendo la richiesta.
 4. Calcola l'esito con funzioni pure (`encounter_rules.py`) e sceglie un eventuale premio (un mostro che il
    giocatore non possiede ancora).
-5. Invia il risultato al **db-manager** (`POST /db/encounters/resolution`). In **una sola transazione**
-   il db-manager scrive l'incontro con il ruolo di *encounters*, poi premio ed esperienza con il ruolo di
-   *players*. Le quantità (20 o 5 PE, premio solo se vince) le decide il db-manager, non il chiamante.
+5. Invia il risultato al **db-manager** (`POST /db/encounters/resolution`). Il risultato sta su due server,
+   quindi il db-manager esegue un **commit a due fasi**: premio ed esperienza vengono applicati con il ruolo di
+   *players* e *preparati* (`PREPARE TRANSACTION`) sul server dei giocatori; la riga dell'incontro, che è la
+   *decisione*, viene scritta sul server degli incontri; infine la transazione preparata viene confermata
+   (`COMMIT PREPARED`). Se il db-manager si ferma nel mezzo, un processo di recupero in background cerca la
+   riga: se c'è conferma, se non c'è annulla. Le quantità (20 o 5 PE, nessuna per la fuga, premio solo se vince)
+   le decide il db-manager, non il chiamante.
 6. La risposta torna indietro con esito, dettagli e nuovo progresso. L'identificativo di richiesta è nel log
    di ogni servizio attraversato: `grep rid=<id>` mostra l'intero percorso.
 
@@ -145,24 +149,46 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
   leggendari); sconfitta = +5 PE e nessun premio. Mai due volte lo stesso mostro.
 * **Livello** = 1 + PE ÷ 100. È una colonna *generata* dal database: nessun servizio può scriverla, quindi
   livello ed esperienza non possono divergere.
+* **Mostro iniziale (US-07)**: alla registrazione si può indicare `first_monster_id` fra i mostri comuni; gli
+  altri due sono quelli predefiniti.
+* **Soprannomi e allenamento (US-13)**: un mostro può avere un soprannome (1-30 caratteri). L'allenamento
+  alza di un livello un mostro (massimo 100) e costa un punto: `punti = livello giocatore − 1 − Σ(livello
+  mostro − 1)`. I punti si calcolano dai dati, non si memorizzano, e la riga del giocatore è bloccata durante il
+  controllo, quindi due allenamenti paralleli non spendono lo stesso punto.
+* **Battaglie interattive (US-21, US-22)**: `POST /encounters/battles` apre una battaglia che si gioca azione
+  per azione (`attack`, `capture`, `flee`). L'attacco infligge danno al mostro selvatico, che poi risponde
+  colpendo il primo mostro ancora in piedi; la cattura riesce con una probabilità che dipende dalla rarità e
+  cresce quando il selvatico è indebolito (non si può catturare un mostro già posseduto); la fuga riesce una
+  volta su due e chiude la battaglia come `fled` (nessuna PE, nessun premio). Si ha al massimo una battaglia
+  aperta (si riprende con `GET /encounters/battles/current`; dopo 30 minuti senza azioni è abbandonata). Lo stato
+  è salvato dopo ogni azione con un contatore `turn`: due azioni parallele non possono applicarsi entrambe (la
+  seconda riceve 409), e il risultato finale chiude la battaglia nella stessa transazione, così una battaglia
+  finisce una volta sola.
+* **Amici e duelli (US-26, US-27)**: si chiede l'amicizia per nome utente; l'altro accetta o rifiuta; se si
+  chiedono a vicenda, diventano amici subito. Un amico si sfida con una delle proprie squadre (`POST
+  /encounters/duels`; un non amico riceve 403): la squadra dello sfidante resta nascosta finché l'amico non
+  risponde con la sua. Il duello si combatte una volta confrontando i punteggi delle due squadre, non dà PE né
+  premi e mostra a entrambi vincitore e squadre. Un estraneo riceve sempre 404.
 * **Casualità**: viene dal sistema operativo (`SystemRandom`), quindi non è prevedibile dai risultati passati.
 
 ## 7. I dati e la loro proprietà
 
-Cinque schemi PostgreSQL, ciascuno con **un solo servizio proprietario** e un ruolo database dedicato:
+Cinque server PostgreSQL, ciascuno con **un solo servizio proprietario**, uno schema e un ruolo database dedicati:
 
 | Schema | Tabelle | Note |
 | --- | --- | --- |
 | `auth_data` | `credentials`, `revoked_tokens` | hash della password, cifrato anche nella colonna; i token revocati scadono e vengono ripuliti |
-| `players_data` | `players`, `player_monsters` | `level` è generato da `xp`; il vincolo `(player_id, monster_id)` impedisce i doppioni |
+| `players_data` | `players`, `player_monsters`, `friendships` | `level` è generato da `xp`; il vincolo `(player_id, monster_id)` impedisce i doppioni; una sola amicizia per coppia |
 | `monsters_data` | `monsters` | il catalogo iniziale |
 | `teams_data` | `teams`, `team_slots` | un *trigger* con blocco per giocatore applica il limite di 20 squadre anche in parallelo |
-| `encounters_data` | `encounter_templates`, `encounters` | l'incontro conserva una copia (*snapshot*) di squadra e avversario: lo storico resiste a modifiche future |
+| `encounters_data` | `encounter_templates`, `encounters`, `battles`, `duels` | l'incontro conserva una copia (*snapshot*) di squadra e avversario: lo storico resiste a modifiche future; la battaglia conserva lo stato in JSON e un contatore `turn`; il duello conserva la copia della squadra dello sfidante |
 
-> **Regola d'oro.** Un servizio *scrive* solo le proprie tabelle. L'unico effetto che attraversa gli schemi
-> (premio ed esperienza di un incontro) lo applica il db-manager **con il ruolo del proprietario**, dentro la
-> stessa transazione. Così il servizio *encounters* non ha **nessun diritto** sulle tabelle dei giocatori, e
-> sono le regole del proprietario a stabilire le quantità.
+> **Regola d'oro.** Un servizio *scrive* solo le proprie tabelle. L'unico effetto che attraversa i server
+> (premio ed esperienza di un incontro) lo applica il db-manager **con il ruolo del proprietario**, e lo
+> conferma insieme alla riga dell'incontro con un commit a due fasi. Così il servizio *encounters* non ha
+> **nessun diritto** sulle tabelle dei giocatori, e sono le regole del proprietario a stabilire le quantità.
+> Tra server diversi non possono esistere chiavi esterne: i riferimenti (il mostro di una collezione, il
+> giocatore di una squadra) li verifica il db-manager (`references.py`) prima di scrivere.
 
 ## 8. La sicurezza, a strati
 
@@ -170,7 +196,7 @@ Cinque schemi PostgreSQL, ciascuno con **un solo servizio proprietario** e un ru
    minuto (login 60 per indirizzo e 10 per indirizzo+account; registrazione 30; incontri 30 per giocatore; 300
    per giocatore e 1200 per indirizzo anonimo sul resto); limite sulla dimensione del corpo; CORS ristretto al
    frontend; errori sempre in JSON uniforme, senza dettagli interni.
-2. **Identità.** Token utente EdDSA di 30 minuti, revocabili col logout; token di servizio asimmetrici Ed25519 di
+2. **Identità.** Token utente EdDSA di 30 minuti, revocabili col logout **in ogni servizio che li verifica** (non solo al gateway); token di servizio asimmetrici Ed25519 di
    60 secondi (nessun segreto condiviso); sulle rotte interne serve anche il token del proprietario dei dati.
 3. **Dati.** Password con scrypt *più* cifratura AES-256-GCM nella colonna; solo SQL parametrizzato; un ruolo
    database per servizio (il database stesso nega ciò che la policy non elenca).
@@ -203,8 +229,8 @@ consente (ad esempio *encounters* può registrare un incontro per qualunque gioc
 
 | Consegna | Come è stata soddisfatta | Dove / come si verifica |
 | --- | --- | --- |
-| **`docker compose up` avvia tutto** | `docker-compose.yml` con gateway, sei servizi, db-manager, PostgreSQL e job `init`. Non serve alcun file di configurazione. | CI costruisce e avvia lo stack; test `test_the_backend_is_one_compose_file_with_a_microservice_each` |
-| **REST, HTTPS, archivio per servizio** | Servizi Flask su TLS 1.3; schema e ruolo PostgreSQL per ogni servizio. | `docs/openapi/`, `test_db_isolation_live`, test d'integrazione |
+| **`docker compose up` avvia tutto** | `docker-compose.yml` con gateway, sei servizi, db-manager, cinque server PostgreSQL e job `init`. Non serve alcun file di configurazione. | CI costruisce e avvia lo stack; test `test_the_backend_is_one_compose_file_with_a_microservice_each` |
+| **REST, HTTPS, archivio per servizio** | Servizi Flask su TLS 1.3; un server PostgreSQL per proprietario dei dati, con schema, ruolo, volume e password propri. | `docs/openapi/`, `test_db_isolation_live`, test d'integrazione |
 | **README con "Get started"** | `README.md`: installazione, avvio, passo-passo dell'API con gli output attesi, test e risultati attesi. | test sulla presenza del README |
 | **Versioni esatte delle dipendenze** | Ogni `requirements.txt` fissa `==` (anche le transitive); anche l'ambiente di build di `common`. | test dedicato, `pip-audit` in CI |
 | **Frontend fuori da Compose** | `frontend/` ha un Dockerfile e un `docker run` propri; chiama solo `https://localhost:8443/api/v1`; nessuna logica di gioco. Il README spiega come avviarlo. | test sulle porte pubblicate; test Node del frontend |
@@ -219,7 +245,7 @@ consente (ad esempio *encounters* può registrare un incontro per qualunque gioc
 | **Container senza privilegi** | Utente non-root (uid 10001, postgres 70, frontend 101), `cap_drop: ALL`, filesystem in sola lettura. | `test_no_container_runs_as_root` |
 | **HTTPS con certificati autofirmati** | `init` crea una CA privata e un certificato per servizio; TLS 1.3; la verifica del certificato non è mai disattivata. | `test_tls_verification_is_never_switched_off` |
 | **Input ripuliti, dati sensibili cifrati** | Validazione in **ogni** servizio; il db-manager accetta solo tabelle e colonne in elenco; colonne AES-256-GCM; hash scrypt. | `test_service_input_validation`, `test_crypto`, audit |
-| **OAuth2 con JWT** | Login con password (RFC 6749 §4.3), token EdDSA con `iss`, `aud`, `exp`, `jti`; logout che revoca subito; 401/403 corretti. | `test_gateway_hardening`, `test_service_identity`, accettazione |
+| **OAuth2 con JWT** | Login con password (RFC 6749 §4.3), token EdDSA con `iss`, `aud`, `exp`, `jti`; logout che revoca il token (lista controllata dal gateway e da ogni servizio); 401/403 corretti. | `test_gateway_hardening`, `test_service_identity`, accettazione |
 | **Analisi statica e delle dipendenze, immagini pulite** | Ruff, bandit, pip-audit su ogni file di requisiti, Trivy su 11 immagini (fallisce con vulnerabilità HIGH/CRITICAL), Dependabot. | job `quality` e `stack` della CI |
 | **Test sui criteri di accettazione** | Regole di gioco, appartenenza, esiti, persistenza: collezione di accettazione e `tests/integration/`. | CI |
 
@@ -232,7 +258,7 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | --- | --- | --- |
 | US-01 Creare un account | `POST /auth/register`: nome di 3-20 caratteri (lettere, cifre, `_`), password di 8-128 caratteri | `services/auth/` |
 | US-02 Accedere | `POST /auth/login` restituisce un token di 30 minuti | `services/auth/`, `user_tokens.py` |
-| US-03 Ritrovare i progressi | Tutto sta in PostgreSQL; un riavvio o un nuovo accesso non cambia nulla | schema `players_data`, volume dati |
+| US-03 Ritrovare i progressi | Tutto sta in PostgreSQL; un riavvio o un nuovo accesso non cambia nulla | schema `players_data` sul server `db-players`, volume `db_players_data` |
 | US-05 Dati dell'account protetti | scrypt + AES-256-GCM; nessuna credenziale esce da alcuna API | `password_hashing.py`, `column_encryption.py` |
 | US-06 Mostri iniziali | 3 mostri alla registrazione, senza duplicati anche se la richiesta viene ripetuta | `services/players/player_creation.py` |
 | US-09 I miei mostri | `GET /players/me/monsters` | `services/players/` |
@@ -243,11 +269,14 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-18, 19 Avviare e risolvere | `POST /encounters`: lo decide il server | `encounter_rules.py`, `encounter_resolution.py` |
 | US-20 Dettagli del risultato | `GET /encounters/{id}` | `services/encounters/` |
 | US-23, 24 Storico | `GET /history` (paginato a cursore) e `GET /history/{id}` | `services/history/` |
-| US-25 Protezione da manomissione e perdita | una transazione per risultato+premio+PE; incremento atomico; limiti nel database | `encounter_results.py`, `db/init.sql` |
+| US-25 Protezione da manomissione e perdita | una transazione per risultato+premio+PE; incremento atomico; limiti nel database | `encounter_results.py`, `db/schema/*.sql` |
 | US-28 Interfaccia semplice | pagina statica: accesso, collezione, squadre, incontri con resoconto, storico | `frontend/` |
 | US-04, US-08 (facoltative) | Avatar e fazione con `PATCH /players/me` | `services/players/` |
-
-Non realizzate (facoltative): US-07, 13, 21, 22, 26, 27.
+| US-07 (facoltativa) Scegliere il primo mostro | `first_monster_id` alla registrazione, fra i mostri comuni | `player_creation.py` (`choose_starters`), `account_registration.py` |
+| US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome) e `POST .../train` (un livello per un punto) | `services/players/app.py`, `monster_training.py` |
+| US-21, US-22 (facoltative) Lasciare un incontro, scegliere le azioni | Battaglia interattiva: `attack`, `capture`, `flee` | `battle_rules.py`, `battle_flow.py`, `battle_operations.py` |
+| US-26 (facoltativa) Amici | `/players/me/friends`: chiedere, accettare, rimuovere | `friend_list.py`, `friend_operations.py` |
+| US-27 (facoltativa) Sfidare un amico | `/encounters/duels`: sfida, accetta, rifiuta; nessuna PE | `duel_rules.py`, `duel_flow.py`, `duel_operations.py` |
 
 ---
 
@@ -301,6 +330,9 @@ tutte le risposte d'errore nella forma `{"error","message"}`, nessun dettaglio i
 | **Guasto del database scambiato per un conflitto**: un logout poteva essere confermato senza essere salvato | Il db-manager distingue dato non valido (400), vincolo (409), indisponibilità (503), errore imprevisto (500) |
 | **Tabella dei token revocati che cresceva senza fine** | Le righe scadute si cancellano al logout e c'è un indice sulla scadenza |
 | **Il gateway poteva dimenticare logout**: l'auth restituiva solo i primi 500 revocati | L'auth legge tutte le pagine; il gateway sostituisce la cache solo dopo una risposta riuscita e non accetta richieste protette finché non ha un primo elenco |
+| **La revoca era controllata solo al gateway**: un servizio interno raggiunto direttamente accettava un token ormai disconnesso | Ogni servizio che verifica un token utente (gateway, players, teams, encounters, history) consulta la stessa lista di revocati (`ase_common/revocation.py`), aggiornata ogni 5 secondi da `/internal/revoked` dell'auth; se la lista non è disponibile risponde 503 (fallisce in modo sicuro). Test dal vivo: un token disconnesso è rifiutato anche dai servizi chiamati direttamente |
+| **Due azioni parallele nella stessa battaglia**, o un'azione su una battaglia già finita | Il contatore `turn` è confrontato dal db-manager (*compare and set*): la seconda azione riceve 409; la battaglia si chiude nella stessa transazione del risultato |
+| **Il db-manager si ferma fra i due commit** (premio senza incontro o incontro senza premio) | Commit a due fasi con recupero automatico delle transazioni in dubbio (riga presente: conferma; assente: annulla). Test dal vivo `test_two_phase_commit_live` |
 
 Prova: 24 incontri in parallelo sullo stesso account → righe di storico = incontri accettati e PE = somma
 dei risultati.
@@ -313,6 +345,7 @@ dei risultati.
 | PostgreSQL non imponeva TLS verificato e il db-manager si collegava come superutente | Certificato PostgreSQL e password applicativa separata; TLS 1.3 obbligatorio; ruolo applicativo non proprietario con permessi espliciti; client in modalità `verify-full` |
 | Il servizio sembrava pronto anche senza database; attese senza limiti | Sonda `/ready` che esegue `SELECT 1`; timeout di connessione (3 s), di query (5 s) e di blocco (3 s) |
 | Filtri sbagliati ignorati in silenzio, liste di interi troncate | Validazione completa prima dell'esecuzione |
+| **Un solo server PostgreSQL condiviso** (limite dichiarato in precedenza) | **Risolto**: un server per proprietario dei dati (`db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters`), ciascuno con volume, certificato e password propri; il db-manager tiene un pool di connessioni per server; niente più chiavi esterne fra servizi (le sostituisce `references.py`); i permessi sono generati per server (`db/access/<server>.sql`) |
 | **Proprietà dei dati impura**: il servizio *encounters* aveva diritti di scrittura sulle tabelle dei giocatori | **Risolto**: il db-manager applica premio e PE con il ruolo del proprietario nella stessa transazione; *encounters* non ha più alcun diritto su quelle tabelle; l'ACL, i test, il fuzzer e la documentazione sono aggiornati |
 
 ## 16. Lo storico
@@ -358,14 +391,26 @@ query (devono usare gli indici) e il numero di chiamate al database per richiest
 | Documenti che citavano file inesistenti, valori sbagliati (token "1 ora" invece di 30 minuti) o una giustificazione errata sul database unico | Corretti; un controllo automatico verifica i nomi di file citati; il riferimento dei moduli è generato dal codice |
 | Il README non mostrava cosa aspettarsi | Aggiunti l'output reale di ogni passo, come leggere un incontro, come seguire una richiesta nei log e i risultati attesi dei test |
 
-## 20. Perché un solo server PostgreSQL (e non uno per servizio)
+## 20. Un server PostgreSQL per ogni proprietario dei dati
 
-È una scelta consapevole, non una dimenticanza. Ogni servizio ha il proprio **schema** e il proprio **ruolo**
-database, e il database stesso nega l'accesso ai dati altrui: la proprietà dei dati è rispettata. Il server è
-condiviso perché il requisito US-25 chiede che risultato, premio ed esperienza siano salvati **insieme o per
-niente**. Con un server per servizio servirebbe una transazione distribuita (una *saga* con compensazioni e un
-processo di recupero), molto più complessa e meno sicura per questo progetto. Il compromesso (un server
-condiviso è un punto di guasto comune) è documentato in `docs/architecture.md`.
+Prima c'era un solo server condiviso (schemi e ruoli separati), perché il requisito US-25 chiede che risultato,
+premio ed esperienza siano salvati **insieme o per niente** e con un server solo basta una transazione. Quel
+limite è stato rimosso: ora ogni servizio proprietario di dati (auth, players, monsters, teams, encounters) ha
+il proprio server, con volume, certificato, password e ruolo propri. Il prezzo è che il risultato di un
+incontro attraversa due server (giocatori e incontri), quindi serve una **transazione distribuita**:
+
+1. **Fase 1.** Sul server dei giocatori si applicano premio ed esperienza e si esegue `PREPARE TRANSACTION`:
+   il server promette di poter confermare.
+2. **Decisione.** Sul server degli incontri si scrive la riga dell'incontro, che porta l'identificativo della
+   transazione preparata. Se questa scrittura riesce, il risultato è stato deciso.
+3. **Fase 2.** Si esegue `COMMIT PREPARED`. Se qualcosa si ferma prima, `in_doubt_recovery.py` (un thread di
+   recupero) cerca la riga: presente significa conferma, assente significa annulla. Solo il server dei
+   giocatori consente transazioni preparate.
+
+Conseguenze: nessuna chiave esterna può attraversare i server (la verifica dei riferimenti passa al
+db-manager); una scrittura generica può toccare un solo server; il guasto di un archivio non ferma gli altri
+quattro. Il db-manager resta un unico componente da cui passano tutti i servizi: la sua disponibilità è la
+dipendenza condivisa che rimane. Le prove sono in `test_two_phase_commit_live` e `test_db_isolation_live`.
 
 ---
 
@@ -398,7 +443,7 @@ tools/               generatori e script di audit
 ```
 
 **File generati** (non si modificano a mano): i file OpenAPI dei servizi, i `Dockerfile` e i
-`requirements.txt` dei servizi, `db/app-access.sql`, le collezioni Postman, il backlog e il riferimento dei
+`requirements.txt` dei servizi, `db/access/<proprietario>.sql`, le collezioni Postman, il backlog e il riferimento dei
 moduli. La CI li rigenera e fallisce a ogni differenza, così documentazione e codice non possono divergere.
 
 ## 22. Come si verifica
@@ -407,23 +452,25 @@ moduli. La CI li rigenera e fallisce a ogni differenza, così documentazione e c
 | --- | --- | --- |
 | Avviare tutto | `docker compose up` | otto contenitori "healthy" in esecuzione; `init` termina da solo |
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
-| Test unitari | `python -m pytest -q` | circa 340 passati, circa 70 saltati (servono lo stack) |
-| Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | circa 410 passati |
+| Test unitari | `python -m pytest -q` | 445 passati, 105 saltati (servono lo stack) |
+| Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 550 passati |
 | Test del frontend | `node --test tests/unit/*.cjs` | 11 passati |
 | Test di componente e integrazione | `newman run ...` (vedi README) | 0 asserzioni fallite |
-| Conformità al contratto | `python tools/pentest/contract_audit.py` | 51 richieste, 0 problemi |
+| Conformità al contratto | `python tools/pentest/contract_audit.py` | 77 richieste, 0 problemi |
 | Prestazioni | `locust -f tests/locust/locustfile.py --host https://localhost:8443` | nessun errore |
 
 L'ultima verifica completa (su uno stack ricostruito da zero) ha dato: Ruff, bandit e pip-audit puliti;
-411 test Python; 11 test Node; contract audit 51/51; 13 esecuzioni Newman con 0 asserzioni fallite; fuzzing
-con 0 errori 5xx; 158 prove black box superate; prove di concorrenza coerenti.
+550 test Python (445 senza stack); 11 test Node; contract audit 77/77; 13 esecuzioni Newman con 0 asserzioni
+fallite; fuzzing del gateway (1128 richieste) e del db-manager (11179 richieste) con 0 errori 5xx; 158 prove black box superate; prove di concorrenza coerenti.
 
 ## 23. Limiti noti e cosa manca
 
 * **Relazione finale in PDF**: non c'è ancora; serve il template del corso (questo documento ne è il materiale).
-* **User story facoltative** non realizzate: US-07, 13, 21, 22, 26, 27.
-* **Un solo server PostgreSQL** condiviso (scelta motivata sopra).
-* La revoca dei token è controllata dal gateway; i servizi interni si affidano a firma e scadenza di 30 minuti.
+* **Nessuna user story mancante**: sono realizzate tutte, rosse, gialle e verdi.
+* Il **db-manager** è ancora un solo componente da cui passano tutti i servizi (la sua disponibilità è l'ultima
+  dipendenza condivisa), anche se i dati stanno su cinque server.
+* Un token revocato è rifiutato ovunque entro 5 secondi (subito in auth e nel gateway); in quella finestra un
+  token rubato funziona ancora negli altri servizi.
 * I contatori dei limiti di richieste vivono nel processo del gateway; per più repliche servirebbe un archivio
   condiviso (ad esempio Redis).
 * Tre passaggi di costruzione delle immagini (`apk upgrade`, `apt-get upgrade`, immagine del frontend) sono

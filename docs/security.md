@@ -99,11 +99,10 @@ encounters) and by the unit tests of the encounters service.
 
 ## Known limitations (documented, not hidden)
 
-* Revocation is enforced at the gateway, the only public entry point. Services behind it
-  trust the signature and the 30-minute expiry; a token stolen from inside the network
-  could outlive a logout by at most that time. The blocklist is refreshed every 5 s; if the
-  auth service is down the gateway keeps the last successful list. After startup, protected
-  requests return `503` until the gateway has loaded its first list.
+* Revocation is enforced by every component that verifies a user token (gateway, players, teams,
+  encounters, history), not only at the gateway. Each refreshes the list from auth every 5 s, so a
+  logout is effective everywhere within 5 s (at once in auth and the gateway). If auth is down a service
+  keeps the last successful list; before its first successful load it answers `503` (fail closed).
 * A compromised service can still do what its own role allows (for example `encounters`
   can record an encounter for any player, which gives that player 20 or 5 XP and possibly one reward). Rights are minimal but not zero; mTLS between services and network
   policies in a service mesh would be the next hardening step.
@@ -120,14 +119,17 @@ encounters) and by the unit tests of the encounters service.
 For an existing volume that predates the restricted PostgreSQL login, follow the
 [non-destructive upgrade](db-manager-audit.md#upgrade-an-existing-compose-deployment).
 
-The database and the keys that decrypt it are separate volumes and **must be backed up
-together**. Losing `runtime` while keeping `db_data` makes the stored credentials
-undecryptable (logins answer 500) and the database password unknown.
+The five database volumes (one per data owner) and the keys that decrypt them (`runtime`) are
+separate volumes and **must be backed up together** (the five at the same moment, so that an encounter
+is not in one backup and its reward in another). Losing `runtime` while keeping the database volumes makes the stored credentials
+undecryptable (logins answer 500) and the database passwords unknown.
 
 ```bash
 # backup (stack stopped)
-docker run --rm -v monster-tamers_runtime:/r -v monster-tamers_db_data:/d -v "$PWD":/b alpine \
-  tar czf /b/monster-tamers-backup.tgz -C / r d
+docker run --rm -v monster-tamers_runtime:/r -v monster-tamers_db_auth_data:/d1 -v monster-tamers_db_players_data:/d2 \
+  -v monster-tamers_db_monsters_data:/d3 -v monster-tamers_db_teams_data:/d4 \
+  -v monster-tamers_db_encounters_data:/d5 -v "$PWD":/b alpine \
+  tar czf /b/monster-tamers-backup.tgz -C / r d1 d2 d3 d4 d5
 ```
 
 Restore the archive into freshly created volumes with the reverse `tar xzf`. Never run

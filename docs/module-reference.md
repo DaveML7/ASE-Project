@@ -703,7 +703,7 @@ Routes about encounters that need more than a generic statement, for the encount
 | route | `GET /db/encounters/history` | GET /db/encounters/history: a page of one player's encounters, newest first. |
 | route | `POST /db/encounters/resolution` | POST /db/encounters/resolution: save an encounter and apply its result to the player. |
 | function | `_battle_ref(battle)` | `{"id", "turn", "state"}` of a battle, checked. |
-| route | `POST /db/battles` | POST /db/battles: open a battle for a player (409 if one is already open). |
+| route | `POST /db/battles/open` | POST /db/battles/open: open a battle for a player (409 if one is already open). |
 | route | `POST /db/battles/<battle_id>/advance` | POST /db/battles/&lt;id>/advance: save the state after an action (409 if the turn moved on). |
 | route | `POST /db/duels/<duel_id>/settle` | POST /db/duels/&lt;id>/settle: resolve or decline a pending duel, once. |
 

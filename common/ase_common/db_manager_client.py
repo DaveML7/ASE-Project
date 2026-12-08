@@ -158,7 +158,7 @@ class DB:
 
     def open_battle(self, battle: dict) -> dict:
         """Open an interactive battle (409 if the player already has one open)."""
-        return self._call("POST", "/db/battles", json={"battle": battle})
+        return self._call("POST", "/db/battles/open", json={"battle": battle})
 
     def advance_battle(self, battle_id: int, player_id: str, turn: int, state: dict) -> dict:
         """Save the state after an action, if the battle is still at `turn` (else a 409)."""
