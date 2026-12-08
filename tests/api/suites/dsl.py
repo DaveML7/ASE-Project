@@ -19,7 +19,7 @@ so a request only ever uses `{{<service>_url}}`, never a hard-coded host.
 import json
 import pathlib
 
-OUT = pathlib.Path(__file__).resolve().parents[2] / "docs" / "postman"
+OUT = pathlib.Path(__file__).resolve().parents[3] / "docs" / "postman"
 SCHEMA = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 PASSWORD = "Passw0rd!x"
 

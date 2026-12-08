@@ -154,6 +154,12 @@ class DB:
             json={"encounter": encounter, "reward_monster_id": reward_monster_id},
         )
 
+    def train_monster(self, player_id: str, player_monster_id: int) -> dict:
+        """Spend one of the player's training points to raise a monster by one level."""
+        return self._call(
+            "POST", f"/db/player_monsters/{player_monster_id}/train", json={"player_id": player_id}
+        )
+
     def batch(self, operations: list[dict]) -> list:
         """Run several operations in a single database transaction."""
         return self._call("POST", "/db/batch", json={"operations": operations})

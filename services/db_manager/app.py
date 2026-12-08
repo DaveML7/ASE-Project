@@ -14,6 +14,7 @@ from dbmanager.connections import transaction
 from dbmanager.encounter_routes import bp as encounter_bp
 from dbmanager.error_handlers import register_database_errors
 from dbmanager.in_doubt_recovery import start_recovery
+from dbmanager.player_routes import bp as player_bp
 from dbmanager.table_routes import bp as generic_bp
 from dbmanager.team_routes import bp as team_bp
 
@@ -23,7 +24,7 @@ app = create_app(
     required_keys=(),  # it only verifies callers; it signs nothing and never sees user tokens
 )
 register_database_errors(app)
-for blueprint in (generic_bp, team_bp, encounter_bp, auth_bp, batch_bp):
+for blueprint in (generic_bp, team_bp, encounter_bp, auth_bp, player_bp, batch_bp):
     app.register_blueprint(blueprint)
 
 

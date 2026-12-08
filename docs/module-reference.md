@@ -92,6 +92,7 @@ Client for the db-manager: the only way a service reaches the database.
 | method | `DB.create_team(player_id, name, member_ids)` | Create a team with its members atomically (limit enforced by the database). |
 | method | `DB.purge_expired_revocations()` | Remove revoked-token entries that have expired (auth service only). |
 | method | `DB.record_encounter(encounter, reward_monster_id)` | Save an encounter and apply its result to the player in one transaction. |
+| method | `DB.train_monster(player_id, player_monster_id)` | Spend one of the player's training points to raise a monster by one level. |
 | method | `DB.batch(operations)` | Run several operations in a single database transaction. |
 
 #### `common/ase_common/error_handlers.py`
@@ -327,7 +328,7 @@ The registration flow: create the credential, then the player, and finish only w
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `register_account(db, call_service, username, password)` | Create an account in two steps (credential, then player) and finish only when both exist. |
+| function | `register_account(db, call_service, username, password, first_monster_id)` | Create an account in two steps (credential, then player) and finish only when both exist. |
 
 #### `services/auth/app.py`
 
@@ -360,26 +361,32 @@ Password hashing with a bounded memory cost.
 
 #### `services/players/app.py`
 
-players: profile, saved progress and the personal collection (US-03, US-06, US-09).
+players: profile, saved progress, the personal collection and the starter choice (US-03, US-06, US-07, US-09).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `_training_points(player, owned)` | Unspent training points: one per player level above 1, one spent per monster level above 1 (the db-manager applies the same rule when it trains a monster, under a lock). |
 | function | `_collection(player_id)` | Player monsters joined with the (cached) catalogue. |
 | route | `POST /internal/players` | POST /internal/players (auth only): create the player and the starter monsters. |
+| route | `GET /internal/starter-candidates` | GET /internal/starter-candidates (auth only): the monsters a new player may pick first. |
 | route | `GET /internal/players/<player_id>/monsters` | GET /internal/players/&lt;id>/monsters: a collection read by another service (owner token). |
 | route | `GET /players/me` | GET /players/me: profile and progress of the caller. |
 | route | `PATCH /players/me` | PATCH /players/me: change the avatar and the faction. |
 | route | `GET /players/me/monsters` | GET /players/me/monsters: the caller's collection with each monster's characteristics. |
+| route | `PATCH /players/me/monsters/<id:monster_id>` | PATCH /players/me/monsters/&lt;id>: give one of the caller's monsters a nickname (US-13). |
+| route | `POST /players/me/monsters/<id:monster_id>/train` | POST /players/me/monsters/&lt;id>/train: spend a training point to raise the monster's level. |
 
 #### `services/players/player_creation.py`
 
-Creating a player with the starter monsters, idempotently (US-06).
+Creating a player with the starter monsters, idempotently (US-06, US-07).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `starter_candidates(db)` | The ids of the monsters a new player may pick as the first one: the common ones. |
+| function | `choose_starters(db, first_monster_id)` | The three starter monsters: the chosen one first, then the default ones (lowest ids). |
 | function | `_summary(player_id, username, starters)` | The answer of a provisioning: ids and starter monsters. |
 | function | `_already_provisioned(db, player_id, username)` | The existing player's summary, or 409 if the id belongs to another name. |
-| function | `provision_player(db, player_id, username)` | The player and the starters in ONE transaction. Returns a Flask answer. |
+| function | `provision_player(db, player_id, username, first_monster_id)` | The player and the starters in ONE transaction. Returns a Flask answer. |
 
 ## monsters
 
@@ -618,6 +625,23 @@ Finishing the two-phase commits that a crash interrupted (see `encounter_results
 | function | `resolve_in_doubt(min_age)` | Commit or roll back every old enough prepared transaction; return how many were handled. |
 | function | `_loop()` | Resolve in-doubt transactions for ever, every `INTERVAL` seconds. |
 | function | `start_recovery()` | Start the background thread (one per worker; resolving twice is harmless). |
+
+#### `services/db_manager/dbmanager/monster_training.py`
+
+Training a monster (US-13): spend a training point to raise its level by one.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `training_points(cursor, player_id)` | The unspent points of a player (None if the player does not exist); the caller holds the lock. |
+| function | `train_monster(cursor, player_id, player_monster_id)` | Raise the level of one of the player's monsters by one, if a point is left. |
+
+#### `services/db_manager/dbmanager/player_routes.py`
+
+Routes reserved for the players service that need one transaction: training a monster.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| route | `POST /db/player_monsters/<monster_id>/train` | POST /db/player_monsters/&lt;id>/train: spend a training point of the owner on the monster. |
 
 #### `services/db_manager/dbmanager/references.py`
 

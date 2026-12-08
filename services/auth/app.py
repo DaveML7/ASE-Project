@@ -14,6 +14,7 @@ from ase_common import (
     call_service,
     create_app,
     error,
+    is_row_id,
     issue_token,
     json_object,
     require_jwt,
@@ -81,7 +82,10 @@ def register():
             400,
             f"password must be {MIN_PASSWORD_LENGTH}-{MAX_PASSWORD_LENGTH} characters",
         )
-    return register_account(db, call_service, username, password)
+    first = (request.get_json(silent=True) or {}).get("first_monster_id")
+    if first is not None and not is_row_id(first):
+        return error(400, "first_monster_id must be a positive integer")
+    return register_account(db, call_service, username, password, first)
 
 
 @app.post("/auth/login")

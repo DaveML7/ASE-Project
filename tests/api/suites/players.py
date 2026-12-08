@@ -13,7 +13,10 @@ from .dsl import (
 
 
 def players_collection():
-    setup = [register("A", "userA", "tokenA", "playerA")]
+    setup = [
+        register("A", "userA", "tokenA", "playerA"),
+        register("B", "userB", "tokenB", "playerB"),
+    ]
     public = [
         request(
             "profile - valid token",
@@ -130,6 +133,110 @@ def players_collection():
             ],
         ),
         no_token("collection - missing token", "GET", "players", "/players/me/monsters"),
+        request(
+            "profile - a new player has no training point",
+            "GET",
+            "players",
+            "/players/me",
+            token="tokenA",
+            tests=[
+                status(200),
+                body_check(
+                    "level 1: nothing to spend", "pm.expect(b.training_points).to.equal(0);"
+                ),
+            ],
+        ),
+        request(
+            "monster - set a nickname (US-13)",
+            "PATCH",
+            "players",
+            "/players/me/monsters/{{monsterA}}",
+            token="tokenA",
+            body={"nickname": "Rex"},
+            tests=[
+                status(200),
+                body_check("the nickname is returned", "pm.expect(b.nickname).to.equal('Rex');"),
+            ],
+        ),
+        request(
+            "monster - the nickname shows in the collection",
+            "GET",
+            "players",
+            "/players/me/monsters",
+            token="tokenA",
+            tests=[
+                status(200),
+                body_check("saved", "pm.expect(b.some(m => m.nickname === 'Rex')).to.equal(true);"),
+            ],
+        ),
+        request(
+            "monster - null removes the nickname",
+            "PATCH",
+            "players",
+            "/players/me/monsters/{{monsterA}}",
+            token="tokenA",
+            body={"nickname": None},
+            tests=[status(200), body_check("cleared", "pm.expect(b.nickname).to.equal(null);")],
+        ),
+        request(
+            "monster - nickname too long",
+            "PATCH",
+            "players",
+            "/players/me/monsters/{{monsterA}}",
+            token="tokenA",
+            body={"nickname": "x" * 31},
+            tests=[status(400)],
+        ),
+        request(
+            "monster - only the nickname can be changed",
+            "PATCH",
+            "players",
+            "/players/me/monsters/{{monsterA}}",
+            token="tokenA",
+            body={"nickname": "Rex", "level": 100},
+            tests=[status(400)],
+        ),
+        request(
+            "monster - another player's monster is a 404",
+            "PATCH",
+            "players",
+            "/players/me/monsters/{{monsterA}}",
+            token="tokenB",
+            body={"nickname": "Mine"},
+            tests=[status(404)],
+        ),
+        no_token(
+            "monster nickname - missing token",
+            "PATCH",
+            "players",
+            "/players/me/monsters/1",
+            body={"nickname": "x"},
+        ),
+        request(
+            "train - no training point at level 1 is a 409",
+            "POST",
+            "players",
+            "/players/me/monsters/{{monsterA}}/train",
+            token="tokenA",
+            tests=[status(409)],
+        ),
+        request(
+            "train - another player's monster is a 404",
+            "POST",
+            "players",
+            "/players/me/monsters/{{monsterA}}/train",
+            token="tokenB",
+            tests=[status(404)],
+        ),
+        request(
+            "train - unknown monster is a 404",
+            "POST",
+            "players",
+            "/players/me/monsters/999999999/train",
+            token="tokenA",
+            tests=[status(404)],
+        ),
+        no_token("train - missing token", "POST", "players", "/players/me/monsters/1/train"),
     ]
     internal = [
         request(

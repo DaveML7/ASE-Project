@@ -18,6 +18,8 @@ ROUTE_TABLE = [
     ("auth", {"POST"}, r"logout"),
     ("players", {"GET", "PATCH"}, r"me"),
     ("players", {"GET"}, r"me/monsters"),
+    ("players", {"PATCH"}, rf"me/monsters/{ID}"),
+    ("players", {"POST"}, rf"me/monsters/{ID}/train"),
     ("monsters", {"GET"}, rf"|{ID}|{ID}/image"),
     ("teams", {"GET", "POST"}, r""),
     ("teams", {"GET", "PUT", "DELETE"}, ID),

@@ -69,6 +69,9 @@ TABLES: dict[str, Table] = {
     "player_monsters": _t(
         "players_data",
         {"player_id", "monster_id", "nickname", "level", "source"},
+        updatable={"nickname"},
+        incrementable={"level"},
+        returned_on_increment=("id", "player_id", "level"),
         extra_filters={"acquired_at"},
         integer_filters={"id", "monster_id", "level"},
     ),
@@ -113,7 +116,7 @@ ACCESS: dict[str, dict[str, set[str]]] = {
     },
     "players": {
         "players": {"select", "insert", "update"},
-        "player_monsters": {"select", "insert"},
+        "player_monsters": {"select", "insert", "update"},
         "monsters": {"select"},
     },
     "monsters": {"monsters": {"select"}},
@@ -135,7 +138,9 @@ DEDICATED_RIGHTS: dict[str, dict[str, set[str]]] = {
     "teams": {"team_slots": {"insert", "delete"}, "player_monsters": {"select"}},
     # Applying an encounter's result (reward, experience): the encounters service has no right
     # on these tables; its request runs the player's part as the players role.
-    "players": {"players": {"increment"}},
+    # `players` increments the experience when an encounter ends; `player_monsters` levels up
+    # only through the training route (monster_training.py), which checks the training points.
+    "players": {"players": {"increment"}, "player_monsters": {"increment"}},
     "encounters": {"encounters": {"insert"}},
     "auth": {
         "revoked_tokens": {"delete"}

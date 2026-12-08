@@ -1,21 +1,32 @@
-"""players: profile, saved progress and the personal collection (US-03, US-06, US-09)."""
+"""players: profile, saved progress, the personal collection and the starter choice (US-03, US-06,
+US-07, US-09)."""
 
 from uuid import UUID
 
 from ase_common import (
     DB,
+    DbError,
     collection_entry,
     create_app,
     error,
+    is_row_id,
+    owned_resource,
     require_jwt,
     require_service,
     with_json_body,
 )
 from flask import g, jsonify
-from player_creation import provision_player
+from player_creation import provision_player, starter_candidates
 
 app = create_app("players")
 db = DB()
+MAX_NICKNAME = 30
+
+
+def _training_points(player: dict, owned: list[dict]) -> int:
+    """Unspent training points: one per player level above 1, one spent per monster level above 1
+    (the db-manager applies the same rule when it trains a monster, under a lock)."""
+    return player["level"] - 1 - sum(entry["level"] - 1 for entry in owned)
 
 
 def _collection(player_id: str) -> list[dict]:
@@ -43,8 +54,18 @@ def create_player(body):
     except ValueError:
         return error(400, "player_id must be a UUID")
     username = body["username"].strip()
+    first = body.get("first_monster_id")
+    if first is not None and not is_row_id(first):
+        return error(400, "first_monster_id must be a positive integer")
 
-    return provision_player(db, player_id, username)
+    return provision_player(db, player_id, username, first)
+
+
+@app.get("/internal/starter-candidates")
+@require_service("auth")
+def internal_starter_candidates():
+    """GET /internal/starter-candidates (auth only): the monsters a new player may pick first."""
+    return jsonify(monster_ids=starter_candidates(db))
 
 
 @app.get("/internal/players/<player_id>/monsters")
@@ -65,6 +86,7 @@ def profile():
     player = db.get("players", g.player_id)
     if player is None:
         return error(404, "player profile not found")
+    owned = db.select("player_monsters", player_id=g.player_id, order_by="id", limit=500)
     return jsonify(
         player_id=player["id"],
         username=player["username"],
@@ -72,7 +94,8 @@ def profile():
         faction=player["faction"],
         level=player["level"],
         xp=player["xp"],
-        monsters_owned=db.count("player_monsters", player_id=g.player_id),
+        monsters_owned=len(owned),
+        training_points=_training_points(player, owned),
     )
 
 
@@ -112,3 +135,43 @@ def update_profile(body):
 def collection():
     """GET /players/me/monsters: the caller's collection with each monster's characteristics."""
     return jsonify(_collection(g.player_id))
+
+
+@app.patch("/players/me/monsters/<id:monster_id>")
+@require_jwt
+@owned_resource(
+    lambda monster_id: db.get("player_monsters", monster_id),
+    not_found="monster not found",
+    key="monster",
+)
+@with_json_body
+def customize_monster(body, monster):
+    """PATCH /players/me/monsters/<id>: give one of the caller's monsters a nickname (US-13)."""
+    if set(body) != {"nickname"}:
+        return error(400, "only 'nickname' can be changed")
+    nickname = body["nickname"]  # null removes it
+    if nickname is not None:
+        if not isinstance(nickname, str) or not 1 <= len(nickname.strip()) <= MAX_NICKNAME:
+            return error(400, f"nickname must be null or a string of 1-{MAX_NICKNAME} characters")
+        if any(ord(char) < 32 or ord(char) == 127 for char in nickname):
+            return error(400, "nickname must not contain control characters")
+        nickname = nickname.strip()
+    updated = db.update("player_monsters", monster["id"], {"nickname": nickname})
+    return jsonify(player_monster_id=updated["id"], nickname=updated["nickname"])
+
+
+@app.post("/players/me/monsters/<id:monster_id>/train")
+@require_jwt
+@owned_resource(
+    lambda monster_id: db.get("player_monsters", monster_id),
+    not_found="monster not found",
+    key="monster",
+)
+def train_monster(monster):
+    """POST /players/me/monsters/<id>/train: spend a training point to raise the monster's level."""
+    try:
+        return jsonify(db.train_monster(g.player_id, monster["id"]))
+    except DbError as exc:
+        if exc.status_code == 409:
+            return error(409, "no training points left, or the monster is at the maximum level")
+        raise

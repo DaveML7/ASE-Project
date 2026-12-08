@@ -319,6 +319,13 @@ components:
           minLength: 8
           maxLength: 128
           example: pikachu-123
+        first_monster_id:
+          type: integer
+          minimum: 1
+          description: Optional (US-07). The monster the player wants as the first starter; it must be
+            one of the common monsters of the catalogue (`GET /monsters`, rarity `common`). The other
+            two starters are the default ones. A different choice is a 400.
+          example: 4
     RegistrationResponse:
       allOf:
       - $ref: '#/components/schemas/TokenResponse'
