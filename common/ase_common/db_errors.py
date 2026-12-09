@@ -34,8 +34,11 @@ def retry_on_conflict(constraint: str, attempts: int):
         raise ValueError("attempts must be at least 1")
 
     def decorator(function):
+        """Wrap one function with the retry."""
+
         @wraps(function)
         def wrapper(*args, **kwargs):
+            """Run the function, again after a conflict on `constraint`, at most `attempts` times."""
             for attempt in range(1, attempts + 1):
                 try:
                     return function(*args, **kwargs)

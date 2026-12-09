@@ -21,11 +21,13 @@ def register_database_errors(app) -> None:
 
     @app.errorhandler(CryptoError)
     def crypto_error(exception: CryptoError):
+        """A stored value that cannot be decrypted: 500 (the key or the data is wrong)."""
         app.logger.error("field encryption failure: %s", exception)
         return error(500, "stored data could not be decrypted")
 
     @app.errorhandler(psycopg2.Error)
     def database_error(exception: psycopg2.Error):
+        """A PostgreSQL error: 400 bad value, 409 constraint, 403 privilege, 503 outage, else 500."""
         code = exception.pgcode or ""
         # 22xxx: bad value (text, range, date); 42804/42883: a value of the wrong type was
         # compared with or stored in a column. All of them are the caller's mistake.

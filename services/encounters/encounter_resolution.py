@@ -7,7 +7,7 @@ itself live in `encounter_rules`.
 """
 
 from ase_common import bearer_token, monster_public
-from encounter_inputs import load_members
+from encounter_inputs import load_members, member_snapshot
 from encounter_rules import pick_reward, resolve
 
 
@@ -17,22 +17,7 @@ def snapshot(members: list[dict], wild: dict, template: dict, outcome: dict) -> 
         "template": template["name"],
         "difficulty": template["difficulty"],
         "wild_monster": monster_public(wild),
-        "team": [
-            {
-                key: member[key]
-                for key in (
-                    "player_monster_id",
-                    "monster_id",
-                    "name",
-                    "element",
-                    "level",
-                    "attack",
-                    "defence",
-                    "hp",
-                )
-            }
-            for member in members
-        ],
+        "team": member_snapshot(members),
         "resolution": outcome,
     }  # the db-manager adds `xp_gained` when it applies the result to the player
 

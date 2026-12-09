@@ -235,7 +235,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProfileUpdated'
+                $ref: '#/components/schemas/Profile'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1418,24 +1418,6 @@ components:
           nullable: true
           maxLength: 40
           example: water
-    ProfileUpdated:
-      type: object
-      required: [player_id, username, avatar, faction, level, xp]
-      properties:
-        player_id:
-          type: string
-          format: uuid
-        username:
-          type: string
-        avatar:
-          type: string
-        faction:
-          type: string
-          nullable: true
-        level:
-          type: integer
-        xp:
-          type: integer
     Monster:
       type: object
       description: A monster of the catalogue.

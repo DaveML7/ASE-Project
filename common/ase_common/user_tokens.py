@@ -59,6 +59,7 @@ def require_jwt(view):
 
     @wraps(view)
     def wrapper(*args, **kwargs):
+        """401 without a valid, unexpired, non-revoked token; otherwise set `g` and call the view."""
         if not bearer_token():
             return error(401, "missing bearer token")
         try:

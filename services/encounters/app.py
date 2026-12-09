@@ -42,6 +42,26 @@ def _public(encounter: dict) -> dict:
     } | {"created_at": encounter.get("created_at")}
 
 
+def _team_and_template():
+    """Read `team_id` and `template_id` from the body and load both: `((team, template, wild),
+    None)`, or `((None, None, None), failure)` with an error answer ready to send.
+
+    The team (teams service) and the template (database) are independent, so both are fetched at
+    the same time.
+    """
+    body = json_object()
+    team_id, template_id = body.get("team_id"), body.get("template_id")
+    if not (is_row_id(team_id) and is_row_id(template_id)):
+        return (None, None, None), error(400, "team_id and template_id must be positive integers")
+    token = bearer_token()
+    (team, team_failure), (template, wild, template_failure) = run_concurrently(
+        lambda: load_team(call_service, token, str(g.player_id), team_id),
+        lambda: load_template(db, template_id),
+    )
+    failure = team_failure if team_failure is not None else template_failure
+    return (team, template, wild), failure
+
+
 @app.get("/encounters")
 @require_jwt
 @cacheable(TEMPLATES_MAX_AGE, public=False)  # private: the list is behind a login
@@ -76,20 +96,9 @@ def _resolve(team: dict, template: dict, wild: dict):
 @require_jwt
 def start_encounter():
     """POST /encounters: resolve an encounter for one of the caller's teams and save the result."""
-    body = json_object()
-    team_id, template_id = body.get("team_id"), body.get("template_id")
-    if not (is_row_id(team_id) and is_row_id(template_id)):
-        return error(400, "team_id and template_id must be positive integers")
-
-    # The team (teams service) and the template (database) are independent: fetch both at once.
-    token = bearer_token()
-    (team, team_failure), (template, wild, template_failure) = run_concurrently(
-        lambda: load_team(call_service, token, str(g.player_id), team_id),
-        lambda: load_template(db, template_id),
-    )
-    if team_failure is not None or template_failure is not None:
-        return team_failure if team_failure is not None else template_failure
-
+    (team, template, wild), failure = _team_and_template()
+    if failure is not None:
+        return failure
     result, failure = _resolve(team, template, wild)
     return failure if failure is not None else created(result, f"/encounters/{result['id']}")
 
@@ -116,17 +125,9 @@ my_battle = owned_resource(
 @require_jwt
 def start_battle():
     """POST /encounters/battles: open a battle with one of the caller's teams."""
-    body = json_object()
-    team_id, template_id = body.get("team_id"), body.get("template_id")
-    if not (is_row_id(team_id) and is_row_id(template_id)):
-        return error(400, "team_id and template_id must be positive integers")
-    token = bearer_token()
-    (team, team_failure), (template, wild, template_failure) = run_concurrently(
-        lambda: load_team(call_service, token, str(g.player_id), team_id),
-        lambda: load_template(db, template_id),
-    )
-    if team_failure is not None or template_failure is not None:
-        return team_failure if team_failure is not None else template_failure
+    (team, template, wild), failure = _team_and_template()
+    if failure is not None:
+        return failure
     view, failure = open_battle(db, call_service, str(g.player_id), team, template, wild)
     return failure if failure is not None else created(view, f"/encounters/battles/{view['id']}")
 
@@ -149,8 +150,8 @@ def battle(battle):
 
 @app.post("/encounters/battles/<id:battle_id>/actions")
 @require_jwt
+@with_json_body  # a malformed body is refused before the database is read
 @my_battle
-@with_json_body
 def battle_action(body, battle):
     """POST /encounters/battles/<id>/actions: attack, capture or flee."""
     action = body.get("action")

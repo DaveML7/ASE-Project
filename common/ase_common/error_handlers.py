@@ -43,12 +43,14 @@ def register_error_handlers(app) -> None:
 
     @app.errorhandler(HTTPException)
     def http_error(exc: HTTPException):
+        """Any HTTP error raised by Flask or `abort`: its own status and description."""
         return jsonify(error=exc.name, message=exc.description), exc.code
 
     @app.errorhandler(DbError)
     def db_error(exc: DbError):
         # A row that vanished or a conflict found by the database is the request's outcome,
         # not an outage: report it as such (a 502 would also count against the circuit).
+        """A db-manager failure: 404/409 stay the request's outcome, anything else is a 502."""
         if exc.status_code in CLIENT_OUTCOMES:
             app.logger.info("[%s] db-manager answered %s", current_request_id(), exc)
             return error(exc.status_code, CLIENT_OUTCOMES[exc.status_code])
@@ -57,6 +59,7 @@ def register_error_handlers(app) -> None:
 
     @app.errorhandler(CircuitOpen)
     def circuit_open(exc: CircuitOpen):
+        """A dependency's circuit is open: 503 with `Retry-After`, without calling it."""
         app.logger.warning("[%s] %s", current_request_id(), exc)
         body, status = error(503, "a dependency is temporarily unavailable, retry shortly")
         response = jsonify(body)
@@ -66,15 +69,18 @@ def register_error_handlers(app) -> None:
 
     @app.errorhandler(requests.Timeout)
     def upstream_timeout(exc: requests.Timeout):
+        """A peer service did not answer in time: 504."""
         app.logger.error("[%s] upstream call timed out: %s", current_request_id(), exc)
         return error(504, "upstream service timed out")
 
     @app.errorhandler(requests.RequestException)
     def upstream_error(exc: requests.RequestException):
+        """A peer service could not be reached: 502."""
         app.logger.error("[%s] upstream call failed: %s", current_request_id(), exc)
         return error(502, "upstream service unavailable")
 
     @app.errorhandler(Exception)
     def unexpected(exc: Exception):
+        """A bug: logged with its traceback, answered as a generic 500 that leaks nothing."""
         app.logger.exception("[%s] unhandled error", current_request_id())
         return error(500, "unexpected error")

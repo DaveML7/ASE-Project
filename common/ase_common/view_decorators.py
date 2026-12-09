@@ -12,6 +12,7 @@ def with_json_body(view):
 
     @wraps(view)
     def wrapper(*args, **kwargs):
+        """Call the view with the parsed JSON body."""
         return view(*args, body=json_object(), **kwargs)
 
     return wrapper
@@ -27,8 +28,11 @@ def owned_resource(loader, *, not_found: str, key: str):
     from .api_responses import error
 
     def decorator(view):
+        """Wrap one view with the ownership check."""
+
         @wraps(view)
         def wrapper(*args, **kwargs):
+            """Load the resource; 404 unless the caller owns it, else call the view with it."""
             resource_id = kwargs.pop(f"{key}_id")
             row = loader(resource_id)
             if row is None or str(row["player_id"]) != str(g.player_id):
@@ -49,6 +53,7 @@ def loopback_only(view):
 
     @wraps(view)
     def wrapper(*args, **kwargs):
+        """404 for any caller outside the container, else call the view."""
         if request.remote_addr not in LOOPBACK_ADDRESSES:
             abort(404, "not found")
         return view(*args, **kwargs)

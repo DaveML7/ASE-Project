@@ -86,6 +86,9 @@ class PlayersDb:
     def __init__(self):
         self.updated = None
 
+    def select(self, table, **filters):
+        return []  # an empty collection: the profile answer counts the monsters
+
     def update(self, table, row_id, values):
         self.updated = values
         return {

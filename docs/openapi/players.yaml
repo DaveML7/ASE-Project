@@ -69,7 +69,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProfileUpdated'
+                $ref: '#/components/schemas/Profile'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -288,6 +288,10 @@ paths:
                 username:
                   type: string
                   example: ash
+                first_monster_id:
+                  type: integer
+                  minimum: 1
+                  description: Optional starter chosen at registration (US-07); one of `/internal/starter-candidates`.
       responses:
         '201':
           description: Player and starter monsters created.
@@ -323,7 +327,8 @@ paths:
       - serviceToken: []
         bearerAuth: []
       parameters:
-      - name: player_id
+      - &id001
+        name: player_id
         in: path
         required: true
         schema:
@@ -338,6 +343,72 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/CollectionEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /internal/starter-candidates:
+    get:
+      tags:
+      - Service to service
+      operationId: listStarterCandidates
+      summary: The monsters a new player may pick first (auth service only)
+      description: The auth service checks the optional `first_monster_id` of a registration against this
+        list before it creates the account (US-07).
+      security:
+      - serviceToken: []
+      responses:
+        '200':
+          description: Catalogue ids of the common monsters.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - monster_ids
+                properties:
+                  monster_ids:
+                    type: array
+                    items:
+                      type: integer
+              example:
+                monster_ids:
+                - 1
+                - 2
+                - 3
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /internal/players/{player_id}/friends:
+    get:
+      tags:
+      - Service to service
+      operationId: getFriendsOf
+      summary: A player's accepted friends, for the encounters service (duels)
+      description: 'Needs the service token AND the owner''s own user token: a duel can only be offered
+        to an accepted friend (US-27).'
+      security:
+      - serviceToken: []
+        bearerAuth: []
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: The accepted friends.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - player_id
+                  - username
+                  properties:
+                    player_id:
+                      type: string
+                      format: uuid
+                    username:
+                      type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -683,30 +754,6 @@ components:
           nullable: true
           maxLength: 40
           example: water
-    ProfileUpdated:
-      type: object
-      required:
-      - player_id
-      - username
-      - avatar
-      - faction
-      - level
-      - xp
-      properties:
-        player_id:
-          type: string
-          format: uuid
-        username:
-          type: string
-        avatar:
-          type: string
-        faction:
-          type: string
-          nullable: true
-        level:
-          type: integer
-        xp:
-          type: integer
   securitySchemes:
     bearerAuth:
       type: http

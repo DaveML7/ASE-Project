@@ -201,6 +201,8 @@ encounters service can record an encounter for any player, worth 20 or 5 XP).
 | Level | What | Where | Run by |
 | --- | --- | --- | --- |
 | Unit | Rules, validation, SQL building, policy, crypto, handlers with in-memory fakes | `tests/unit/`, tests next to the services | `python -m pytest -q` |
+| Specification | Every endpoint against its OpenAPI entry with mocked dependencies: no hidden or missing route, 401/403 without credentials, 400 for a malformed body before any database call, never a 500 when the database or a peer is down or finds nothing, documented rate limits equal to the configured ones, Postman and Locust coverage | `tests/unit/test_specification.py` | `python -m pytest -q` |
+| Code quality | No copied block of 6+ lines, a docstring on every module, class and function, size limits, pure rule modules, no SQL outside the db-manager | `tests/unit/test_code_quality.py` | `python -m pytest -q` |
 | Frontend | The page logic with a fake DOM | `tests/unit/*.cjs` | `node --test` |
 | Component | One valid and one invalid request per endpoint, on each service | `docs/postman/` | Newman |
 | Integration | The same requests through the gateway, the acceptance collection, concurrency, persistence, database isolation, query plans, request cost | `tests/integration/` | pytest with the stack up |

@@ -31,6 +31,21 @@ def _training_points(player: dict, owned: list[dict]) -> int:
     return player["level"] - 1 - sum(entry["level"] - 1 for entry in owned)
 
 
+def _profile_view(player: dict) -> dict:
+    """The profile as every route returns it: identity, appearance, progress and training points."""
+    owned = db.select("player_monsters", player_id=player["id"], order_by="id", limit=500)
+    return {
+        "player_id": player["id"],
+        "username": player["username"],
+        "avatar": player["avatar"],
+        "faction": player["faction"],
+        "level": player["level"],
+        "xp": player["xp"],
+        "monsters_owned": len(owned),
+        "training_points": _training_points(player, owned),
+    }
+
+
 def _collection(player_id: str) -> list[dict]:
     """Player monsters joined with the (cached) catalogue."""
     owned = db.select("player_monsters", player_id=player_id, order_by="id", limit=500)
@@ -88,17 +103,7 @@ def profile():
     player = db.get("players", g.player_id)
     if player is None:
         return error(404, "player profile not found")
-    owned = db.select("player_monsters", player_id=g.player_id, order_by="id", limit=500)
-    return jsonify(
-        player_id=player["id"],
-        username=player["username"],
-        avatar=player["avatar"],
-        faction=player["faction"],
-        level=player["level"],
-        xp=player["xp"],
-        monsters_owned=len(owned),
-        training_points=_training_points(player, owned),
-    )
+    return jsonify(_profile_view(player))
 
 
 @app.patch("/players/me")
@@ -122,14 +127,7 @@ def update_profile(body):
     player = db.update("players", g.player_id, changes)
     if player is None:
         return error(404, "player profile not found")
-    return jsonify(
-        player_id=player["id"],
-        username=player["username"],
-        avatar=player["avatar"],
-        faction=player["faction"],
-        level=player["level"],
-        xp=player["xp"],
-    )
+    return jsonify(_profile_view(player))
 
 
 @app.get("/players/me/monsters")
@@ -139,14 +137,18 @@ def collection():
     return jsonify(_collection(g.player_id))
 
 
-@app.patch("/players/me/monsters/<id:monster_id>")
-@require_jwt
-@owned_resource(
+# One of the caller's own monsters (404 for a missing one and for somebody else's).
+my_monster = owned_resource(
     lambda monster_id: db.get("player_monsters", monster_id),
     not_found="monster not found",
     key="monster",
 )
-@with_json_body
+
+
+@app.patch("/players/me/monsters/<id:monster_id>")
+@require_jwt
+@with_json_body  # a malformed body is refused before the database is read
+@my_monster
 def customize_monster(body, monster):
     """PATCH /players/me/monsters/<id>: give one of the caller's monsters a nickname (US-13)."""
     if set(body) != {"nickname"}:
@@ -164,11 +166,7 @@ def customize_monster(body, monster):
 
 @app.post("/players/me/monsters/<id:monster_id>/train")
 @require_jwt
-@owned_resource(
-    lambda monster_id: db.get("player_monsters", monster_id),
-    not_found="monster not found",
-    key="monster",
-)
+@my_monster
 def train_monster(monster):
     """POST /players/me/monsters/<id>/train: spend a training point to raise the monster's level."""
     try:

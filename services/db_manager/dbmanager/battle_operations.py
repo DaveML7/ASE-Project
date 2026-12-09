@@ -32,30 +32,33 @@ def open_battle(cursor, values: dict) -> dict:
 
 def advance_battle(cursor, battle_id: int, player_id: str, turn: int, state: dict) -> dict:
     """Save the state after an action, if the battle is open and still at `turn`."""
-    cursor.execute(
-        sql.SQL(
-            "UPDATE {} SET turn = turn + 1, state = %s, updated_at = now() "
-            "WHERE id = %s AND player_id = %s AND status = 'open' AND turn = %s RETURNING *"
-        ).format(table_ref("battles")),
-        [Json(state), battle_id, player_id, turn],
-    )
-    row = cursor.fetchone()
-    if row is None:
-        abort(409, "the battle changed or is no longer open")
-    return dict(row)
+    return _update_open_battle(cursor, "", [Json(state)], battle_id, player_id, turn)
 
 
 def close_battle(
     cursor, battle_id: int, player_id: str, turn: int, state: dict, encounter_id: int
 ) -> dict:
     """Finish a battle with its final state and the encounter that holds the result."""
+    return _update_open_battle(
+        cursor,
+        "status = 'finished', encounter_id = %s, ",
+        [encounter_id, Json(state)],
+        battle_id,
+        player_id,
+        turn,
+    )
+
+
+def _update_open_battle(cursor, extra_set: str, values: list, battle_id, player_id, turn) -> dict:
+    """Compare and set: move an open battle of `player_id` from `turn` to the next one, with the
+    new state and the `extra_set` assignments (fixed SQL text, never user input). A battle that is
+    no longer open or has moved on is a 409."""
     cursor.execute(
         sql.SQL(
-            "UPDATE {} SET status = 'finished', turn = turn + 1, state = %s, encounter_id = %s, "
-            "updated_at = now() WHERE id = %s AND player_id = %s AND status = 'open' "
-            "AND turn = %s RETURNING *"
-        ).format(table_ref("battles")),
-        [Json(state), encounter_id, battle_id, player_id, turn],
+            "UPDATE {} SET {}turn = turn + 1, state = %s, updated_at = now() "
+            "WHERE id = %s AND player_id = %s AND status = 'open' AND turn = %s RETURNING *"
+        ).format(table_ref("battles"), sql.SQL(extra_set)),
+        [*values, battle_id, player_id, turn],
     )
     row = cursor.fetchone()
     if row is None:

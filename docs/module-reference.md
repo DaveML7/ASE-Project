@@ -371,6 +371,7 @@ players: profile, saved progress, the personal collection, the starter choice, m
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_training_points(player, owned)` | Unspent training points: one per player level above 1, one spent per monster level above 1 (the db-manager applies the same rule when it trains a monster, under a lock). |
+| function | `_profile_view(player)` | The profile as every route returns it: identity, appearance, progress and training points. |
 | function | `_collection(player_id)` | Player monsters joined with the (cached) catalogue. |
 | route | `POST /internal/players` | POST /internal/players (auth only): create the player and the starter monsters. |
 | route | `GET /internal/starter-candidates` | GET /internal/starter-candidates (auth only): the monsters a new player may pick first. |
@@ -478,6 +479,7 @@ encounters: browse, start and read encounters (US-17..US-20), play them action b
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_public(encounter)` | The fields of an encounter a client may see. |
+| function | `_team_and_template()` | Read `team_id` and `template_id` from the body and load both: `((team, template, wild), None)`, or `((None, None, None), failure)` with an error answer ready to send. |
 | route | `GET /encounters` | The encounter templates, each with its wild monster. |
 | function | `_resolve(team, template, wild)` | One attempt at resolving and saving the encounter (see `resolve_and_save`). |
 | route | `POST /encounters` | POST /encounters: resolve an encounter for one of the caller's teams and save the result. |
@@ -532,6 +534,8 @@ Friendly duels without any HTTP routing (US-27): challenge a friend, answer, dec
 | function | `challenge(db, call_service, player_id, username, friend_id, team_id)` | Challenge a friend with one of the caller's teams: `(view, None)` or `(None, failure)`. |
 | function | `answer(db, call_service, player_id, row, team_id)` | Accept a challenge with one of the caller's teams: the duel is fought and settled. |
 | function | `decline(db, player_id, row)` | Decline a challenge (the challenged player) or cancel it (the challenger). |
+| function | `_team_members(call_service, token, player_id, team_id)` | `(members, None)` of one of the caller's teams, or `(None, failure)`. |
+| function | `_settle(db, player_id, row, status, winner, details)` | Settle a pending duel once; a duel someone else settled first is a 409. |
 
 #### `services/encounters/duel_rules.py`
 
@@ -539,7 +543,6 @@ The rules of a friendly duel (US-27). Pure functions.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `team_snapshot(members)` | The members of a team as stored with a duel (what the fight needs, nothing else). |
 | function | `advantage(team, opponents)` | The share of `team` whose element beats an element on the other side. |
 | function | `score(team, opponents, rng)` | One team's score against the other. |
 | function | `resolve_duel(challenger, challenged, rng)` | Who wins: `{"winner": "challenger" \| "challenged", scores, teams}`. |
@@ -550,6 +553,7 @@ What every way of fighting needs first: the player's team, the template with its
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `member_snapshot(members)` | The members of a team as stored with a result: the fields a fight uses, nothing else. |
 | function | `load_team(call_service, token, player_id, team_id)` | The caller's team (read from the teams service with the caller's own token). |
 | function | `load_template(db, template_id)` | `(template, wild monster)` of an encounter template. |
 | function | `load_members(call_service, token, player_id, team)` | `(collection, members)`: the player's whole collection and the team's monsters in slot order. A team with a monster the player no longer owns is refused (422). |
@@ -648,6 +652,7 @@ Interactive battles (US-21, US-22): open one, save an action, close it with its 
 | function | `open_battle(cursor, values)` | Open a battle for a player (an abandoned old one is closed first). |
 | function | `advance_battle(cursor, battle_id, player_id, turn, state)` | Save the state after an action, if the battle is open and still at `turn`. |
 | function | `close_battle(cursor, battle_id, player_id, turn, state, encounter_id)` | Finish a battle with its final state and the encounter that holds the result. |
+| function | `_update_open_battle(cursor, extra_set, values, battle_id, player_id, turn)` | Compare and set: move an open battle of `player_id` from `turn` to the next one, with the new state and the `extra_set` assignments (fixed SQL text, never user input). A battle that is no longer open or has moved on is a 409. |
 
 #### `services/db_manager/dbmanager/column_encryption.py`
 

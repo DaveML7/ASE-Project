@@ -55,8 +55,11 @@ def require_service(*allowed_callers: str):
     callers, so an unlisted service fails even if the code were changed."""
 
     def decorator(view):
+        """Wrap one view with the service-identity check."""
+
         @wraps(view)
         def wrapper(*args, **kwargs):
+            """Verify the service token against the caller's public key; 403 if it fails."""
             token = request.headers.get(SERVICE_HEADER, "")
             try:
                 caller = jwt.decode(token, options={"verify_signature": False}).get("iss")

@@ -54,7 +54,9 @@ def test_closing_a_battle_links_the_encounter_and_checks_the_turn():
     battle_operations.close_battle(cursor, 4, PLAYER, 2, {"turns": 3}, 9)
     sql_text, params = cursor.statements[-1]
     assert "status = 'finished'" in repr(sql_text) and "turn = %s" in repr(sql_text)
-    assert params[1:] == [9, 4, PLAYER, 2]
+    assert "encounter_id = %s" in repr(sql_text)
+    assert params[0] == 9 and params[1].adapted == {"turns": 3}
+    assert params[2:] == [4, PLAYER, 2], "same compare and set as an action"
 
 
 def test_opening_a_battle_first_abandons_an_old_one(monkeypatch):
