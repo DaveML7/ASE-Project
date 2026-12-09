@@ -448,19 +448,33 @@ moduli. La CI li rigenera e fallisce a ogni differenza, così documentazione e c
 
 ## 22. Come si verifica
 
+Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme senza bisogno dello stack:
+
+* `tests/unit/test_specification.py` carica le vere app Flask e sostituisce la rete con dei finti:
+  ogni rotta servita è documentata nell'OpenAPI (e viceversa); senza token ogni endpoint risponde
+  `401`, senza identità di servizio le rotte interne rispondono `403`; un body che non è un oggetto
+  JSON è un `400` prima di qualsiasi accesso al database; con il database o un servizio pari giù, o
+  senza dati, nessun endpoint risponde `500` ma solo uno stato documentato o `502`/`503`/`504`; i
+  limiti di frequenza documentati sono quelli applicati, e battaglie e duelli contano come incontri;
+  ogni endpoint pubblico ha in Postman un test valido (2xx) e uno non valido (4xx); Locust usa solo
+  il gateway e copre tutto il ciclo di gioco.
+* `tests/unit/test_code_quality.py` controlla che non ci siano blocchi di codice copiati (6 righe o
+  più), che ogni modulo, classe e funzione abbia la sua docstring, i limiti di dimensione, che i moduli
+  delle regole siano funzioni pure e che SQL e `psycopg2` restino nel db-manager.
+
 | Cosa | Comando | Risultato atteso |
 | --- | --- | --- |
 | Avviare tutto | `docker compose up` | otto contenitori "healthy" in esecuzione; `init` termina da solo |
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
-| Test unitari | `python -m pytest -q` | 445 passati, 105 saltati (servono lo stack) |
-| Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 550 passati |
+| Test unitari | `python -m pytest -q` | 891 passati, 105 saltati (servono lo stack) |
+| Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 996 passati |
 | Test del frontend | `node --test tests/unit/*.cjs` | 11 passati |
 | Test di componente e integrazione | `newman run ...` (vedi README) | 0 asserzioni fallite |
 | Conformità al contratto | `python tools/pentest/contract_audit.py` | 77 richieste, 0 problemi |
 | Prestazioni | `locust -f tests/locust/locustfile.py --host https://localhost:8443` | nessun errore |
 
 L'ultima verifica completa (su uno stack ricostruito da zero) ha dato: Ruff, bandit e pip-audit puliti;
-550 test Python (445 senza stack); 11 test Node; contract audit 77/77; 13 esecuzioni Newman con 0 asserzioni
+996 test Python (891 senza stack); 11 test Node; contract audit 77/77; 13 esecuzioni Newman con 0 asserzioni
 fallite; fuzzing del gateway (1128 richieste) e del db-manager (11179 richieste) con 0 errori 5xx; 158 prove black box superate; prove di concorrenza coerenti.
 
 ## 23. Limiti noti e cosa manca

@@ -421,6 +421,20 @@ def encounters_collection():
             ],
         ),
         request(
+            "duels - the challenger reads it",
+            "GET",
+            "encounters",
+            "/encounters/duels/{{duelAB}}",
+            token="tokenA",
+            tests=[
+                status(200),
+                body_check(
+                    "pending, seen from the challenger's side",
+                    "pm.expect(b.status).to.equal('pending'); pm.expect(b.role).to.equal('challenger');",
+                ),
+            ],
+        ),
+        request(
             "duels - a stranger cannot read it",
             "GET",
             "encounters",

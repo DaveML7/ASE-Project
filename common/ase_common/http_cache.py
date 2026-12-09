@@ -26,8 +26,11 @@ def cacheable(max_age: int, *, public: bool):
     `ETag`, and answered `304` when the client already holds the current version."""
 
     def decorator(view):
+        """Wrap one view with the caching headers."""
+
         @wraps(view)
         def wrapper(*args, **kwargs):
+            """Send the view's data as JSON with an ETag; 304 when the client's copy is current."""
             result = view(*args, **kwargs)
             if isinstance(result, (tuple, Response)):  # a ready answer (an error): not cacheable
                 return result

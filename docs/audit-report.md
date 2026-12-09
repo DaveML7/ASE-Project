@@ -75,7 +75,7 @@ log), RFC 6749 section 5.1 (token answers carry `Cache-Control: no-store` and `P
 | 14 | Token answers lacked `Pragma: no-cache` (RFC 6749 5.1) and the gateway would have dropped it | added in auth, forwarded by the gateway, checked by `contract_audit.py` |
 | 15 | A local Trivy scan found libzstd1 (CVE-2026-124851) next to zlib1g: the Dockerfiles upgraded one package by name | `apt-get upgrade` of every installed package in the service and init images |
 
-Battery run on a stack rebuilt from scratch: Ruff, bandit and pip-audit clean; 550 pytest (445 without the stack); 13 Newman
+Battery run on a stack rebuilt from scratch: Ruff, bandit and pip-audit clean; 996 pytest (891 without the stack); 13 Newman
 runs with 0 failed assertions; contract audit 77/77; gateway fuzz (1128 requests) and db-manager
 fuzz (11179 requests) with 0 server errors; black-box 158/158; business-logic and race scripts clean.
 Error answers are generic (`unexpected error`, `persistence layer unavailable`); stack traces,

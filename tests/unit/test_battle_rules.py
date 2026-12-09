@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[2] / "services" / "encounters"))
 import battle_rules as rules  # noqa: E402 - needs the path above
 import duel_rules  # noqa: E402
+import encounter_inputs  # noqa: E402
 
 
 class Roll:
@@ -164,7 +165,7 @@ def test_the_stronger_team_wins_a_duel_and_a_tie_goes_to_the_challenger():
 
 
 def test_a_snapshot_keeps_only_what_the_fight_needs():
-    assert "secret" not in duel_rules.team_snapshot(side(10))[0]
+    assert "secret" not in encounter_inputs.member_snapshot(side(10))[0]
 
 
 def test_element_advantage_counts_the_share_of_the_team_that_beats_the_other_side():

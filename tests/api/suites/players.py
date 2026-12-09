@@ -3,8 +3,10 @@
 from .dsl import (
     body_check,
     collection,
+    create_team,
     folder,
     no_token,
+    read_collection,
     register,
     request,
     save,
@@ -237,6 +239,46 @@ def players_collection():
             tests=[status(404)],
         ),
         no_token("train - missing token", "POST", "players", "/players/me/monsters/1/train"),
+        read_collection("A", "tokenA", "pmA"),
+        create_team("A", "tokenA", "pmA", "teamA"),
+        request(
+            "train - setup: play an encounter",
+            "POST",
+            "encounters",
+            "/encounters",
+            token="tokenA",
+            body='{"team_id":{{teamA}},"template_id":1}',
+            tests=[status(201)],
+        ),
+        request(
+            "train - setup: play again until the player has a training point",
+            "GET",
+            "players",
+            "/players/me",
+            token="tokenA",
+            tests=[
+                status(200),
+                # a win gives 20 XP and a loss 5, level 2 needs 100: at most 20 encounters
+                "const rounds = Number(pm.collectionVariables.get('trainRounds') || 0) + 1;"
+                " pm.collectionVariables.set('trainRounds', rounds);"
+                " if (pm.response.json().training_points < 1 && rounds < 25)"
+                " { postman.setNextRequest('train - setup: play an encounter'); }",
+            ],
+        ),
+        request(
+            "train - spend a point (US-13)",
+            "POST",
+            "players",
+            "/players/me/monsters/{{pmA1}}/train",
+            token="tokenA",
+            tests=[
+                status(200),
+                body_check(
+                    "the monster gained a level and the point is spent",
+                    "pm.expect(b.level).to.equal(2); pm.expect(b.training_points).to.be.at.least(0);",
+                ),
+            ],
+        ),
         request(
             "friends - none at the start (US-26)",
             "GET",

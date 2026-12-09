@@ -95,6 +95,8 @@ def login():
     An unknown user gets the same answer, and costs the same hash check, as a wrong password.
     """
     username, password = _credentials_body()
+    if not username or not password:
+        return error(400, "username and password are required")  # RFC 6749: invalid_request
     # A name that cannot exist (wrong shape, oversized, NUL) never reaches the database; it
     # still pays for one hash check below, so the answer and the cost stay the same.
     rows = (

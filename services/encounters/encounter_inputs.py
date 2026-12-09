@@ -4,6 +4,23 @@ an error answer ready to send (never an exception for a client mistake)."""
 
 from ase_common import error
 
+# What a fight needs of a team member, and what is stored of it (encounter snapshot, duel team).
+MEMBER_FIELDS = (
+    "player_monster_id",
+    "monster_id",
+    "name",
+    "element",
+    "level",
+    "attack",
+    "defence",
+    "hp",
+)
+
+
+def member_snapshot(members: list[dict]) -> list[dict]:
+    """The members of a team as stored with a result: the fields a fight uses, nothing else."""
+    return [{key: member[key] for key in MEMBER_FIELDS} for member in members]
+
 
 def load_team(call_service, token: str, player_id: str, team_id: int):
     """The caller's team (read from the teams service with the caller's own token)."""

@@ -74,6 +74,13 @@ FORBIDDEN = {
     },
 }
 
+PLAYER_ID = {
+    "name": "player_id",
+    "in": "path",
+    "required": True,
+    "schema": {"type": "string", "format": "uuid"},
+}
+
 INTERNAL = {
     "players": {
         "/internal/players": {
@@ -95,6 +102,12 @@ INTERNAL = {
                                 "properties": {
                                     "player_id": {"type": "string", "format": "uuid"},
                                     "username": {"type": "string", "example": "ash"},
+                                    "first_monster_id": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "Optional starter chosen at registration "
+                                        "(US-07); one of `/internal/starter-candidates`.",
+                                    },
                                 },
                             }
                         }
@@ -136,14 +149,7 @@ INTERNAL = {
                 "description": "Needs the service token AND the owner's own user token: a "
                 "service can only read the data of a player whose token it holds.",
                 "security": [{"serviceToken": [], "bearerAuth": []}],
-                "parameters": [
-                    {
-                        "name": "player_id",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"type": "string", "format": "uuid"},
-                    }
-                ],
+                "parameters": [PLAYER_ID],
                 "responses": {
                     "200": {
                         "description": "The collection.",
@@ -152,6 +158,70 @@ INTERNAL = {
                                 "schema": {
                                     "type": "array",
                                     "items": {"$ref": "#/components/schemas/CollectionEntry"},
+                                }
+                            }
+                        },
+                    },
+                    "401": {"$ref": "#/components/responses/Unauthorized"},
+                    "403": {"$ref": "#/components/responses/Forbidden"},
+                },
+            }
+        },
+        "/internal/starter-candidates": {
+            "get": {
+                "tags": ["Service to service"],
+                "operationId": "listStarterCandidates",
+                "summary": "The monsters a new player may pick first (auth service only)",
+                "description": "The auth service checks the optional `first_monster_id` of a "
+                "registration against this list before it creates the account (US-07).",
+                "security": [{"serviceToken": []}],
+                "responses": {
+                    "200": {
+                        "description": "Catalogue ids of the common monsters.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["monster_ids"],
+                                    "properties": {
+                                        "monster_ids": {
+                                            "type": "array",
+                                            "items": {"type": "integer"},
+                                        }
+                                    },
+                                },
+                                "example": {"monster_ids": [1, 2, 3]},
+                            }
+                        },
+                    },
+                    "403": {"$ref": "#/components/responses/Forbidden"},
+                },
+            }
+        },
+        "/internal/players/{player_id}/friends": {
+            "get": {
+                "tags": ["Service to service"],
+                "operationId": "getFriendsOf",
+                "summary": "A player's accepted friends, for the encounters service (duels)",
+                "description": "Needs the service token AND the owner's own user token: a duel "
+                "can only be offered to an accepted friend (US-27).",
+                "security": [{"serviceToken": [], "bearerAuth": []}],
+                "parameters": [PLAYER_ID],
+                "responses": {
+                    "200": {
+                        "description": "The accepted friends.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["player_id", "username"],
+                                        "properties": {
+                                            "player_id": {"type": "string", "format": "uuid"},
+                                            "username": {"type": "string"},
+                                        },
+                                    },
                                 }
                             }
                         },

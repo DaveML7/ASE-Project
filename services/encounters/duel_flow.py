@@ -6,10 +6,11 @@ settled once; it gives no experience and no reward.
 """
 
 from ase_common import DbError, bearer_token, error
-from duel_rules import MAX_PENDING_PER_PLAYER, resolve_duel, team_snapshot
-from encounter_inputs import load_members, load_team
+from duel_rules import MAX_PENDING_PER_PLAYER, resolve_duel
+from encounter_inputs import load_members, load_team, member_snapshot
 
 LIST_LIMIT = 50
+NOT_PENDING = "the duel is no longer pending"
 
 
 def duel_view(row: dict, me: str) -> dict:
@@ -53,10 +54,7 @@ def challenge(db, call_service, player_id: str, username: str, friend_id: str, t
     friend = next((f for f in friends.json() if f["player_id"] == friend_id), None)
     if friend is None:
         return None, error(403, "you can only challenge a friend")
-    team, failure = load_team(call_service, token, player_id, team_id)
-    if failure is not None:
-        return None, failure
-    _, members, failure = load_members(call_service, token, player_id, team)
+    members, failure = _team_members(call_service, token, player_id, team_id)
     if failure is not None:
         return None, failure
     if db.count("duels", challenger_id=player_id, status="pending") >= MAX_PENDING_PER_PLAYER:
@@ -69,7 +67,7 @@ def challenge(db, call_service, player_id: str, username: str, friend_id: str, t
                 "challenged_id": friend_id,
                 "challenger_name": username,
                 "challenged_name": friend["username"],
-                "challenger_team": team_snapshot(members),
+                "challenger_team": member_snapshot(members),
             },
         )
     except DbError as exc:
@@ -86,33 +84,38 @@ def answer(db, call_service, player_id: str, row: dict, team_id: int):
     if str(row["challenged_id"]) != player_id:
         return None, error(403, "only the challenged player can accept")
     if row["status"] != "pending":
-        return None, error(409, "the duel is no longer pending")
+        return None, error(409, NOT_PENDING)
     token = bearer_token()
-    team, failure = load_team(call_service, token, player_id, team_id)
+    members, failure = _team_members(call_service, token, player_id, team_id)
     if failure is not None:
         return None, failure
-    _, members, failure = load_members(call_service, token, player_id, team)
-    if failure is not None:
-        return None, failure
-    result = resolve_duel(row["challenger_team"], team_snapshot(members))
+    result = resolve_duel(row["challenger_team"], member_snapshot(members))
     winner = row["challenger_id" if result["winner"] == "challenger" else "challenged_id"]
-    try:
-        settled = db.settle_duel(row["id"], player_id, "resolved", str(winner), result)
-    except DbError as exc:
-        if exc.status_code == 409:
-            return None, error(409, "the duel is no longer pending")
-        raise
-    return duel_view(settled, player_id), None
+    return _settle(db, player_id, row, "resolved", str(winner), result)
 
 
 def decline(db, player_id: str, row: dict):
     """Decline a challenge (the challenged player) or cancel it (the challenger)."""
     if row["status"] != "pending":
-        return None, error(409, "the duel is no longer pending")
+        return None, error(409, NOT_PENDING)
+    return _settle(db, player_id, row, "declined")
+
+
+def _team_members(call_service, token: str, player_id: str, team_id: int):
+    """`(members, None)` of one of the caller's teams, or `(None, failure)`."""
+    team, failure = load_team(call_service, token, player_id, team_id)
+    if failure is not None:
+        return None, failure
+    _, members, failure = load_members(call_service, token, player_id, team)
+    return members, failure
+
+
+def _settle(db, player_id: str, row: dict, status: str, winner=None, details=None):
+    """Settle a pending duel once; a duel someone else settled first is a 409."""
     try:
-        settled = db.settle_duel(row["id"], player_id, "declined")
+        settled = db.settle_duel(row["id"], player_id, status, winner, details)
     except DbError as exc:
         if exc.status_code == 409:
-            return None, error(409, "the duel is no longer pending")
+            return None, error(409, NOT_PENDING)
         raise
     return duel_view(settled, player_id), None

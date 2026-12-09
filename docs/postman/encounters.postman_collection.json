@@ -2284,6 +2284,46 @@
           }
         },
         {
+          "name": "duels - the challenger reads it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"pending, seen from the challenger's side\", function () { const b = pm.response.json(); pm.expect(b.status).to.equal('pending'); pm.expect(b.role).to.equal('challenger'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
+              "host": [
+                "{{encounters_url}}"
+              ],
+              "path": [
+                "encounters",
+                "duels",
+                "{{duelAB}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "duels - a stranger cannot read it",
           "event": [
             {

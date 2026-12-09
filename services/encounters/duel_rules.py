@@ -13,23 +13,8 @@ import random
 
 from encounter_rules import ELEMENT_BONUS, ELEMENT_STRONG_AGAINST, ROLL_RANGE, team_power
 
-MEMBER_FIELDS = (
-    "player_monster_id",
-    "monster_id",
-    "name",
-    "element",
-    "level",
-    "attack",
-    "defence",
-    "hp",
-)
 MAX_PENDING_PER_PLAYER = 10
 _RNG = random.SystemRandom()
-
-
-def team_snapshot(members: list[dict]) -> list[dict]:
-    """The members of a team as stored with a duel (what the fight needs, nothing else)."""
-    return [{key: member[key] for key in MEMBER_FIELDS} for member in members]
 
 
 def advantage(team: list[dict], opponents: list[dict]) -> float:

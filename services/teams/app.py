@@ -72,8 +72,8 @@ def get_team(team):
 
 @app.put("/teams/<id:team_id>")
 @require_jwt
+@with_json_body  # a malformed body is refused before the database is read
 @my_team
-@with_json_body
 def update_team(team, body):
     """PUT /teams/<id>: rename a team and replace its members."""
     member_ids, failure = _checked_members(body)

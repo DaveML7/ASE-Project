@@ -20,9 +20,12 @@ def db_endpoint(action: str):
     """Only known services, and only for the table/operation their role allows."""
 
     def decorator(view):
+        """Wrap one table route with the service check and the table/action authorisation."""
+
         @require_service(*CALLERS)
         @wraps(view)
         def wrapper(table, *args, **kwargs):
+            """403 unless the calling service's role may do `action` on `table`, else run the view."""
             authorize(g.caller, table, action)
             return view(table, *args, **kwargs)
 
