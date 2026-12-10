@@ -147,6 +147,16 @@
       .bar.threshold > span { background: var(--muted); }
       .ticket-foot { color: var(--bone); }
       .ticket-advice { margin-top: 0.4rem; color: var(--muted); }
+      .ticket-team { margin-bottom: 0.4rem; color: var(--muted); font-size: 0.92rem; }
+      .opponent { display: grid; gap: 0.6rem; margin-top: 1rem; }
+      @media (min-width: 52rem) { .opponent { grid-template-columns: 1fr 19rem; align-items: center; } }
+      .opponent-intro { color: var(--muted); }
+      .opponent-intro b { color: var(--bone); }
+      .team-check { grid-column: 1 / -1; margin-top: 0.4rem; font-size: 0.88rem; }
+      .team-check.ok { color: var(--win); }
+      .team-check.bad { color: var(--loss); }
+      button.link { justify-self: start; grid-column: 1 / -1; margin-top: 0.35rem; }
+      .history-more { grid-column: 1 / -1; display: grid; gap: 0.2rem; margin-top: 0.5rem; padding: 0.6rem 0.75rem; border-radius: 0.5rem; background: var(--ink); font-size: 0.9rem; }
 
       /* teams */
       .team-list, .history-list { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
@@ -331,6 +341,7 @@
               </div>
               <button id="start-encounter" type="button" class="primary big">Start encounter</button>
             </div>
+            <div id="opponent" class="opponent" aria-live="polite"></div>
           </section>
           <section id="result-section" hidden aria-live="polite">
             <div id="encounter-result"></div>

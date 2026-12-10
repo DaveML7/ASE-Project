@@ -113,3 +113,10 @@ def test_the_profile_counts_the_unspent_training_points(players):
     players.db_mock.select.return_value = [{"level": 2}, {"level": 1}, {"level": 1}]
     me = players.client.get("/players/me", headers=header()).json
     assert me["training_points"] == 4 - 1 - 1 and me["monsters_owned"] == 3
+    assert (me["level_start_xp"], me["next_level_xp"]) == (300, 400)  # level 4: from 300 to 400
+
+
+def test_the_next_level_rule_is_the_one_the_database_applies(players):
+    """next_level_xp must follow the generated column, never drift from it."""
+    schema = (SERVICE.parents[2] / "db" / "schema" / "players.sql").read_text()
+    assert f"GENERATED ALWAYS AS (1 + xp / {players.XP_PER_LEVEL})" in schema

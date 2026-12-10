@@ -117,7 +117,7 @@ async function loadCatalogue() {
   setStatMaxima(cache.catalogue);
   renderCatalogue();
   $("first-monster").replaceChildren(
-    new Option("Let the game choose (three fire monsters)", ""),
+    new Option("Let the game choose", ""),
     ...cache.catalogue
       .filter((monster) => monster.rarity === "common")
       .map((monster) => new Option(`${monster.name} (${monster.element})`, monster.id)),
@@ -134,6 +134,13 @@ async function loadStatic() {
         new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of 5`, e.id),
     ),
   );
+  drawOpponent();
+}
+
+// Show the chosen opponent: what the encounter is and the wild monster's characteristics.
+function drawOpponent() {
+  const chosen = cache.templates?.find((t) => String(t.id) === String($("encounter-select").value)) ?? cache.templates?.[0];
+  $("opponent").replaceChildren(...(chosen ? renderOpponent(chosen) : []));
 }
 
 // Fetch and show the profile: level, experience, collection size, training points.
@@ -160,10 +167,17 @@ async function loadCollection() {
 const TEAM_MAX = 3;
 const teamDraft = { id: null, members: new Set() };
 let confirmingDelete = null; // the team whose Delete button now says "Confirm delete"
+const teamChecks = new Map(); // team id -> the server's answer to "does it follow the rules?"
 
 // Draw the team list and the team choice of the encounter console (keeping the chosen team).
 function drawTeams() {
-  const actions = (team) => ({ onEdit: openTeamForm, onDelete: deleteTeam, confirming: confirmingDelete === team.id });
+  const actions = (team) => ({
+    onEdit: openTeamForm,
+    onDelete: deleteTeam,
+    onCheck: checkTeam,
+    confirming: confirmingDelete === team.id,
+    check: teamChecks.get(team.id),
+  });
   $("teams").replaceChildren(
     ...(cache.teams.length
       ? cache.teams.map((team) => renderTeam(team, cache.collection, actions(team)))
@@ -181,6 +195,7 @@ function drawTeams() {
 // Fetch and show the teams with the names of their members.
 async function loadTeams() {
   cache.teams = await api("/teams");
+  teamChecks.clear(); // a team may have changed: an old answer no longer holds
   drawTeams();
 }
 
@@ -250,6 +265,16 @@ async function saveTeam() {
     $("team-error").textContent = error.violations.length
       ? `${error.message} ${error.violations.join(" ")}`
       : error.message;
+  }
+}
+
+// Ask the server whether a team follows the game rules (US-16) and show the answer under it.
+async function checkTeam(team) {
+  try {
+    teamChecks.set(team.id, await api(`/teams/${team.id}/validate`, { method: "POST" }));
+    drawTeams();
+  } catch (error) {
+    status(error.message);
   }
 }
 
@@ -363,6 +388,7 @@ $("team-form").addEventListener("submit", (event) => {
   once("save-team", saveTeam)();
 });
 $("start-encounter").addEventListener("click", once("start-encounter", startEncounter));
+$("encounter-select").addEventListener("change", drawOpponent);
 $("history-size").addEventListener("change", (event) => {
   once("history-size", () => setHistoryLimit(Number(event.target.value)))();
 });

@@ -39,7 +39,7 @@ async function loadHistory(page = 0) {
     historyCursors = historyCursors.slice(0, page + 1);
     if (historyBefore) historyCursors.push(historyBefore);
     if (history.length) {
-      $("history").replaceChildren(...history.map(renderHistoryEntry));
+      $("history").replaceChildren(...history.map((entry) => renderHistoryEntry(entry, toggleHistoryDetail)));
     } else {
       $("history").replaceChildren(
         el("li", "empty", page ? "No older encounters." : "No encounters yet. Pick a team and an opponent above."),
@@ -59,4 +59,21 @@ async function loadHistory(page = 0) {
 function setHistoryLimit(limit) {
   historyLimit = limit;
   return loadHistory(0);
+}
+
+// Open the full record of a past encounter under its row (fetched once), or hide it again.
+async function toggleHistoryDetail(entry, row, button) {
+  if (!row.detail) {
+    try {
+      row.detail = renderHistoryDetail(await api(`/history/${entry.id}`));
+    } catch (error) {
+      status(error.message);
+      return;
+    }
+    row.detail.hidden = true;
+    row.append(row.detail);
+  }
+  row.detail.hidden = !row.detail.hidden;
+  button.textContent = row.detail.hidden ? "Details" : "Hide details";
+  button.setAttribute?.("aria-expanded", String(!row.detail.hidden));
 }

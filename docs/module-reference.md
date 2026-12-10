@@ -1113,6 +1113,7 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `renderCatalogue()` | Draw the catalogue, only the monsters of the chosen element (a view filter, nothing is asked to the server). |
 | function | `loadCatalogue()` | Fetch the public catalogue and draw it (works when signed out). The common monsters are the ones a new player may choose as the first. |
 | function | `loadStatic()` | Fetch the encounter templates once: they do not change while playing. |
+| function | `drawOpponent()` | Show the chosen opponent: what the encounter is and the wild monster's characteristics. |
 | function | `loadProfile()` | Fetch and show the profile: level, experience, collection size, training points. |
 | function | `drawCollection()` | Draw the player's own monsters, each with its training action. |
 | function | `loadCollection()` | Fetch and show the player's own monsters. |
@@ -1123,6 +1124,7 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `openTeamForm(team = null)` | Open the team form, empty for a new team or filled with an existing one. |
 | function | `closeTeamForm()` | Close the team form without saving. |
 | function | `saveTeam()` | Create the team, or save the changes to the one being edited. |
+| function | `checkTeam(team)` | Ask the server whether a team follows the game rules (US-16) and show the answer under it. |
 | function | `deleteTeam(team)` | Delete a team: the first click asks for confirmation on the same button, the second deletes. |
 | function | `trainMonster(monster, button)` | ---- training: spend a training point to raise one monster by a level |
 | function | `refresh({ profile = false, collection = false, teams = false, history = false } = {})` | Reload only what an action can have changed (a request costs time, bandwidth and server work). |
@@ -1139,6 +1141,7 @@ The encounter history panel: newest first, 5 or 10 per page, pages back and fort
 | function | `clearHistory()` | Empty the history list and forget its position. |
 | function | `loadHistory(page = 0)` | Fetch one page of the history (0 is the newest) and show it in place of the current one. |
 | function | `setHistoryLimit(limit)` | Show 5 or 10 encounters per page, starting again from the newest. |
+| function | `toggleHistoryDetail(entry, row, button)` | Open the full record of a past encounter under its row (fetched once), or hide it again. |
 
 #### `frontend/views.js`
 
@@ -1155,7 +1158,10 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `renderProfile(profile)` | The player's card: name, level, progress to the next level and unspent training points. |
 | function | `renderTeam(team, collection, actions)` | A team with the names of its members (the collection is already on the page) and, when `actions` is given, its Edit and Delete buttons. Delete asks once more on the same button. |
 | function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |
-| function | `renderHistoryEntry(entry)` | One past encounter: number, outcome, opponent, when, team and reward. |
+| function | `renderOpponent(template)` | The chosen opponent: the template's story and difficulty, and the wild monster's plate. |
+| function | `teamLine(team)` | Who fought: the team members as they were in the encounter (a snapshot, kept even if the team changed later). |
+| function | `renderHistoryDetail(entry)` | The full record of a past encounter (US-24): team, opponent, figures, experience and reward. |
+| function | `renderHistoryEntry(entry, onDetails)` | One past encounter: number, outcome, opponent, when, team and reward; `onDetails` adds the button that opens its full record. |
 | function | `renderResult(encounter)` | The battle report: your team's score against what the wild monster demands. |
 
 ## Other files

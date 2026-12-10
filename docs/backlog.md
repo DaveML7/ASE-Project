@@ -272,13 +272,13 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (red)* - **Done**
 
-- Given the backend is running, When I open the static frontend (outside Docker), Then I can register (choosing the first monster), log in, browse the catalogue, see my collection, train a monster, create, edit and delete a team, start an encounter and read my history 5 or 10 at a time.
+- Given the backend is running, When I open the static frontend (outside Docker), Then I can register (choosing the first monster), log in, browse the catalogue, see my collection, train a monster, create, edit, check and delete a team, see an opponent's characteristics, start an encounter, read the battle report with my team, read my history 5 or 10 at a time and open the details of a past encounter.
 - Given a wrong login, a taken username, a too short password, a team the rules refuse or an unreachable server, When it happens, Then the page says what went wrong and how to fix it, next to the field or form concerned.
 - Given the frontend, When it runs, Then it only calls the gateway over HTTPS and contains no game logic.
 
 - **Dependencies:** US-02
 - **Implemented by:** frontend/ (static HTML/JS, own container or http.server)
-- **Verified by:** Node tests frontend_flow and frontend_history; every call goes through the same endpoints covered by the integration collections
+- **Verified by:** Node tests frontend_flow and frontend_history; a browser walkthrough of every mandatory story; every call goes through the same endpoints covered by the integration collections
 
 ### US-04 - Choose or update my player name and avatar
 

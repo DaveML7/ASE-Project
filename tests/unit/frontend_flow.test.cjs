@@ -65,7 +65,7 @@ const encounter = (reward) => ({
 });
 
 const routes = (reward) => ({
-  "/players/me": { username: "ash", level: 1, xp: 20, monsters_owned: 4, training_points: 0 },
+  "/players/me": { username: "ash", level: 1, xp: 20, monsters_owned: 4, training_points: 0, level_start_xp: 0, next_level_xp: 100 },
   "/players/me/monsters": [monster(1), monster(2), monster(3), monster(4, "water")],
   "/monsters": [monster(1), monster(2)],
   "/teams": [{ id: 4, name: "A", member_ids: [1, 2, 3], max_size: 3 }],
@@ -167,7 +167,7 @@ test("deleting a team asks once more on the same button", async () => {
   const { context, element, requests, ready } = browser(data);
   await ready();
   requests.length = 0;
-  const deleteButton = () => element("teams").children[0].children[3].children[1];
+  const deleteButton = () => element("teams").children[0].children[3].children[2];
   assert.equal(deleteButton().textContent, "Delete");
   await deleteButton().handlers.click();
   assert.equal(requests.length, 0, "the first click only asks");
@@ -179,7 +179,7 @@ test("deleting a team asks once more on the same button", async () => {
 
 test("training spends a point and reloads the profile and the collection", async () => {
   const data = { ...routes(false), "POST /players/me/monsters/2/train": { player_monster_id: 2, level: 2 } };
-  data["/players/me"] = { ...data["/players/me"], level: 2, xp: 120, training_points: 1 };
+  data["/players/me"] = { ...data["/players/me"], level: 2, xp: 120, training_points: 1, level_start_xp: 100, next_level_xp: 200 };
   const { context, element, requests, ready } = browser(data);
   await ready();
   assert.match(element("profile").textContent, /1 training point to spend/);
@@ -300,4 +300,67 @@ test("a team row names its members from the collection already on the page", asy
   );
   assert.match(row.textContent, /Cinderpup \(level 1\), #9/);
   assert.match(row.textContent, /2 of 3/);
+});
+
+test("checking a team asks the server and shows its answer under the team", async () => {
+  const data = { ...routes(false), "POST /teams/4/validate": { valid: false, violations: ["monster 3 is not yours"], member_ids: [1, 2, 3] } };
+  const { element, requests, ready } = browser(data);
+  await ready();
+  requests.length = 0;
+  const check = element("teams").children[0].children[3].children[1];
+  assert.equal(check.textContent, "Check rules");
+  await check.handlers.click();
+  assert.deepEqual(requests, ["POST /teams/4/validate"]);
+  assert.match(element("teams").textContent, /Not valid: monster 3 is not yours Edit the team to fix it\./);
+});
+
+test("the chosen opponent shows its difficulty, story and wild monster", async () => {
+  const data = { ...routes(false) };
+  data["/encounters"] = [
+    { id: 1, name: "Forest", description: "A sapling blocks the way.", difficulty: 1, wild_monster: monster(7, "nature") },
+    { id: 2, name: "Deep", description: "Dark water.", difficulty: 5, wild_monster: monster(6, "water") },
+  ];
+  const { element, ready } = browser(data);
+  await ready();
+  assert.match(element("opponent").textContent, /Forest, difficulty 1 of 5\. A sapling blocks the way\./);
+  element("encounter-select").value = "2";
+  element("encounter-select").handlers.change();
+  assert.match(element("opponent").textContent, /Deep, difficulty 5 of 5/);
+  assert.equal(element("opponent").children[1].dataset.element, "water");
+});
+
+test("the battle report names the team that fought", async () => {
+  const data = { ...routes(false) };
+  data["POST /encounters"] = { ...encounter(false), details: { ...encounter(false).details, team: [{ name: "Pyrelisk", level: 2, attack: 30 }] } };
+  const { context, element, ready } = browser(data);
+  await ready();
+  element("team-select").value = "4";
+  await vm.runInContext("startEncounter()", context);
+  assert.match(element("encounter-result").textContent, /Your team: Pyrelisk \(level 2, attack 30\)\. Team power 70/);
+});
+
+test("a past encounter opens its full record once and closes again", async () => {
+  const data = { ...routes(false) };
+  data["/history"] = [{ id: 7, outcome: "loss", summary: { wild_monster: "Dewlet", team: ["M1"], reward: null } }];
+  data["/history/7"] = {
+    id: 7,
+    details: {
+      template: "River", difficulty: 2, xp_gained: 5, team: [{ name: "M1", level: 1, attack: 5 }],
+      wild_monster: { name: "Dewlet", element: "water", hp: 50, defence: 9 },
+      resolution: { score: 40, threshold: 53.9, team_power: 44, element_advantage: 0 },
+    },
+  };
+  const { element, requests, ready } = browser(data);
+  await ready();
+  requests.length = 0;
+  const row = element("history").children[0];
+  const button = row.children.find((child) => child.tag === "button");
+  await button.handlers.click();
+  assert.deepEqual(requests, ["GET /history/7"]);
+  assert.match(row.textContent, /score 40 against 53\.9 needed/);
+  assert.equal(button.textContent, "Hide details");
+  await button.handlers.click();
+  assert.equal(row.detail.hidden, true);
+  assert.equal(button.textContent, "Details");
+  assert.equal(requests.length, 1, "closing and reopening does not ask again");
 });

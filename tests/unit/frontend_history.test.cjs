@@ -50,6 +50,14 @@ function browser(fetch) {
           style: {},
           className: "",
           _text: "",
+          handlers: {},
+          attributes: {},
+          addEventListener(type, handler) {
+            this.handlers[type] = handler;
+          },
+          setAttribute(name, value) {
+            this.attributes[name] = String(value);
+          },
           append(...items) {
             this.children.push(...items);
           },

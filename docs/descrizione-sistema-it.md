@@ -275,7 +275,7 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-20 Dettagli del risultato | `GET /encounters/{id}` | `services/encounters/` |
 | US-23, 24 Storico | `GET /history` (paginato a cursore) e `GET /history/{id}` | `services/history/` |
 | US-25 Protezione da manomissione e perdita | una transazione per risultato+premio+PE; incremento atomico; limiti nel database | `encounter_results.py`, `db/schema/*.sql` |
-| US-28 Interfaccia semplice | pagina statica: accesso e registrazione (con scelta del primo mostro e errori sotto i campi), collezione con allenamento, squadre da creare, modificare ed eliminare, incontri con resoconto, storico a pagine da 5 o 10 | `frontend/` |
+| US-28 Interfaccia semplice | pagina statica: accesso e registrazione (con scelta del primo mostro e errori sotto i campi), collezione con allenamento, squadre da creare, modificare, verificare rispetto alle regole ed eliminare, avversari con il mostro selvatico, incontri con resoconto e squadra, storico a pagine da 5 o 10 con il dettaglio di ogni incontro | `frontend/` |
 | US-04, US-08 (facoltative) | Avatar e fazione con `PATCH /players/me` | `services/players/` |
 | US-07 (facoltativa) Scegliere il primo mostro | `first_monster_id` alla registrazione, fra i mostri comuni | `player_creation.py` (`choose_starters`), `account_registration.py` |
 | US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome) e `POST .../train` (un livello per un punto) | `services/players/app.py`, `monster_training.py` |

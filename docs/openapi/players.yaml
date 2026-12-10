@@ -708,6 +708,8 @@ components:
       - xp
       - monsters_owned
       - training_points
+      - level_start_xp
+      - next_level_xp
       properties:
         player_id:
           type: string
@@ -740,6 +742,14 @@ components:
           description: 'Unspent training points (US-13): the player''s level - 1, minus the levels the
             player''s monsters have gained.'
           example: 1
+        level_start_xp:
+          type: integer
+          description: The experience at which the current level started.
+          example: 100
+        next_level_xp:
+          type: integer
+          description: The experience at which the next level (and its training point) starts.
+          example: 200
     ProfileUpdate:
       type: object
       minProperties: 1

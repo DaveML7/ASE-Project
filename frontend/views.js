@@ -86,13 +86,15 @@ function renderProfile(profile) {
     el("span", "", `${profile.xp} XP`),
     el("span", "", `${profile.monsters_owned} monsters`),
   );
-  // Level = 1 + XP / 100 (docs/game-rules.md): the bar shows the way to the next one.
-  const toNext = 100 - (profile.xp % 100);
+  // The server says where the current level started and where the next one begins.
+  const start = profile.level_start_xp ?? 0;
+  const next = profile.next_level_xp ?? profile.xp + 1;
+  const toNext = Math.max(0, next - profile.xp);
   const progress = el("div", "xp-bar");
   progress.setAttribute?.("role", "img");
   progress.setAttribute?.("aria-label", `${toNext} XP to level ${profile.level + 1}`);
   const fill = el("span");
-  fill.style.width = `${profile.xp % 100}%`;
+  fill.style.width = `${Math.round(((profile.xp - start) / Math.max(1, next - start)) * 100)}%`;
   progress.append(fill);
   const points = profile.training_points ?? 0;
   const training = el(
@@ -122,11 +124,26 @@ function renderTeam(team, collection, actions) {
     const edit = el("button", "small", "Edit");
     edit.type = "button";
     edit.addEventListener("click", () => actions.onEdit(team));
+    const check = el("button", "small", "Check rules");
+    check.type = "button";
+    check.addEventListener("click", () => actions.onCheck(team));
     const remove = el("button", "small danger", actions.confirming ? "Confirm delete" : "Delete");
     remove.type = "button";
     remove.addEventListener("click", () => actions.onDelete(team, remove));
-    buttons.append(edit, remove);
+    buttons.append(edit, check, remove);
     row.append(buttons);
+    if (actions.check) {
+      const { valid, violations } = actions.check;
+      row.append(
+        el(
+          "p",
+          valid ? "team-check ok" : "team-check bad",
+          valid
+            ? "This team follows the rules: it can start an encounter."
+            : `Not valid: ${violations.join(" ")} Edit the team to fix it.`,
+        ),
+      );
+    }
   }
   return row;
 }
@@ -152,10 +169,40 @@ function renderTeamPicker(collection, chosen, max, onToggle) {
   });
 }
 
+// The chosen opponent: the template's story and difficulty, and the wild monster's plate.
+function renderOpponent(template) {
+  const intro = el("p", "opponent-intro");
+  intro.append(el("b", "", `${template.name}, difficulty ${template.difficulty} of 5. `), template.description || "");
+  return template.wild_monster ? [intro, renderMonster(template.wild_monster)] : [intro];
+}
+
+// Who fought: the team members as they were in the encounter (a snapshot, kept even if the
+// team changed later).
+function teamLine(team) {
+  const members = team.map((m) => `${m.name} (level ${m.level ?? 1}, attack ${m.attack})`).join(", ");
+  return `Your team: ${members || "none"}.`;
+}
+
+// The full record of a past encounter (US-24): team, opponent, figures, experience and reward.
+function renderHistoryDetail(entry) {
+  const { details } = entry;
+  const wild = details.wild_monster;
+  const { score, threshold, team_power: power, element_advantage: advantage } = details.resolution;
+  const box = el("div", "history-more");
+  box.append(
+    el("p", "", `${details.template}, difficulty ${details.difficulty}, against ${wild.name} (${wild.element}, hp ${wild.hp}, defence ${wild.defence}).`),
+    el("p", "", teamLine(details.team)),
+    el("p", "", `Team power ${power}, element advantage ${Math.round((advantage ?? 0) * 100)}%: score ${score} against ${threshold} needed.`),
+    el("p", "", `+${details.xp_gained ?? 0} XP. Reward: ${details.reward?.name ?? "none"}.`),
+  );
+  return box;
+}
+
 const OUTCOME_WORDS = { win: "Won", loss: "Lost", fled: "Fled" };
 
-// One past encounter: number, outcome, opponent, when, team and reward.
-function renderHistoryEntry(entry) {
+// One past encounter: number, outcome, opponent, when, team and reward; `onDetails` adds the
+// button that opens its full record.
+function renderHistoryEntry(entry, onDetails) {
   const row = el("li", `history-entry ${entry.outcome}`);
   const { wild_monster: wild, team, reward } = entry.summary;
   const when = entry.created_at ? new Date(entry.created_at) : null;
@@ -166,6 +213,13 @@ function renderHistoryEntry(entry) {
     el("span", "history-when", when && !Number.isNaN(when.getTime()) ? when.toLocaleString() : ""),
     el("span", "history-detail", `Team: ${team.join(", ") || "none"}. Reward: ${reward || "none"}.`),
   );
+  if (onDetails) {
+    const more = el("button", "small link", "Details");
+    more.type = "button";
+    more.setAttribute?.("aria-expanded", "false");
+    more.addEventListener("click", () => onDetails(entry, row, more));
+    row.append(more);
+  }
   return row;
 }
 
@@ -203,10 +257,12 @@ function renderResult(encounter) {
 
   const reward = details.reward ? `New monster: ${details.reward.name}.` : "No new monster this time.";
   const foot = el("p", "ticket-foot", `+${progress.xp_gained} XP, now level ${progress.level}. ${reward}`);
+  const advantage = Math.round((details.resolution.element_advantage ?? 0) * 100);
+  const who = el("p", "ticket-team", `${teamLine(details.team || [])} Team power ${teamPower}, element advantage ${advantage}%.`);
   const advice = won
     ? []
     : [el("p", "ticket-advice", "To raise your score, train your monsters, put stronger ones in the team or pick an easier opponent.")];
-  $("encounter-result").replaceChildren(head, bars, foot, ...advice);
+  $("encounter-result").replaceChildren(head, bars, who, foot, ...advice);
   $("result-section").className = won ? "win" : "loss";
   $("result-section").hidden = false;
   // The bars grow from zero once the report is on screen (no animation if motion is reduced,

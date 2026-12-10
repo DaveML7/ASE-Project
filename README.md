@@ -166,9 +166,12 @@ once and accept the self-signed certificate, otherwise the browser blocks the AP
 Stop it with `docker rm -f monster-tamers-frontend`.
 
 What the page offers: log in or create an account (choosing the first monster); build teams
-from your own monsters, then edit or delete them; start an encounter and read the battle report;
-spend training points (one per player level) to raise a monster's level; browse the history
-5 or 10 encounters at a time with Newer/Older. Mistakes are explained where they happen: under
+from your own monsters, edit or delete them and ask the server whether a team follows the rules;
+see each opponent's difficulty and wild monster before starting; start an encounter and read the
+battle report (team, score, threshold, XP, reward); spend training points (one per player level) to
+raise a monster's level; browse the history 5 or 10 encounters at a time with Newer/Older and open
+the full record of any past encounter. The page holds no game rule: levels, thresholds and team
+validity all come from the API. Mistakes are explained where they happen: under
 the field (username rules, password length, a taken username), in the form (wrong credentials,
 a team the rules refuse) or in the notice at the top (no connection, too many requests).
 

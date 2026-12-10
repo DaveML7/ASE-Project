@@ -1350,7 +1350,7 @@ components:
           type: string
     Profile:
       type: object
-      required: [player_id, username, avatar, faction, level, xp, monsters_owned, training_points]
+      required: [player_id, username, avatar, faction, level, xp, monsters_owned, training_points, level_start_xp, next_level_xp]
       properties:
         player_id:
           type: string
@@ -1384,6 +1384,14 @@ components:
             Unspent training points (US-13): the player's level - 1, minus the levels the
             player's monsters have gained.
           example: 1
+        level_start_xp:
+          type: integer
+          description: The experience at which the current level started.
+          example: 100
+        next_level_xp:
+          type: integer
+          description: The experience at which the next level (and its training point) starts.
+          example: 200
     Friendship:
       type: object
       required: [friendship_id, player_id, username, level, status, since]

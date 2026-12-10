@@ -23,6 +23,9 @@ from player_creation import provision_player, starter_candidates
 app = create_app("players")
 db = DB()
 MAX_NICKNAME = 30
+# The database derives the level as 1 + xp / XP_PER_LEVEL (db/schema/players.sql); the profile
+# also says where the next level starts, so no client has to know the rule.
+XP_PER_LEVEL = 100
 
 
 def _training_points(player: dict, owned: list[dict]) -> int:
@@ -43,6 +46,8 @@ def _profile_view(player: dict) -> dict:
         "xp": player["xp"],
         "monsters_owned": len(owned),
         "training_points": _training_points(player, owned),
+        "level_start_xp": (player["level"] - 1) * XP_PER_LEVEL,
+        "next_level_xp": player["level"] * XP_PER_LEVEL,
     }
 
 
