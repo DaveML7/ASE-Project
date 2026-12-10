@@ -165,3 +165,88 @@ def test_password_hashes_take_turns_so_memory_stays_bounded(monkeypatch):
     for thread in threads:
         thread.join()
     assert peak[0] == password_hashing.CONCURRENT_HASHES == 1
+
+
+def _known_user(auth_service):
+    """The database knows `ash` with the password `Passw0rd!x`."""
+    from werkzeug.security import generate_password_hash
+
+    auth_service.db.select.return_value = [
+        {"password_hash": generate_password_hash("Passw0rd!x"), "player_id": PLAYER}
+    ]
+    return auth_service.app.test_client()
+
+
+def test_the_standard_oauth2_password_grant_issues_a_bearer_jwt(auth_service):
+    """RFC 6749 section 4.3.2: a form with grant_type=password; section 5.1: the answer."""
+    import jwt
+    from ase_common import decode_token
+
+    response = _known_user(auth_service).post(
+        "/auth/login",
+        data={"grant_type": "password", "username": "ash", "password": "Passw0rd!x"},
+    )
+    assert response.status_code == 200
+    body = response.json
+    assert body["token_type"] == "Bearer" and body["expires_in"] > 0
+    claims = decode_token(body["access_token"])
+    assert claims["sub"] == PLAYER and claims["exp"] > claims["iat"]
+    assert jwt.get_unverified_header(body["access_token"])["alg"] == "EdDSA"
+
+
+@pytest.mark.parametrize(
+    ("request_kwargs", "status", "code"),
+    [
+        ({"data": {"username": "ash", "password": "Passw0rd!x"}}, 400, "invalid_request"),
+        (
+            {"data": {"grant_type": "client_credentials", "username": "ash", "password": "x"}},
+            400,
+            "unsupported_grant_type",
+        ),
+        (
+            {"json": {"grant_type": "implicit", "username": "ash", "password": "x"}},
+            400,
+            "unsupported_grant_type",
+        ),
+        ({"data": {"grant_type": "password", "username": "ash"}}, 400, "invalid_request"),
+        (
+            {"data": {"grant_type": "password", "username": "ash", "password": "wrong"}},
+            401,
+            "invalid_grant",
+        ),
+        ({"json": {"username": "ash", "password": "wrong"}}, 401, "invalid_grant"),
+        ({"data": "{not json", "content_type": "application/json"}, 400, "invalid_request"),
+        ({"json": {"username": 5, "password": "x"}}, 400, "invalid_request"),
+    ],
+)
+def test_token_endpoint_errors_carry_the_rfc_6749_codes(auth_service, request_kwargs, status, code):
+    response = _known_user(auth_service).post("/auth/login", **request_kwargs)
+    assert response.status_code == status
+    assert response.json["error"] == code
+    assert response.json["message"] == response.json["error_description"]
+    assert "access_token" not in response.json
+
+
+def test_a_token_is_refused_by_every_check_it_could_fail(auth_service):
+    """Signature, algorithm, issuer, audience and expiry are all verified (RFC 7519, RFC 8725)."""
+    import time
+
+    import jwt
+    from ase_common import decode_token
+
+    good = jwt.decode(issue_token(PLAYER, "ash"), options={"verify_signature": False})
+    forged = [
+        jwt.encode({**good, "aud": "someone-else"}, "k" * 32, algorithm="HS256"),  # alg switch
+        jwt.encode(good, "", algorithm="none"),  # unsigned
+    ]
+    from ase_common.key_store import jwt_private_key
+
+    for claims in (
+        {**good, "iss": "evil"},
+        {**good, "aud": "other"},
+        {**good, "exp": int(time.time()) - 5},
+    ):
+        forged.append(jwt.encode(claims, jwt_private_key(), algorithm="EdDSA"))
+    for token in forged:
+        with pytest.raises(jwt.PyJWTError):
+            decode_token(token)

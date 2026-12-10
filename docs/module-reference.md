@@ -288,6 +288,7 @@ gateway: the only endpoint clients talk to.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_authenticate()` | Verify the bearer token and its revocation state: (claims, None) or (None, error). |
+| function | `_login_fields()` | The fields of a login, JSON or OAuth2 form, so the per-account limit sees the username. |
 | function | `proxy(service, path)` | Forward a documented route: authenticate, rate-limit, call the owning service. |
 
 #### `services/gateway/responses.py`
@@ -341,11 +342,13 @@ auth: registration, login and JWT issuing (US-01, US-02).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_credentials_body()` | The (username, password) of the request: strings only, name trimmed and lower-cased. |
+| function | `_request_fields()` | The request body as a dict: the OAuth2 form (RFC 6749 section 4.3.2) or a JSON object. |
+| function | `_credentials_body(body)` | The (username, password) of the request: strings only, name trimmed and lower-cased. |
 | function | `_loggable(username)` | A name that is safe to write in a log line: a valid username, or a placeholder (an attacker-chosen name could contain a newline and forge further log lines). |
 | function | `_client_address()` | The player's address as the gateway saw it (`X-Forwarded-For`, which the gateway sets itself and which only the gateway can reach us with), else the direct peer. |
 | route | `POST /auth/register` | POST /auth/register: validate the credentials and create the account. |
-| route | `POST /auth/login` | POST /auth/login: check the password and issue a token. |
+| function | `_oauth_error(status, code, message)` | An error of the token endpoint: the RFC 6749 (section 5.2) code in `error`, the explanation in `message` and, for OAuth2 clients, also in `error_description`. |
+| route | `POST /auth/login` | POST /auth/login: the OAuth2 token endpoint (resource owner password credentials grant). |
 | route | `GET /auth/me` | GET /auth/me: who the presented token belongs to. |
 | route | `POST /auth/logout` | Revoke the presented token: it stops working at the gateway immediately. |
 | function | `_revoked_ids()` | Ids of revoked tokens that have not expired yet (expired ones are harmless). |
@@ -515,6 +518,7 @@ The rules of an interactive battle (US-21 leave, US-22 attack or capture). Pure 
 | class | `BattleRuleError` | An action the rules do not allow right now (`status`: 400 for nonsense, 409 for a state). |
 | method | `BattleRuleError.__init__(message, status)` | Build the error with the HTTP status it should become. |
 | function | `scaled(value, level)` | A statistic raised by the monster's level. |
+| function | `wild_hp(wild, difficulty)` | The wild monster's hit points in a battle of this difficulty. |
 | function | `start_state(members, wild, template, can_capture)` | The state of a battle that has just begun. |
 | function | `alive(state)` | The team members that can still fight. |
 | function | `team_damage(state, rng)` | The damage the standing members deal to the wild monster this turn. |

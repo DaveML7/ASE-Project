@@ -139,6 +139,26 @@ def test_a_higher_difficulty_hurts_more():
     assert rules.wild_strike(hard, Roll())["damage"] > rules.wild_strike(easy, Roll())["damage"]
 
 
+def test_the_wild_monster_has_more_hit_points_at_a_higher_difficulty():
+    hard = rules.start_state([member()], WILD, {**TEMPLATE, "difficulty": 5}, True)
+    assert hard["wild"]["hp"] == hard["wild"]["max_hp"] == 100  # 20 x (1 + 4 x 100%)
+    assert new_state()["wild"]["hp"] == 20
+
+
+def test_a_weak_team_loses_a_hard_battle_and_a_strong_one_wins_it():
+    """Both outcomes are possible: the result depends on the team (always attacking, average rolls)."""
+
+    def fight(team):
+        state = rules.start_state(team, WILD, {**TEMPLATE, "difficulty": 5}, False)
+        while True:
+            state, ended = rules.perform(state, "attack", Roll())
+            if ended:
+                return ended["outcome"]
+
+    assert fight([member(attack=8, hp=20)]) == "loss"
+    assert fight([member(attack=40, hp=60), member(attack=40, hp=60)]) == "win"
+
+
 # ------------------------------------------------------------------------------------- duels
 def side(attack, element="fire", level=1):
     return [

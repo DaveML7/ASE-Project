@@ -121,7 +121,8 @@ each are in [backlog.md](backlog.md).
 * `score = power x (1 + 0.15 x advantage) x uniform(0.85, 1.15)`; the player wins when `score >= threshold`.
 * A win gives 20 XP and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP; fleeing from an
   interactive battle gives nothing.
-* An interactive battle is played turn by turn (attack, capture, flee) against the wild monster's hit points;
+* An interactive battle is played turn by turn (attack, capture, flee) against the wild monster's hit points,
+  which grow 100% per difficulty step (its attack 25%): the hard templates need a strong team;
   a duel between friends compares two team scores and gives no XP. Both are in [game-rules.md](game-rules.md).
 * The level is `1 + xp / 100`, a generated database column: no service can write it.
 * The rules are pure functions (no I/O), unit-tested, and use the operating system's random source.

@@ -56,6 +56,13 @@ def _authenticate() -> tuple[dict | None, tuple | None]:
     return claims, None
 
 
+def _login_fields():
+    """The fields of a login, JSON or OAuth2 form, so the per-account limit sees the username."""
+    if request.mimetype == "application/x-www-form-urlencoded":
+        return request.form.to_dict()
+    return request.get_json(silent=True)
+
+
 @app.route("/api/v1/<service>/", defaults={"path": ""}, methods=METHODS, strict_slashes=False)
 @app.route("/api/v1/<service>/<path:path>", methods=METHODS, strict_slashes=False)
 def proxy(service: str, path: str):
@@ -82,7 +89,7 @@ def proxy(service: str, path: str):
         path,
         request.remote_addr or "unknown",
         claims["sub"] if claims else "",
-        request.get_json(silent=True) if (service, path) == ("auth", "login") else None,
+        _login_fields() if (service, path) == ("auth", "login") else None,
     )
     if wait:
         return too_many(wait)

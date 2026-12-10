@@ -19,7 +19,7 @@ writes. Both list and detail queries filter by the signed-in player before data 
 persistence. List pages sort by creation time and then ID, using the last encounter ID
 as the cursor for older rows. Details use the stored snapshot, not the live team.
 
-## Persistence: one Postgres plus a db-manager
+## Persistence: one PostgreSQL server per data owner, plus a db-manager
 
 * The course material allows the "Endpoint-based interaction" architectural smell,
   which is exactly what a db-manager creates. One db-manager is the only application service that
@@ -205,7 +205,7 @@ US-25, "protected from tampering or loss"), so `POST /db/encounters/resolution` 
 transaction that switches role: the encounter row is written as `svc_encounters`, the reward and
 the experience as `svc_players`. The players' side decides the amounts (experience depends only on
 the outcome; only a win can carry a reward), and the database refuses anything the encounters role
-tries on the players' tables. Giving each service its own PostgreSQL server would turn this into a
-distributed transaction (a saga with compensation and a recovery job); schema-per-service with one
-role per service keeps the ownership boundary and the atomicity, and is a recognised pattern for
-a single deployment. What remains shared is the server (and its failures), not the tables.
+tries on the players' tables. Since every data owner has its own PostgreSQL server, the encounter
+row and the players' side live on two servers: the db-manager joins them with a two-phase commit and
+recovers an interrupted one by itself (see "Persistence" above), so the result, the reward and the
+experience are still saved all together or not at all.

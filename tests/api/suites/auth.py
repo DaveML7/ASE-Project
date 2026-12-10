@@ -150,12 +150,44 @@ def auth_collection():
             ],
         ),
         request(
+            "login - OAuth2 password grant (form)",
+            "POST",
+            "auth",
+            "/auth/login",
+            form={"grant_type": "password", "username": "{{user}}", "password": PASSWORD},
+            tests=[
+                status(200),
+                body_check(
+                    "returns an RFC 6749 token answer",
+                    "pm.expect(b.token_type).to.equal('Bearer'); pm.expect(b.access_token.split('.')).to.have.length(3);"
+                    " pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                ),
+            ],
+        ),
+        request(
+            "login - unsupported grant type",
+            "POST",
+            "auth",
+            "/auth/login",
+            form={"grant_type": "client_credentials", "username": "{{user}}", "password": PASSWORD},
+            tests=[
+                status(400),
+                body_check(
+                    "names the RFC 6749 error",
+                    "pm.expect(b.error).to.equal('unsupported_grant_type'); pm.expect(b).to.not.have.property('access_token');",
+                ),
+            ],
+        ),
+        request(
             "login - wrong password",
             "POST",
             "auth",
             "/auth/login",
             body={"username": "{{user}}", "password": "WrongPassw0rd"},
-            tests=[status(401)],
+            tests=[
+                status(401),
+                body_check("is an invalid_grant", "pm.expect(b.error).to.equal('invalid_grant');"),
+            ],
         ),
         request(
             "login - unknown user",

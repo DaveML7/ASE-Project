@@ -160,7 +160,9 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
   controllo, quindi due allenamenti paralleli non spendono lo stesso punto.
 * **Battaglie interattive (US-21, US-22)**: `POST /encounters/battles` apre una battaglia che si gioca azione
   per azione (`attack`, `capture`, `flee`). L'attacco infligge danno al mostro selvatico, che poi risponde
-  colpendo il primo mostro ancora in piedi; la cattura riesce con una probabilità che dipende dalla rarità e
+  colpendo il primo mostro ancora in piedi; la difficoltà rende il selvatico più resistente (+100% di vita per
+  ogni livello sopra 1) e più forte (+25% di attacco per livello), così le battaglie difficili durano più turni
+  e una squadra debole viene sconfitta; la cattura riesce con una probabilità che dipende dalla rarità e
   cresce quando il selvatico è indebolito (non si può catturare un mostro già posseduto); la fuga riesce una
   volta su due e chiude la battaglia come `fled` (nessuna PE, nessun premio). Si ha al massimo una battaglia
   aperta (si riprende con `GET /encounters/battles/current`; dopo 30 minuti senza azioni è abbandonata). Lo stato
@@ -248,7 +250,7 @@ consente (ad esempio *encounters* può registrare un incontro per qualunque gioc
 | **Container senza privilegi** | Utente non-root (uid 10001, postgres 70, frontend 101), `cap_drop: ALL`, filesystem in sola lettura. | `test_no_container_runs_as_root` |
 | **HTTPS con certificati autofirmati** | `init` crea una CA privata e un certificato per servizio; TLS 1.3; la verifica del certificato non è mai disattivata. | `test_tls_verification_is_never_switched_off` |
 | **Input ripuliti, dati sensibili cifrati** | Validazione in **ogni** servizio; il db-manager accetta solo tabelle e colonne in elenco; colonne AES-256-GCM; hash scrypt. | `test_service_input_validation`, `test_crypto`, audit |
-| **OAuth2 con JWT** | Login con password (RFC 6749 §4.3), token EdDSA con `iss`, `aud`, `exp`, `jti`; logout che revoca il token (lista controllata dal gateway e da ogni servizio); 401/403 corretti. | `test_gateway_hardening`, `test_service_identity`, accettazione |
+| **OAuth2 con JWT** | Login con password come in OAuth2 (RFC 6749 §4.3): il form standard `grant_type=password` oppure JSON; risposta `access_token`, `token_type: Bearer`, `expires_in`, mai in cache; errori con i codici OAuth2 (`invalid_request`, `unsupported_grant_type`, `invalid_grant`); token EdDSA con `iss`, `aud`, `exp`, `jti`; logout che revoca il token (lista controllata dal gateway e da ogni servizio); 401/403 corretti. | `test_gateway_hardening`, `test_service_identity`, accettazione |
 | **Analisi statica e delle dipendenze, immagini pulite** | Ruff, bandit, pip-audit su ogni file di requisiti, Trivy su 11 immagini (fallisce con vulnerabilità HIGH/CRITICAL), Dependabot. | job `quality` e `stack` della CI |
 | **Test sui criteri di accettazione** | Regole di gioco, appartenenza, esiti, persistenza: collezione di accettazione e `tests/integration/`. | CI |
 

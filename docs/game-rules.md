@@ -76,7 +76,8 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
 the player plays action by action (`POST /encounters/battles/{id}/actions`: `attack`, `capture` or `flee`).
 Each action is followed by the wild monster's counter-attack, unless it ended the battle.
 
-* Hit points: the catalogue value raised 10% per level; the wild monster starts at its catalogue hit points.
+* Hit points: the catalogue value raised 10% per level; the wild monster starts at its catalogue hit points raised
+  100% per difficulty step above 1 (x5 at difficulty 5).
 * `attack`: the standing members hit together. Damage = sum of (attack raised 10% per level) x
   (1 + 15% x share of the team strong against the wild element) x a roll in 0.85-1.15, minus half the wild
   defence, at least 1. When the wild monster reaches 0 hp the battle is a win.
@@ -85,7 +86,7 @@ Each action is followed by the wild monster's counter-attack, unless it ended th
   the reward. A monster the player already owns cannot be captured (409).
 * `flee`: works half of the time and ends the battle as `fled` (no XP, no reward); otherwise the wild
   monster strikes.
-* The wild monster hits the first standing member: attack x (1 + 15% per difficulty step above 1) x a roll,
+* The wild monster hits the first standing member: attack x (1 + 25% per difficulty step above 1) x a roll,
   minus half the member's defence, at least 1. A member at 0 hp is out; with every member out the battle is a
   loss. On a win without capture the usual reward chance applies.
 * A player has at most one open battle (`GET /encounters/battles/current` resumes it); one nobody has played
