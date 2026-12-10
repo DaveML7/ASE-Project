@@ -914,7 +914,7 @@ Who gets what: the directories, the services and the key/secret distribution rul
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `root()` | The runtime volume that receives one directory per service. |
+| function | `root()` | Where the per-service volumes are mounted: `/runtime/&lt;service>`, one volume each. |
 | function | `master()` | Never mounted by any service: the CA key and the master copy of every private key. |
 
 #### `init/provisioning/secrets_store.py`
@@ -952,8 +952,10 @@ Build the completed project backlog from one data table.
 | --- | --- | --- |
 | function | `markdown()` | The backlog as the Markdown text of docs/backlog.md. |
 | function | `workbook()` | The backlog as an Excel workbook (stories, criteria, dependencies). |
-| function | `save_reproducible(book, path)` | Write the workbook with fixed timestamps so the same data gives the same bytes. |
-| function | `main()` | Write docs/backlog.md and the spreadsheet. |
+| function | `save_reproducible(book, path)` | Write the workbook (to a path or a binary file) with fixed timestamps, so the same data gives the same bytes with the same Python version. |
+| function | `sheet_content(book)` | What a reader sees in a workbook: per sheet, the merged ranges, the column widths and, for every cell, its value, comment, font weight and fill colour. |
+| function | `check()` | Compare the committed files with what the generator would write; 0 if they agree. |
+| function | `main()` | Write docs/backlog.md and the spreadsheet (or only check them with --check). |
 
 #### `tools/build_db_access.py`
 

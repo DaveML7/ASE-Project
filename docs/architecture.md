@@ -93,7 +93,7 @@ history must survive. The resolved team is snapshotted in `encounters.details`.
 * Ownership is enforced server-side from the token subject: teams, encounters and
   history are filtered by `player_id`, never by a client-supplied id.
 * Secrets and TLS keys are generated at first start and delivered per service
-  (`init` job, volume subpaths); see [security.md](security.md).
+  (`init` job, one read-only volume per service); see [security.md](security.md).
 
 ## Atomic progress and concurrency
 

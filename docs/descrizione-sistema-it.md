@@ -448,6 +448,14 @@ moduli. La CI li rigenera e fallisce a ogni differenza, così documentazione e c
 
 ## 22. Come si verifica
 
+**Versioni di Docker.** Basta Docker Engine 20.10 o successivo con Docker Compose v2 (2.12 o
+successivo): tutta la suite è stata eseguita su Engine 20.10.24 + Compose 2.12.2, Engine 24.0.9 +
+Compose 2.20.2 ed Engine 29 + Compose 5.6, sia con BuildKit sia con il builder classico. Per questo il
+Compose non usa `volume.subpath` (richiederebbe Engine 26+): i segreti stanno in un volume per servizio,
+riempito dal job `init`, e ogni servizio monta solo il proprio, in sola lettura. I Dockerfile non usano
+sintassi riservata a BuildKit e `.gitattributes` mantiene i fine riga Unix anche su Windows. Il README
+ha una tabella "If it does not start" con gli errori più comuni e la loro soluzione.
+
 Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme senza bisogno dello stack:
 
 * `tests/unit/test_specification.py` carica le vere app Flask e sostituisce la rete con dei finti:
@@ -464,7 +472,7 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
 
 | Cosa | Comando | Risultato atteso |
 | --- | --- | --- |
-| Avviare tutto | `docker compose up` | otto contenitori "healthy" in esecuzione; `init` termina da solo |
+| Avviare tutto | `docker compose up` | tredici contenitori "healthy" in esecuzione; `init` termina da solo |
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
 | Test unitari | `python -m pytest -q` | 891 passati, 105 saltati (servono lo stack) |
 | Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 996 passati |

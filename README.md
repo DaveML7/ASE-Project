@@ -5,8 +5,11 @@ Backend for the ASE 2026/2027 "Monster Tamer" project: a microservice game backe
 
 ## Get started
 
-Prerequisites: Docker with the Compose plugin (v2.26 or newer, Docker Engine 26+), and
-for the tests Python 3.12+ and Node.js 20+.
+Prerequisites: Docker Engine 20.10 or newer with Docker Compose v2 (the `docker compose`
+command, 2.12 or newer), e.g. any Docker Desktop from 2022 on (Windows, macOS, Linux); for the
+tests Python 3.12+ and Node.js 20+. The whole test suite has been run on Engine 20.10.24 +
+Compose 2.12.2, Engine 24.0.9 + Compose 2.20.2 and Engine 29 + Compose 5.6, with BuildKit and
+with the classic builder. Check yours with `docker version` and `docker compose version`.
 
 ```bash
 git clone <repository-url>
@@ -16,9 +19,9 @@ cd ASE-Project
 docker compose up
 ```
 
-When every container is *healthy* (`docker compose ps` shows nine services: `db`, `db-manager`,
-`auth`, `players`, `monsters`, `teams`, `encounters`, `history`, `gateway`; `init` has finished and
-exited) the backend is ready. In another terminal:
+When every container is *healthy* (`docker compose ps` shows thirteen: `db-auth`, `db-players`,
+`db-monsters`, `db-teams`, `db-encounters`, `db-manager`, `auth`, `players`, `monsters`, `teams`,
+`encounters`, `history`, `gateway`; `init` has finished and exited) the backend is ready. In another terminal:
 
 ```bash
 curl -k https://localhost:8443/health
@@ -35,13 +38,31 @@ What `docker compose up` does:
 3. publishes **only** the API gateway on `https://localhost:8443`.
 
 > **Upgrading from an older checkout?** This version gives every data-owning service its own
-> PostgreSQL server (and volume), so a database volume created by an older version cannot be
-> reused: run `docker compose down -v` once before `docker compose up`.
+> PostgreSQL server (and volume) and keeps the generated secrets in one volume per service
+> (`config_<service>`) instead of the single `runtime` volume, so volumes created by an older
+> version cannot be reused. Once, before `docker compose up`:
+>
+> ```bash
+> docker compose down -v
+> docker volume rm monster-tamers_runtime   # the old secrets volume, if it is still there
+> ```
 
 `docker compose down` stops everything and keeps your data; `docker compose down -v`
 also deletes the database **and** the generated secrets (a clean slate). To upgrade an
 existing database from before the per-service servers, see the
 [upgrade note](docs/db-manager-audit.md#upgrade-an-existing-compose-deployment).
+
+### If it does not start
+
+| What you see | Cause and fix |
+| --- | --- |
+| `docker: 'compose' is not a docker command`, or only `docker-compose` (with a dash) exists | Compose v1, retired in 2023. Install the Compose v2 plugin (it comes with Docker Desktop; on Linux the `docker-compose-plugin` package) |
+| `Additional property ... is not allowed` while reading the file | Compose older than 2.12: update Docker Desktop or the plugin |
+| `Bind for 0.0.0.0:8443 failed: port is already allocated` | another program uses port 8443: stop it, or change the left side of `"8443:8443"` in `docker-compose.yml` (and `API_BASE` in `frontend/api.js`) |
+| A database stays *unhealthy*, or a service logs `password authentication failed` / `could not read` a key | volumes left by an older version or an interrupted first start: `docker compose down -v`, then `docker compose up` (the secrets are generated again) |
+| `exec ... no such file or directory` for `start-db` on Windows | a checkout made before `.gitattributes` existed has Windows line endings: the image now removes them, so rebuild with `docker compose build --no-cache db-auth`; or clone again |
+| The build stops on `apt-get` / `apk` / `pip` | no internet access from the build (proxy, VPN or firewall): Docker must be able to reach Docker Hub, the Debian/Alpine mirrors and PyPI |
+| Containers are killed or restart in a loop on a small machine | give Docker at least 4 GB of memory (Docker Desktop: Settings, Resources); the stack has 13 containers |
 
 ### Minimal API walkthrough
 

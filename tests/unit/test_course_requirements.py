@@ -8,6 +8,7 @@ deliverables from silently disappearing.
 
 import pathlib
 import re
+import sys
 
 import pytest
 import yaml
@@ -169,3 +170,73 @@ def test_the_images_are_generated_from_one_template():
             folder=folder, name=name, port=port
         )
         assert (target / "requirements.txt").read_text() == generator.requirements(name)
+
+
+# ------------------------------------------------------------ portability of the Docker setup
+def dockerfiles() -> list[pathlib.Path]:
+    """Every Dockerfile of the project."""
+    return sorted(p for p in ROOT.rglob("Dockerfile") if ".git" not in p.parts)
+
+
+def test_the_images_build_with_the_classic_builder_too():
+    """No BuildKit-only syntax: the images also build where BuildKit is off or missing
+    (older Docker Engine, `DOCKER_BUILDKIT=0`)."""
+    buildkit_only = re.compile(
+        r"COPY\s+--(?:chmod|link|parents|exclude)|ADD\s+--(?:chmod|link)"
+        r"|RUN\s+--(?:mount|network|security)|<<-?\s*['\"]?[A-Z]+['\"]?\s*$",
+        re.M | re.I,
+    )
+    for path in dockerfiles():
+        text = path.read_text()
+        assert not re.match(r"\s*#\s*syntax=", text), f"{path.relative_to(ROOT)}: # syntax="
+        instructions = "\n".join(
+            line for line in text.splitlines() if not line.lstrip().startswith("#")
+        )
+        found = buildkit_only.search(instructions)
+        assert not found, f"{path.relative_to(ROOT)} needs BuildKit: {found.group(0)!r}"
+
+
+def test_compose_uses_no_feature_of_recent_docker_releases_only():
+    """`volume.subpath` needs Docker Engine 26+ and a recent Compose; build secrets, `include`,
+    `develop` and the `!reset` tag need recent Compose too. Plain named volumes work everywhere."""
+    for name in ("docker-compose.yml", "docker-compose.test.yml"):
+        text = re.sub(r"#.*", "", (ROOT / name).read_text())  # the comments may name them
+        for feature in ("subpath", "include:", "develop:", "!reset", "!override", "start_interval"):
+            assert feature not in text, f"{name} uses `{feature}`"
+
+
+def test_every_service_mounts_only_its_own_configuration_volume():
+    """Least privilege without `subpath`: one read-only volume per service, written by `init`,
+    shared with nobody else; the master copies are mounted by `init` only."""
+    sys.path.insert(0, str(ROOT / "init"))
+    from provisioning.layout import TLS_SERVICES
+
+    services = compose()["services"]
+    owners: dict[str, list[str]] = {}
+    for name, spec in services.items():
+        for mount in spec.get("volumes", []):
+            source = mount.split(":")[0] if isinstance(mount, str) else mount["source"]
+            if source.startswith("config_"):
+                owners.setdefault(source, []).append(name)
+                if name != "init":
+                    assert (
+                        mount == f"config_{name.replace('-', '_')}:/run/app-config:ro"
+                    ), f"{name} mounts {mount}"
+    for directory in TLS_SERVICES:
+        volume = f"config_{directory.replace('-', '_')}"
+        assert sorted(owners.get(volume, [])) == sorted(["init", directory]), volume
+        assert f"{volume}:/runtime/{directory}" in services["init"]["volumes"]
+    assert owners["config_master"] == ["init"], "only init may see the CA key"
+    init_image = (ROOT / "init" / "Dockerfile").read_text()
+    for directory in [*TLS_SERVICES, ".master"]:
+        # the directory must exist in the image, owned by appuser, so the new volume is writable
+        assert f"/runtime/{directory} " in init_image or f"/runtime/{directory}\n" in init_image
+
+
+def test_files_used_inside_containers_keep_unix_line_endings_on_windows():
+    """Git for Windows converts text to CRLF by default; a shell script with CRLF fails inside
+    a Linux container. `.gitattributes` keeps LF in the working tree on every platform."""
+    attributes = (ROOT / ".gitattributes").read_text()
+    assert re.search(r"^\*\s+text=auto\s+eol=lf\s*$", attributes, re.M)
+    for script in ROOT.rglob("*.sh"):
+        assert b"\r\n" not in script.read_bytes(), script.relative_to(ROOT)

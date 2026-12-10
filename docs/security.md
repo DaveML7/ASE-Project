@@ -36,14 +36,16 @@ bound parameters), `alg=none` and tampered/foreign-audience tokens, mass assignm
 ## Secrets and keys: nothing in the repository, nothing in the images
 
 There is **no** default password or key anywhere, and **no shared secret at all**. On first
-start the `init` job (`init/init.py`) generates, inside the `runtime` volume:
+start the `init` job (`init/init.py`) generates, into one Docker volume per service (`config_<service>`):
 
 * separate random `postgres_password` (database bootstrap) and `db_app_password` (restricted login), and `data_encryption_key` (AES-256, 32 random bytes),
 * an **Ed25519 key pair per calling service** (service identity) and one for user tokens,
 * a private CA and a TLS certificate/key per service.
 
-**Least privilege:** the volume holds one directory per service and each container mounts
-only its own (compose `volume.subpath`) read-only at `/run/app-config`:
+**Least privilege:** every service has its own volume and each container mounts only its own,
+read-only, at `/run/app-config`; the CA key and the master copies are in `config_master`, which no
+service mounts. (Separate named volumes rather than one volume with `subpath` mounts: the result
+is the same, and it runs on any Docker Compose v2, not only on Docker Engine 26+.)
 
 | Service | Sees |
 | --- | --- |
@@ -119,18 +121,19 @@ encounters) and by the unit tests of the encounters service.
 For an existing volume that predates the restricted PostgreSQL login, follow the
 [non-destructive upgrade](db-manager-audit.md#upgrade-an-existing-compose-deployment).
 
-The five database volumes (one per data owner) and the keys that decrypt them (`runtime`) are
-separate volumes and **must be backed up together** (the five at the same moment, so that an encounter
-is not in one backup and its reward in another). Losing `runtime` while keeping the database volumes makes the stored credentials
-undecryptable (logins answer 500) and the database passwords unknown.
+The five database volumes (one per data owner) and the keys that decrypt them (the `config_*`
+volumes) are separate volumes and **must be backed up together** (the databases at the same moment, so
+that an encounter is not in one backup and its reward in another). Losing the `config_*` volumes while
+keeping the database volumes makes the stored credentials undecryptable (logins answer 500) and the
+database passwords unknown.
 
 ```bash
-# backup (stack stopped)
-docker run --rm -v monster-tamers_runtime:/r -v monster-tamers_db_auth_data:/d1 -v monster-tamers_db_players_data:/d2 \
-  -v monster-tamers_db_monsters_data:/d3 -v monster-tamers_db_teams_data:/d4 \
-  -v monster-tamers_db_encounters_data:/d5 -v "$PWD":/b alpine \
-  tar czf /b/monster-tamers-backup.tgz -C / r d1 d2 d3 d4 d5
+# backup (stack stopped): one archive per volume of the project, all taken together
+mkdir -p backup
+for v in $(docker volume ls -q --filter label=com.docker.compose.project=monster-tamers); do
+  docker run --rm -v "$v":/v -v "$PWD/backup":/b alpine tar czf "/b/$v.tgz" -C /v .
+done
 ```
 
-Restore the archive into freshly created volumes with the reverse `tar xzf`. Never run
-`docker volume rm` on only one of the two.
+Restore each archive into a freshly created volume of the same name with the reverse `tar xzf`.
+Never remove only some of the volumes.
