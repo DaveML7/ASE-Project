@@ -44,7 +44,10 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
    it never trusts client-side monster data.
 3. Resolution:
    * `team_power = sum(attack * level)` over the team members.
-   * `threshold = (wild.defence * 3 + wild.hp) * (1 + (difficulty - 1) * 0.15)`.
+   * `threshold = (wild.defence * 3 + wild.hp) * (0.5 + (difficulty - 1) * 0.2)`: x0.5 at difficulty 1,
+     x0.7, x0.9, x1.1 and x1.3 at difficulty 5. The starter monsters win the first two templates;
+     Ashfall Ridge needs about one training point, Skyline Duel a team trained to level 2 or rarer
+     monsters, Deep Trench strong monsters at level 3.
    * Element advantage: the share of team members whose element beats the wild
      element (fire beats nature, nature beats water, water beats fire; air and earth beat each other) gives
      `+15%` score per full share.

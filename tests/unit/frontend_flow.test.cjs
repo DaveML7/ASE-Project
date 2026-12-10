@@ -14,7 +14,9 @@ function node(tag = "div") {
   const n = {
     tag, children: [], dataset: {}, style: {}, className: "", hidden: false, disabled: false,
     value: "", handlers: {}, _text: "",
+    attributes: {},
     addEventListener(type, handler) { this.handlers[type] = handler; },
+    setAttribute(name, value) { this.attributes[name] = String(value); },
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
     get textContent() { return this._text + this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join(""); },
@@ -26,15 +28,21 @@ function node(tag = "div") {
 function browser(routes, token = "token") {
   const elements = new Map();
   const requests = [];
+  const bodies = {};
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, node());
     return elements.get(id);
   };
   const fetch = async (url, options = {}) => {
     const route = url.replace("https://localhost:8443/api/v1", "");
-    requests.push(`${options.method || "GET"} ${route}`);
-    const body = routes[`${options.method || "GET"} ${route}`] ?? routes[route.split("?")[0]];
-    return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) };
+    const key = `${options.method || "GET"} ${route}`;
+    requests.push(key);
+    if (options.body) bodies[key] = JSON.parse(options.body);
+    const answer = routes[key] ?? routes[route.split("?")[0]];
+    if (answer instanceof Error) throw answer; // the server cannot be reached
+    // `{ status, ...body }`: an error answer with that HTTP status
+    const code = answer?.status && typeof answer.status === "number" ? answer.status : 200;
+    return { ok: code < 400, status: code, headers: { get: () => null }, text: async () => JSON.stringify(answer) };
   };
   const context = vm.createContext({
     fetch,
@@ -44,7 +52,7 @@ function browser(routes, token = "token") {
     AbortController, setTimeout, clearTimeout,
   });
   vm.runInContext(source, context); // the script boots itself: a stored token triggers loadPlayer()
-  return { context, element, requests, ready: () => new Promise((done) => setTimeout(done, 20)) };
+  return { context, element, requests, bodies, ready: () => new Promise((done) => setTimeout(done, 20)) };
 }
 
 const monster = (id, element = "fire") => ({
@@ -57,8 +65,8 @@ const encounter = (reward) => ({
 });
 
 const routes = (reward) => ({
-  "/players/me": { username: "ash", level: 1, xp: 20, monsters_owned: 3 },
-  "/players/me/monsters": [monster(1), monster(2), monster(3)],
+  "/players/me": { username: "ash", level: 1, xp: 20, monsters_owned: 4, training_points: 0 },
+  "/players/me/monsters": [monster(1), monster(2), monster(3), monster(4, "water")],
   "/monsters": [monster(1), monster(2)],
   "/teams": [{ id: 4, name: "A", member_ids: [1, 2, 3], max_size: 3 }],
   "/encounters": [{ id: 1, name: "Forest", wild_monster: { name: "Sproutle" }, difficulty: 1 }],
@@ -70,7 +78,7 @@ const routes = (reward) => ({
 test("the first load fetches everything once and shows the game", async () => {
   const { element, requests, ready } = browser(routes(false));
   await ready();
-  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /history", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
+  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /history?limit=5", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
   assert.equal(element("auth-section").hidden, true);
   assert.equal(element("collection-section").hidden, false);
   assert.match(element("profile").textContent, /ash/);
@@ -83,7 +91,7 @@ test("after an encounter only the progress and the history are reloaded", async 
   element("team-select").value = "4";
   element("encounter-select").value = "1";
   await vm.runInContext("startEncounter()", context);
-  assert.deepEqual([...requests].sort(), ["GET /history", "GET /players/me", "POST /encounters"]);
+  assert.deepEqual([...requests].sort(), ["GET /history?limit=5", "GET /players/me", "POST /encounters"]);
   assert.equal(element("result-section").hidden, false);
   assert.match(element("encounter-result").textContent, /Victory/);
   assert.match(element("encounter-result").textContent, /\+20 XP/);
@@ -95,16 +103,166 @@ test("a reward also reloads the collection, never the catalogue or the teams", a
   requests.length = 0;
   element("team-select").value = "4";
   await vm.runInContext("startEncounter()", context);
-  assert.deepEqual([...requests].sort(), ["GET /history", "GET /players/me", "GET /players/me/monsters", "POST /encounters"]);
+  assert.deepEqual([...requests].sort(), ["GET /history?limit=5", "GET /players/me", "GET /players/me/monsters", "POST /encounters"]);
   assert.match(element("encounter-result").textContent, /Flameox/);
 });
 
-test("creating a team reuses the collection already on the page", async () => {
+test("a new team has the members the player chose, picked from the collection already on the page", async () => {
+  const { context, element, requests, bodies, ready } = browser(routes(false));
+  await ready();
+  requests.length = 0;
+  vm.runInContext("openTeamForm(); toggleTeamMember(4); toggleTeamMember(2)", context);
+  element("team-name").value = "Mixed";
+  await vm.runInContext("saveTeam()", context);
+  assert.deepEqual([...requests].sort(), ["GET /teams", "POST /teams"]);
+  assert.deepEqual(bodies["POST /teams"], { name: "Mixed", member_ids: [4, 2] });
+  assert.equal(element("team-form").hidden, true);
+  assert.match(element("status").textContent, /Team Mixed created/);
+});
+
+test("a team takes at most three members and at least one", async () => {
   const { context, element, requests, ready } = browser(routes(false));
   await ready();
   requests.length = 0;
-  await vm.runInContext("createTeam()", context);
-  assert.deepEqual([...requests].sort(), ["GET /teams", "POST /teams"]);
+  vm.runInContext("openTeamForm()", context);
+  await vm.runInContext("saveTeam()", context);
+  assert.equal(requests.length, 0, "an empty team is not sent");
+  assert.match(element("team-error").textContent, /Choose 1 to 3 monsters/);
+  vm.runInContext("[1, 2, 3, 4].forEach(toggleTeamMember)", context);
+  assert.equal(vm.runInContext("teamDraft.members.size", context), 3);
+  assert.match(element("team-count").textContent, /3 of 3 chosen/);
+  const boxes = element("team-picker").children.map((label) => label.children[0]);
+  assert.deepEqual(boxes.map((box) => box.disabled), [false, false, false, true], "the fourth cannot be ticked");
+});
+
+test("editing a team replaces its name and members with PUT", async () => {
+  const data = { ...routes(false), "PUT /teams/4": { id: 4 } };
+  const { context, element, requests, bodies, ready } = browser(data);
+  await ready();
+  requests.length = 0;
+  vm.runInContext("openTeamForm(cache.teams[0])", context);
+  assert.equal(element("team-name").value, "A");
+  assert.match(element("save-team").textContent, /Save changes/);
+  vm.runInContext("toggleTeamMember(3); toggleTeamMember(4)", context);
+  element("team-name").value = "B";
+  await vm.runInContext("saveTeam()", context);
+  assert.deepEqual([...requests].sort(), ["GET /teams", "PUT /teams/4"]);
+  assert.deepEqual(bodies["PUT /teams/4"], { name: "B", member_ids: [1, 2, 4] });
+  assert.match(element("status").textContent, /Team B saved/);
+});
+
+test("a team the rules refuse shows the server's reasons in the form", async () => {
+  const data = { ...routes(false) };
+  data["POST /teams"] = { status: 422, error: "unprocessable", message: "team is not valid", violations: ["monster 9 is not yours"] };
+  const { context, element, ready } = browser(data);
+  await ready();
+  vm.runInContext("openTeamForm(); toggleTeamMember(1)", context);
+  await vm.runInContext("saveTeam()", context);
+  assert.equal(element("team-error").textContent, "Team is not valid. monster 9 is not yours");
+  assert.equal(element("team-form").hidden, false, "the form stays open to fix it");
+});
+
+test("deleting a team asks once more on the same button", async () => {
+  const data = { ...routes(false), "DELETE /teams/4": null };
+  const { context, element, requests, ready } = browser(data);
+  await ready();
+  requests.length = 0;
+  const deleteButton = () => element("teams").children[0].children[3].children[1];
+  assert.equal(deleteButton().textContent, "Delete");
+  await deleteButton().handlers.click();
+  assert.equal(requests.length, 0, "the first click only asks");
+  assert.equal(deleteButton().textContent, "Confirm delete");
+  await deleteButton().handlers.click();
+  assert.deepEqual(requests, ["DELETE /teams/4", "GET /teams"]);
+  assert.match(element("status").textContent, /Team A deleted/);
+});
+
+test("training spends a point and reloads the profile and the collection", async () => {
+  const data = { ...routes(false), "POST /players/me/monsters/2/train": { player_monster_id: 2, level: 2 } };
+  data["/players/me"] = { ...data["/players/me"], level: 2, xp: 120, training_points: 1 };
+  const { context, element, requests, ready } = browser(data);
+  await ready();
+  assert.match(element("profile").textContent, /1 training point to spend/);
+  const train = element("collection").children[1].children[2].children[0];
+  assert.equal(train.disabled, false);
+  assert.match(train.textContent, /Train to level 2/);
+  requests.length = 0;
+  await train.handlers.click();
+  assert.deepEqual([...requests].sort(), ["GET /players/me", "GET /players/me/monsters", "POST /players/me/monsters/2/train"]);
+  assert.match(element("status").textContent, /M2 trained to level 2/);
+});
+
+test("without training points the Train buttons are off and say how to earn one", async () => {
+  const { element, ready } = browser(routes(false));
+  await ready();
+  const foot = element("collection").children[0].children[2];
+  assert.equal(foot.children[0].disabled, true);
+  assert.match(foot.textContent, /Each player level gives one training point/);
+  assert.match(element("profile").textContent, /80 XP to level 2/);
+});
+
+test("signing in with empty fields sends nothing and marks the fields", async () => {
+  const { context, element, requests, ready } = browser(routes(false), "");
+  await ready();
+  requests.length = 0;
+  await vm.runInContext("login(false)", context);
+  assert.equal(requests.length, 0);
+  assert.equal(element("username-error").textContent, "Enter your username.");
+  assert.equal(element("password-error").textContent, "Enter your password.");
+  assert.equal(element("username").attributes["aria-invalid"], "true");
+});
+
+test("a new account is checked against the auth rules before it is sent", async () => {
+  const { context, element, requests, ready } = browser(routes(false), "");
+  await ready();
+  requests.length = 0;
+  element("username").value = "a b";
+  element("password").value = "short";
+  await vm.runInContext("login(true)", context);
+  assert.equal(requests.length, 0);
+  assert.match(element("username-error").textContent, /3 to 20 letters, digits or underscores/);
+  assert.match(element("password-error").textContent, /at least 8 characters \(now 5\)/);
+});
+
+test("wrong credentials, a taken username and a rate limit each say what to do", async () => {
+  const data = { ...routes(false) };
+  data["POST /auth/login"] = { status: 401, error: "unauthorized", message: "invalid username or password" };
+  data["POST /auth/register"] = { status: 409, error: "conflict", message: "username already taken" };
+  const { context, element, ready } = browser(data, "");
+  await ready();
+  element("username").value = "ash";
+  element("password").value = "long enough";
+  await vm.runInContext("login(false)", context);
+  assert.match(element("auth-error").textContent, /Wrong username or password/);
+  await vm.runInContext("login(true)", context);
+  assert.match(element("username-error").textContent, /This username is taken/);
+  data["POST /auth/login"] = { status: 429, error: "too_many_requests", message: "slow down" };
+  await vm.runInContext("login(false)", context);
+  assert.match(element("auth-error").textContent, /Too many requests in a short time\. Wait a moment/);
+});
+
+test("an unreachable server is named, with the way to fix it", async () => {
+  const data = { ...routes(false), "POST /auth/login": new TypeError("Failed to fetch") };
+  const { context, element, ready } = browser(data, "");
+  await ready();
+  element("username").value = "ash";
+  element("password").value = "long enough";
+  await vm.runInContext("login(false)", context);
+  assert.match(element("auth-error").textContent, /Cannot reach the game server at https:\/\/localhost:8443/);
+  assert.match(element("auth-error").textContent, /accept/);
+});
+
+test("a registration can choose the first monster among the common ones", async () => {
+  const data = { ...routes(false), "POST /auth/register": { access_token: "t" } };
+  data["/monsters"] = [{ ...monster(1), rarity: "common" }, { ...monster(2), rarity: "rare" }];
+  const { context, element, bodies, ready } = browser(data, "");
+  await ready();
+  assert.deepEqual(element("first-monster").children.map((o) => o.value), ["", 1], "only the common ones");
+  element("first-monster").value = "1";
+  element("username").value = "misty";
+  element("password").value = "long enough";
+  await vm.runInContext("login(true)", context);
+  assert.deepEqual(bodies["POST /auth/register"], { username: "misty", password: "long enough", first_monster_id: 1 });
 });
 
 test("starting an encounter without a team explains what to do", async () => {
@@ -115,7 +273,7 @@ test("starting an encounter without a team explains what to do", async () => {
   requests.length = 0;
   await vm.runInContext("startEncounter()", context);
   assert.equal(requests.length, 0, "no request without a team");
-  assert.match(element("status").textContent, /Create a team first/);
+  assert.match(element("status").textContent, /An encounter needs a team\. Create one/);
 });
 
 test("monster cards carry their element and never parse server text as HTML", () => {
@@ -140,6 +298,6 @@ test("a team row names its members from the collection already on the page", asy
     'renderTeam({ name: "A", member_ids: [1, 9], max_size: 3 }, [{ player_monster_id: 1, name: "Cinderpup" }])',
     context,
   );
-  assert.match(row.textContent, /Cinderpup, #9/);
+  assert.match(row.textContent, /Cinderpup \(level 1\), #9/);
   assert.match(row.textContent, /2 of 3/);
 });

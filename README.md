@@ -92,13 +92,13 @@ curl -ks -X POST $API/teams -H "Authorization: Bearer $TOKEN" \
 # 4. an encounter: the server rolls the dice and saves the result, the reward and the XP
 curl -ks -X POST $API/encounters -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"team_id":1,"template_id":1}'
-# {"id":1,"outcome":"loss","wild_monster_id":7,
-#  "details":{"template":"Forest Ambush","xp_gained":5,"difficulty":1,
+# {"id":1,"outcome":"win","wild_monster_id":7,
+#  "details":{"template":"Forest Ambush","xp_gained":20,"difficulty":1,
 #             "resolution":{"team_power":66,"element_advantage":1.0,"score":78.33,
-#                           "threshold":79.0,"success":false},
+#                           "threshold":39.5,"success":true},
 #             "team":[...your three monsters...],"wild_monster":{...}},
 #  "created_at":"2026-12-07T20:12:06+00:00",
-#  "progress":{"xp_gained":5,"xp":5,"level":1}}
+#  "progress":{"xp_gained":20,"xp":20,"level":1}}      (half of the wins also bring a "reward")
 
 # 5. history (a summary per encounter) and profile (the progress is saved)
 curl -ks -H "Authorization: Bearer $TOKEN" $API/history
@@ -161,8 +161,16 @@ docker run -d --name monster-tamers-frontend -p 8000:8080 \
 ```
 
 Open <http://localhost:8000>. Before the first use open <https://localhost:8443/health>
-once and accept the self-signed certificate, otherwise the browser blocks the API calls.
+once and accept the self-signed certificate, otherwise the browser blocks the API calls
+(the page says so if it cannot reach the gateway).
 Stop it with `docker rm -f monster-tamers-frontend`.
+
+What the page offers: log in or create an account (choosing the first monster); build teams
+from your own monsters, then edit or delete them; start an encounter and read the battle report;
+spend training points (one per player level) to raise a monster's level; browse the history
+5 or 10 encounters at a time with Newer/Older. Mistakes are explained where they happen: under
+the field (username rules, password length, a taken username), in the form (wrong credentials,
+a team the rules refuse) or in the notice at the top (no connection, too many requests).
 
 ## Tests
 

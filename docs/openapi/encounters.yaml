@@ -901,7 +901,7 @@ components:
           example: 72.13
         threshold:
           type: number
-          description: (defence x 3 + hp of the wild monster) x (1 + 0.15 x (difficulty - 1)).
+          description: (defence x 3 + hp of the wild monster) x (0.5 + 0.2 x (difficulty - 1)).
           example: 79.0
         team_power:
           type: number

@@ -23,8 +23,13 @@ function browser(fetch) {
         replaceChildren(...items) {
           this.children = items;
         },
+        _text: "",
         get textContent() {
-          return this.children.map((child) => child.textContent).join("");
+          return this._text + this.children.map((child) => child.textContent).join("");
+        },
+        set textContent(value) {
+          this._text = value;
+          this.children = [];
         },
       });
     }
@@ -83,8 +88,9 @@ test("Older uses the cursor exactly and stops at the final page", async () => {
   });
   await context.loadHistory();
   assert.equal(element("older-history").disabled, false);
-  await vm.runInContext("loadHistory(historyBefore)", context);
-  assert.match(urls[1], /\/history\?before=9007199254740993$/);
+  await vm.runInContext("loadHistory(historyPage + 1)", context);
+  assert.match(urls[0], /\/history\?limit=5$/);
+  assert.match(urls[1], /\/history\?limit=5&before=9007199254740993$/);
   assert.match(element("history").textContent, /^#1 /);
   assert.equal(element("older-history").disabled, true);
 });
@@ -109,8 +115,46 @@ test("Clicking Older on the last page leaves the button disabled", async () => {
   await context.loadHistory();
   assert.equal(element("older-history").disabled, false);
   await element("older-history").handlers.click(); // the real wiring, through once()
-  assert.match(urls[1], /\/history\?before=7$/);
+  assert.match(urls[1], /\/history\?limit=5&before=7$/);
   assert.equal(element("older-history").disabled, true, "no older page is left");
   await element("older-history").handlers.click();
   assert.equal(urls.length, 3, "a disabled Older must not be able to restart from the newest page");
+});
+
+test("Newer goes back with the cursor of the page before, and the page number follows", async () => {
+  const urls = [];
+  const links = ['<?before=30&limit=5>; rel="next"', '<?before=20&limit=5>; rel="next"', '<?before=30&limit=5>; rel="next"'];
+  const { context, element } = browser(async (url) => {
+    urls.push(url);
+    return page(urls.length, links[urls.length - 1] ?? null);
+  });
+  await context.loadHistory();
+  assert.equal(element("newer-history").disabled, true, "nothing is newer than the first page");
+  await element("older-history").handlers.click();
+  assert.equal(element("history-page").textContent, "Page 2");
+  assert.equal(element("newer-history").disabled, false);
+  await element("newer-history").handlers.click();
+  assert.match(urls[2], /\/history\?limit=5$/, "page 1 again, from the newest");
+  assert.equal(element("history-page").textContent, "Page 1");
+  assert.equal(element("newer-history").disabled, true);
+});
+
+test("Choosing 10 per page asks the server for 10, starting again from the newest", async () => {
+  const urls = [];
+  const { context, element } = browser(async (url) => {
+    urls.push(url);
+    return page(urls.length, '<?before=3&limit=5>; rel="next"');
+  });
+  await context.loadHistory();
+  await element("older-history").handlers.click();
+  await element("history-size").handlers.change({ target: { value: "10" } });
+  await new Promise((done) => setTimeout(done, 10));
+  assert.match(urls[2], /\/history\?limit=10$/);
+  assert.equal(element("history-page").textContent, "Page 1");
+});
+
+test("A fled encounter is shown as fled, not as a defeat", () => {
+  const { context } = browser(async () => page(1));
+  const row = vm.runInContext('renderHistoryEntry({ id: 3, outcome: "fled", summary: { wild_monster: "Dewlet", team: [] } })', context);
+  assert.match(row.textContent, /^#3 Fled against Dewlet/);
 });

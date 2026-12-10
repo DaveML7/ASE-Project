@@ -43,6 +43,28 @@ def test_higher_difficulty_raises_the_threshold():
     assert hard["threshold"] > easy["threshold"]
 
 
+def test_a_new_player_wins_the_easy_encounters_and_must_train_for_the_hard_ones():
+    """Progression: the starters beat difficulty 1-2, difficulty 3 needs a trained team."""
+    sproutle = {"element": "nature", "hp": 55, "defence": 8}
+    dewlet = {"element": "water", "hp": 50, "defence": 9}
+    flameox = {"element": "fire", "hp": 78, "defence": 11}
+    abyssmaw = {"element": "water", "hp": 110, "defence": 18}
+    starters = [member(14, element="fire"), member(22, element="fire"), member(30, element="fire")]
+    unlucky, lucky = FixedRandom(0.85), FixedRandom(1.15)
+    assert resolve(starters, sproutle, difficulty=1, rng=unlucky)["success"] is True
+    assert resolve(starters, dewlet, difficulty=2, rng=unlucky)["success"] is True
+    assert resolve(starters, flameox, difficulty=3, rng=lucky)["success"] is False
+    trained = [{**m, "level": 2} for m in starters]
+    assert resolve(trained, flameox, difficulty=3, rng=unlucky)["success"] is True
+    assert resolve(trained, abyssmaw, difficulty=5, rng=lucky)["success"] is False
+
+
+def test_the_threshold_follows_the_documented_formula():
+    wild = {"element": "fire", "hp": 78, "defence": 11}  # toughness 111
+    assert resolve([member()], wild, difficulty=1, rng=FixedRandom())["threshold"] == 55.5
+    assert resolve([member()], wild, difficulty=5, rng=FixedRandom())["threshold"] == 144.3
+
+
 def test_pick_reward_returns_none_for_empty_catalogue():
     assert pick_reward([], rng=FixedRandom()) is None
     catalogue = [{"id": 1, "rarity": "common"}, {"id": 2, "rarity": "legendary"}]

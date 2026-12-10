@@ -105,7 +105,7 @@ each are in [backlog.md](backlog.md).
 | US-20 Result details | The stored snapshot: team, wild monster, score against threshold, XP, reward | `GET /encounters/{id}` |
 | US-23, US-24 History | `GET /history` (keyset pages, newest first, `Link` header) and `GET /history/{id}` | `services/history/app.py`, `dbmanager/encounter_history.py` |
 | US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/encounter_results.py`, `db/schema/*.sql`; `tests/integration/`, `concurrency_races.py` |
-| US-28 Simple interface | A static page: sign in, collection, teams, encounters, battle report, history | `frontend/` |
+| US-28 Simple interface | A static page: sign in and registration (first monster choice, errors under the fields), collection with training, teams to create, edit and delete, encounters, battle report, history in pages of 5 or 10 | `frontend/` |
 | US-04, US-08 (optional) | Avatar and faction via `PATCH /players/me` (the username is the login identifier and is immutable) | `services/players/app.py` |
 | US-07 (optional) Choose the first monster | `first_monster_id` at registration, one of the common monsters; the two others are the default starters | `services/players/player_creation.py` (`choose_starters`), `services/auth/account_registration.py` |
 | US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname) and `POST .../train` (a level for a training point, counted from the data under a lock) | `services/players/app.py`, `dbmanager/monster_training.py` |
@@ -116,7 +116,7 @@ each are in [backlog.md](backlog.md).
 ### 4.2 The game rules ([game-rules.md](game-rules.md))
 
 * A team has 1-3 distinct monsters of the player. Power is `sum(attack x level)`.
-* The threshold is `(defence x 3 + hp) x (1 + (difficulty - 1) x 0.15)`.
+* The threshold is `(defence x 3 + hp) x (0.5 + (difficulty - 1) x 0.2)`.
 * Element advantage (fire > nature > water > fire; air and earth beat each other) adds up to 15%.
 * `score = power x (1 + 0.15 x advantage) x uniform(0.85, 1.15)`; the player wins when `score >= threshold`.
 * A win gives 20 XP and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP; fleeing from an

@@ -574,6 +574,7 @@ Encounter resolution rules (US-18, US-19).
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `team_power(members)` | Attack scaled by level; every member counts. |
+| function | `toughness(wild)` | How hard the wild monster is to beat before the difficulty is applied. |
 | function | `element_advantage(members, wild_element)` | Share of the team that is strong against the wild element (0.0 .. 1.0). |
 | function | `resolve(members, wild, difficulty, rng)` | Compare team power against a difficulty-scaled threshold. |
 | function | `pick_reward(catalogue, rng, chance)` | Rarity-weighted reward, granted with probability `chance`. |
@@ -1087,8 +1088,10 @@ Talking to the API gateway: the one place that knows the base URL, the token and
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `status(message, error = true)` | Show a message in the status line (an error by default, so it is styled as one). |
-| function | `api(path, { method = "GET", body, withHeaders = false } = {})` | One call to the gateway: JSON in and out, the token added, errors turned into a readable message. |
+| function | `notify(message, kind = "error")` | The notice under the top bar: what just happened, as a success, a piece of information or an error. Errors are announced at once by screen readers, the rest when the reader is idle. |
+| function | `status(message, error = true)` | Shorthand kept for the actions: an error by default, a success with `error = false`. |
+| function | `api(path, { method = "GET", body, withHeaders = false } = {})` | One call to the gateway: JSON in and out, the token added, errors turned into an ApiError. |
+| function | `explain(code, serverMessage, retryAfter)` | What a failed request means for the player and what to do about it. |
 | function | `once(name, action, { manageButton = false } = {})` | Wrap an action so a second click while it runs is ignored (and the button is disabled). |
 | function | `imageUrl(path)` | The address of a monster's artwork, served by the gateway. |
 
@@ -1098,27 +1101,40 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `login(register)` | Register or sign in, keep the token for this tab and show the player's data. |
+| function | `fieldError(id, message)` | Show (or clear, with "") the message under one field of a form and mark the field for readers. |
+| function | `setAuthMode(mode)` | Switch the sign-in form between logging in and creating an account. |
+| function | `credentialProblems(username, password, register)` | The problems of the typed credentials, per field (empty when they can be sent). |
+| function | `login(register = authMode === "register")` | Register or sign in, keep the token for this tab and show the player's data. |
 | function | `logout()` | Revoke the token on the server and clear everything the page shows. |
 | function | `renderCatalogue()` | Draw the catalogue, only the monsters of the chosen element (a view filter, nothing is asked to the server). |
-| function | `loadCatalogue()` | Fetch the public catalogue and draw it (works when signed out). |
+| function | `loadCatalogue()` | Fetch the public catalogue and draw it (works when signed out). The common monsters are the ones a new player may choose as the first. |
 | function | `loadStatic()` | Fetch the encounter templates once: they do not change while playing. |
-| function | `loadProfile()` | Fetch and show the profile: level, experience, collection size. |
+| function | `loadProfile()` | Fetch and show the profile: level, experience, collection size, training points. |
+| function | `drawCollection()` | Draw the player's own monsters, each with its training action. |
 | function | `loadCollection()` | Fetch and show the player's own monsters. |
+| function | `drawTeams()` | Draw the team list and the team choice of the encounter console (keeping the chosen team). |
 | function | `loadTeams()` | Fetch and show the teams with the names of their members. |
+| function | `drawTeamPicker()` | Draw the member checkboxes and the count of the team being built. |
+| function | `toggleTeamMember(id)` | Add a monster to the team being built, or take it out. |
+| function | `openTeamForm(team = null)` | Open the team form, empty for a new team or filled with an existing one. |
+| function | `closeTeamForm()` | Close the team form without saving. |
+| function | `saveTeam()` | Create the team, or save the changes to the one being edited. |
+| function | `deleteTeam(team)` | Delete a team: the first click asks for confirmation on the same button, the second deletes. |
+| function | `trainMonster(monster, button)` | ---- training: spend a training point to raise one monster by a level |
 | function | `refresh({ profile = false, collection = false, teams = false, history = false } = {})` | Reload only what an action can have changed (a request costs time, bandwidth and server work). |
 | function | `loadPlayer()` | Load everything a signed-in player sees, in parallel. |
-| function | `createTeam()` | Send the monsters ticked in the collection as a new team. |
 | function | `startEncounter()` | Ask the server to resolve an encounter, then show the battle report and refresh the progress. |
 
 #### `frontend/history.js`
 
-The encounter history panel: newest first, older pages on request, safe across account changes.
+The encounter history panel: newest first, 5 or 10 per page, pages back and forth, safe across
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `drawHistoryPager(busyNow = false)` | Show where the list is and which way it can move. |
 | function | `clearHistory()` | Empty the history list and forget its position. |
-| function | `loadHistory(before = "")` | Fetch one page of the history (keyset pagination) and append it to the list. |
+| function | `loadHistory(page = 0)` | Fetch one page of the history (0 is the newest) and show it in place of the current one. |
+| function | `setHistoryLimit(limit)` | Show 5 or 10 encounters per page, starting again from the newest. |
 
 #### `frontend/views.js`
 
@@ -1130,9 +1146,12 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `showSections(signedIn)` | Show or hide the sections that need a signed-in player. |
 | function | `setStatMaxima(monsters)` | Remember the catalogue's largest value of each characteristic. |
 | function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. |
-| function | `renderMonster(monster)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. |
-| function | `renderTeam(team, collection)` | A team with the names of its members (the collection is already on the page). |
-| function | `renderHistoryEntry(entry)` | One past encounter: number, outcome, opponent, team and reward. |
+| function | `renderMonster(monster, train)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. In the player's collection `train` adds the training action (`points` left to spend). |
+| function | `trainButton(monster, { points, onTrain })` | "Train" raises a monster by one level and spends a training point: without points it says how to earn one instead of just greying out. |
+| function | `renderProfile(profile)` | The player's card: name, level, progress to the next level and unspent training points. |
+| function | `renderTeam(team, collection, actions)` | A team with the names of its members (the collection is already on the page) and, when `actions` is given, its Edit and Delete buttons. Delete asks once more on the same button. |
+| function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |
+| function | `renderHistoryEntry(entry)` | One past encounter: number, outcome, opponent, when, team and reward. |
 | function | `renderResult(encounter)` | The battle report: your team's score against what the wild monster demands. |
 
 ## Other files

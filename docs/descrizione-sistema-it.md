@@ -51,13 +51,15 @@ Un giocatore, *ash*, si registra e riceve Cinderpup, Flameox e Pyrelisk (tutti d
 Il server calcola:
 
 * la **potenza della squadra** = somma di attacco × livello = 14 + 22 + 30 = **66**;
-* la **soglia** da superare = (difesa × 3 + vita) × (1 + (difficoltà − 1) × 0,15) = (8 × 3 + 55) × 1 = **79**;
+* la **soglia** da superare = (difesa × 3 + vita) × (0,5 + (difficoltà − 1) × 0,2) = (8 × 3 + 55) × 0,5 = **39,5**;
 * il **punteggio** = potenza × (1 + bonus elemento) × un fattore casuale fra 0,85 e 1,15 = **78,33**.
 
-Il punteggio (78,33) è appena sotto la soglia (79): **sconfitta**, e il giocatore guadagna 5 PE (punti
-esperienza). Riprovando, con un tiro leggermente migliore, potrebbe vincere. Questo è esattamente il
-comportamento richiesto: sia il successo sia il fallimento sono possibili, e il risultato dipende da squadra
-e mostro. Il risultato resta nello storico e i 5 PE restano nel profilo.
+Il punteggio (78,33) supera la soglia (39,5): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
+e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 3, soglia
+99,9) invece si perde quasi sempre: servono un allenamento (ogni livello del giocatore dà un punto per far
+salire di livello un mostro) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
+sia il fallimento sono quindi possibili, e il risultato dipende da squadra e mostro. Il risultato resta nello
+storico e i PE restano nel profilo.
 
 ### 3.3 Cosa il sistema deve garantire
 
@@ -140,7 +142,8 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
 
 * **Squadra**: da 1 a 3 mostri, tutti del giocatore, senza ripetizioni; al massimo 20 squadre per giocatore.
 * **Potenza** = somma di (attacco × livello) dei mostri della squadra.
-* **Soglia** = (difesa × 3 + vita) del mostro selvatico × (1 + (difficoltà − 1) × 0,15).
+* **Soglia** = (difesa × 3 + vita) del mostro selvatico × (0,5 + (difficoltà − 1) × 0,2): ×0,5 alla difficoltà 1,
+  ×1,3 alla 5.
 * **Vantaggio di elemento**: fuoco batte natura, natura batte acqua, acqua batte fuoco; aria e terra si battono
   a vicenda. Dà fino a +15% in base alla quota di mostri avvantaggiati.
 * **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,85 e 1,15. Si vince se
@@ -270,7 +273,7 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-20 Dettagli del risultato | `GET /encounters/{id}` | `services/encounters/` |
 | US-23, 24 Storico | `GET /history` (paginato a cursore) e `GET /history/{id}` | `services/history/` |
 | US-25 Protezione da manomissione e perdita | una transazione per risultato+premio+PE; incremento atomico; limiti nel database | `encounter_results.py`, `db/schema/*.sql` |
-| US-28 Interfaccia semplice | pagina statica: accesso, collezione, squadre, incontri con resoconto, storico | `frontend/` |
+| US-28 Interfaccia semplice | pagina statica: accesso e registrazione (con scelta del primo mostro e errori sotto i campi), collezione con allenamento, squadre da creare, modificare ed eliminare, incontri con resoconto, storico a pagine da 5 o 10 | `frontend/` |
 | US-04, US-08 (facoltative) | Avatar e fazione con `PATCH /players/me` | `services/players/` |
 | US-07 (facoltativa) Scegliere il primo mostro | `first_monster_id` alla registrazione, fra i mostri comuni | `player_creation.py` (`choose_starters`), `account_registration.py` |
 | US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome) e `POST .../train` (un livello per un punto) | `services/players/app.py`, `monster_training.py` |
