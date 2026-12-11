@@ -142,8 +142,8 @@ def test_reward_choice_is_linear_in_the_catalogue():
 
 # ---------------------------------------------------------------- db-manager
 def test_query_validation_is_linear_in_the_number_of_filters(flask_context):
-    from dbmanager import validation
     from dbmanager.access_policy import table_spec
+    from dbmanager.storage import validation
 
     spec = table_spec("monsters")
     few = {"eq.name": "x"}

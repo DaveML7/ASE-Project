@@ -83,7 +83,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (yellow)* - **Done**
 
 - Given no, a malformed or an expired token, When I call any protected endpoint, Then I get 401.
-- Given another player's team, encounter or history entry, When I request it, Then I get 404 (read) or 403 (use).
+- Given another player's team, encounter or history entry, When I request it, Then I get 404, as for a resource that does not exist (its existence is not revealed).
 - Given a request without a valid service identity, or from a service not allowed to call it, When it reaches an /internal/* endpoint or the db-manager, Then I get 403; and Given a valid service holding another player's token, When it asks for my data, Then I get 403 too.
 - Given I am logged in, When I log out, Then my token is refused at once (401) while my other sessions keep working.
 - Given a copy of the database, When someone reads the credentials table, Then no password hash can be read without the data-encryption key held only by the db-manager.
@@ -201,7 +201,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a valid team of mine and an existing template, When I POST /encounters, Then I get 201 with the resolved encounter.
-- Given another player's team, When I start an encounter, Then I get 403 (404 through the gateway); Given an unknown team or template, Then 404; Given non-integer ids or an empty body, Then 400; Given no token, Then 401.
+- Given another player's team, When I start an encounter, Then I get 404, as for an unknown team; Given an unknown team or template, Then 404; Given non-integer ids or an empty body, Then 400; Given no token, Then 401.
 - Given a body that also contains 'outcome' or 'xp_gained', When I start an encounter, Then those fields are ignored.
 
 - **Dependencies:** US-14, US-16, US-17
@@ -213,7 +213,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a valid team, When the encounter starts, Then the server alone computes the result with the rules in docs/game-rules.md and both win and loss are possible.
-- Given an encounter, When I win, Then I get +20 XP; When I lose, Then +5 XP; and the level is derived from the XP.
+- Given an encounter, When I win, Then I get 10 XP plus 10 per difficulty point (20 to 60); When I lose, Then +5 XP; and the level is derived from the XP.
 - Given the three starter monsters, When they face difficulty 1 or 2, Then they win; When they face difficulty 3 or more untrained, Then they lose: harder templates need training or better monsters.
 - Given the teams or players service is down, When I start an encounter, Then I get 502 or 503 and nothing is persisted.
 

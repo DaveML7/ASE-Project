@@ -15,8 +15,8 @@ ELEMENT_STRONG_AGAINST = {
 ELEMENT_BONUS = 0.15
 # The threshold is the wild monster's toughness times 0.5 at difficulty 1, plus 0.2 per step:
 # a starter team wins the first encounters, the later ones need training and better monsters.
-DIFFICULTY_BASE = 0.5
-DIFFICULTY_STEP = 0.2
+THRESHOLD_BASE = 0.5
+THRESHOLD_STEP = 0.2
 ROLL_RANGE = (0.85, 1.15)
 RARITY_WEIGHTS = {"common": 6.0, "rare": 3.0, "epic": 1.5, "legendary": 0.5}
 REWARD_CHANCE = 0.5  # share of wins that also award a monster (see docs/game-rules.md)
@@ -53,7 +53,7 @@ def resolve(members: list[dict], wild: dict, difficulty: int, rng=None) -> dict:
     """
     rng = rng or _RNG
     power = team_power(members)
-    threshold = toughness(wild) * (DIFFICULTY_BASE + (difficulty - 1) * DIFFICULTY_STEP)
+    threshold = toughness(wild) * (THRESHOLD_BASE + (difficulty - 1) * THRESHOLD_STEP)
     advantage = element_advantage(members, wild["element"])
     score = power * (1 + ELEMENT_BONUS * advantage) * rng.uniform(*ROLL_RANGE)
     return {

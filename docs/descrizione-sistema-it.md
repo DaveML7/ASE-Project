@@ -148,7 +148,8 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
   a vicenda. Dà fino a +15% in base alla quota di mostri avvantaggiati.
 * **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,85 e 1,15. Si vince se
   **punteggio ≥ soglia**.
-* **Premi**: vittoria = +20 PE e il 50% di probabilità di un nuovo mostro (più facili i comuni, più rari i
+* **Premi**: vittoria = +10 PE più 10 per ogni punto di difficoltà (da 20 a 60: l'incontro
+  più facile non conviene ripeterlo all'infinito) e il 50% di probabilità di un nuovo mostro (più facili i comuni, più rari i
   leggendari); sconfitta = +5 PE e nessun premio. Mai due volte lo stesso mostro.
 * **Livello** = 1 + PE ÷ 100. È una colonna *generata* dal database: nessun servizio può scriverla, quindi
   livello ed esperienza non possono divergere.
@@ -432,24 +433,38 @@ che dice a cosa servono. Gli stessi livelli si ripetono in ogni servizio:
 | Regole | `encounter_rules.py`, `team_rules.py` | Funzioni pure, senza input/output, testate |
 | Flusso | `encounter_resolution.py`, `team_store.py` | Coordina le chiamate ad altri servizi e al database |
 | Condiviso | `common/ase_common/*` | Un modulo per ogni aspetto trasversale |
-| Persistenza | `services/db_manager/dbmanager/*` | Policy, validazione, costruzione SQL, esecuzione e rotte in moduli separati |
+| Persistenza | `services/db_manager/dbmanager/*` | `access_policy.py` (i permessi) e quattro sottopacchetti: `routes/`, `operations/`, `storage/`, `crypto/` |
 
 ```
 common/ase_common/   libreria condivisa
 services/<nome>/     un servizio: rotte, regole, flusso, Dockerfile (generato)
-services/db_manager/dbmanager/   il pacchetto di persistenza
+services/db_manager/dbmanager/   il pacchetto di persistenza: access_policy.py + routes/ operations/ storage/ crypto/
 init/                il job di primo avvio
 db/                  schema, permessi generati, immagine del database
 docker/              la configurazione unica di gunicorn
 frontend/            il client statico (Dockerfile proprio)
 docs/                OpenAPI, Postman, backlog, note di progetto e sicurezza
-tests/               unitari, d'integrazione, di complessità, di carico
+tests/unit/<componente>/  test unitari, una cartella per servizio (+ common, init, project)
+tests/frontend/      i test Node del frontend; tests/integration/ i test sul sistema avviato
+tests/locust/        i test di carico; tests/api/ il generatore delle collezioni Postman
 tools/               generatori e script di audit
 ```
 
 **File generati** (non si modificano a mano): i file OpenAPI dei servizi, i `Dockerfile` e i
 `requirements.txt` dei servizi, `db/access/<proprietario>.sql`, le collezioni Postman, il backlog e il riferimento dei
 moduli. La CI li rigenera e fallisce a ogni differenza, così documentazione e codice non possono divergere.
+
+**Assunzioni sul client.** Le regole stanno nel backend; il client (`frontend/`) mostra solo ciò che l'API risponde.
+Assume che: (1) tutte le chiamate vadano al gateway (`API_BASE` in `frontend/api.js`) e che il certificato
+autofirmato sia stato accettato una volta; (2) il token di accesso stia in `sessionStorage` (solo quella scheda),
+venga inviato come `Authorization: Bearer`, sia cancellato a un 401 e revocato sul server al logout; il client non
+legge mai il contenuto del token; (3) la scheda di un mostro unisca i dettagli e l'immagine
+(`/monsters/{id}/image`); l'anteprima dell'avversario mostra un modello di `/encounters`, che contiene già il mostro
+selvatico; dopo un
+incontro il client ricarica profilo e storico invece di calcolare XP, livello o collezione; (4) i controlli dei moduli
+servano solo a mostrare l'errore sotto il campo: il server ricontrolla tutto e la pagina mostra la sua risposta
+`{"error", "message"}`; (5) nulla sia deciso nella pagina: validità del team, livelli e risultato vengono dall'API e
+lo storico è sfogliato con il cursore del server, 5 o 10 voci alla volta.
 
 ## 22. Come si verifica
 
@@ -463,7 +478,7 @@ ha una tabella "If it does not start" con gli errori più comuni e la loro soluz
 
 Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme senza bisogno dello stack:
 
-* `tests/unit/test_specification.py` carica le vere app Flask e sostituisce la rete con dei finti:
+* `tests/unit/project/test_specification.py` carica le vere app Flask e sostituisce la rete con dei finti:
   ogni rotta servita è documentata nell'OpenAPI (e viceversa); senza token ogni endpoint risponde
   `401`, senza identità di servizio le rotte interne rispondono `403`; un body che non è un oggetto
   JSON è un `400` prima di qualsiasi accesso al database; con il database o un servizio pari giù, o
@@ -471,7 +486,7 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
   limiti di frequenza documentati sono quelli applicati, e battaglie e duelli contano come incontri;
   ogni endpoint pubblico ha in Postman un test valido (2xx) e uno non valido (4xx); Locust usa solo
   il gateway e copre tutto il ciclo di gioco.
-* `tests/unit/test_code_quality.py` controlla che non ci siano blocchi di codice copiati (6 righe o
+* `tests/unit/project/test_code_quality.py` controlla che non ci siano blocchi di codice copiati (6 righe o
   più), che ogni modulo, classe e funzione abbia la sua docstring, i limiti di dimensione, che i moduli
   delle regole siano funzioni pure e che SQL e `psycopg2` restino nel db-manager.
 
@@ -481,7 +496,7 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
 | Test unitari | `python -m pytest -q` | 891 passati, 105 saltati (servono lo stack) |
 | Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 996 passati |
-| Test del frontend | `node --test tests/unit/*.cjs` | 11 passati |
+| Test del frontend | `node --test tests/frontend/*.test.cjs` | 29 passati |
 | Test di componente e integrazione | `newman run ...` (vedi README) | 0 asserzioni fallite |
 | Conformità al contratto | `python tools/pentest/contract_audit.py` | 77 richieste, 0 problemi |
 | Prestazioni | `locust -f tests/locust/locustfile.py --host https://localhost:8443` | nessun errore |

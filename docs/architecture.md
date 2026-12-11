@@ -130,7 +130,7 @@ Everything below lives once in `common/ase_common` and is used by every service.
 | Concern | Mechanism | Where |
 | --- | --- | --- |
 | A dependency is slow or down | **Circuit breaker** per target (5 failures, then 503 + `Retry-After`, one trial call after 10 s), separate connect (2 s) and read (10 s) timeouts, bounded **retry** only for safe calls (connection errors, and GET on 502/503/504) | `resilience.py` (`guarded_request`) |
-| Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `error_handlers.py`, `dbmanager/error_handlers.py` |
+| Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `error_handlers.py`, `dbmanager/routes/error_handlers.py` |
 | Reads of rarely changing data | **Cache-aside** with TTL, refresh under a lock (no stampede) and **stale-if-error**: the catalogue is still served while the database layer is down | `DB.catalogue()` |
 | Repeated work | service tokens are signed once per 40 s per audience; independent lookups (team + template) run concurrently on a bounded pool | `service_identity.py`, `concurrent_calls.py` |
 | Memory growth | rate-limit table swept every window and hard-capped; caches hold a constant number of entries; gunicorn recycles workers (`max_requests` + jitter; off for the gateway, which keeps limiter state); containers have `mem_limit`, `pids_limit` and rotated logs | `rate_limiter.py`, `gunicorn.conf.py`, compose |
@@ -144,7 +144,7 @@ stale-if-error**, **bulkhead** (per-service key material and per-caller database
 random generator in the game rules), **pure domain functions** (team and encounter rules
 are free of I/O and unit tested) and a single **route table** in the gateway.
 
-Proof: `tests/unit/test_resilience.py`, `tests/unit/test_service_input_validation.py` and the live
+Proof: `tests/unit/common/test_resilience.py`, `tests/unit/common/test_service_input_validation.py` and the live
 `tests/integration/test_resilience_live.py`, which stops the db-manager and checks that
 failures are fast and the system recovers on its own.
 

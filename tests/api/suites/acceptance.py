@@ -183,7 +183,7 @@ def acceptance_collection():
             "/encounters",
             token="tokenB",
             body='{"team_id":{{teamA}},"template_id":1}',
-            tests=[status(403)],
+            tests=[status(404)],
         ),
         request(
             "US-05 logout revokes my token",

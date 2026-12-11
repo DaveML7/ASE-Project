@@ -258,7 +258,7 @@ def players_collection():
             token="tokenA",
             tests=[
                 status(200),
-                # a win gives 20 XP and a loss 5, level 2 needs 100: at most 20 encounters
+                # a win on template 1 gives 20 XP and a loss 5, level 2 needs 100: at most 20 encounters
                 "const rounds = Number(pm.collectionVariables.get('trainRounds') || 0) + 1;"
                 " pm.collectionVariables.set('trainRounds', rounds);"
                 " if (pm.response.json().training_points < 1 && rounds < 25)"

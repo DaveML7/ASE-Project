@@ -676,8 +676,9 @@ paths:
       description: |
         The backend resolves the encounter (team power, element advantage and a random roll against
         the difficulty of the template) and, in ONE transaction, stores the result, the optional
-        reward and the experience. The client never sends an outcome. A win gives 20 XP and may
-        award a monster the player does not own; a loss gives 5 XP. Limited to 30 per minute.
+        reward and the experience. The client never sends an outcome. A win gives 10 XP plus 10 per
+        difficulty point of the template (20 to 60) and may award a monster the player does not
+        own; a loss gives 5 XP. Limited to 30 per minute.
       requestBody:
         required: true
         content:

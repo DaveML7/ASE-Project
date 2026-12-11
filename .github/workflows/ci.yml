@@ -24,7 +24,7 @@ jobs:
           ruff format --check .
           ruff check .
       - name: Security analysis (bandit)
-        run: bandit -q -r common services init -x 'services/*/test_*.py'
+        run: bandit -q -r common services init
       - name: Dependency audit (pip-audit)
         run: |
           pip-audit -r requirements.txt
@@ -64,7 +64,7 @@ jobs:
           pip install -r requirements-dev.txt -r tests/locust/requirements.txt
 
       - name: Frontend tests (request flow, history paging, rendering)
-        run: node --test tests/unit/frontend_flow.test.cjs tests/unit/frontend_history.test.cjs
+        run: node --test tests/frontend/*.test.cjs
 
       - name: Component tests (Newman, every microservice on its own port)
         run: |

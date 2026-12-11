@@ -56,13 +56,15 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
    The random numbers (roll and reward) come from the operating system (`SystemRandom`),
    so earlier results cannot be used to predict later ones. A team containing a monster
    the player no longer owns is refused (422) instead of fighting with fewer members.
-4. Outcomes: `win` (+20 XP, possible reward), `loss` (+5 XP, no reward) or, only in an interactive battle,
+4. Outcomes: `win` (+10 XP plus 10 per difficulty point: 20 at difficulty 1, 60 at difficulty 5; possible
+   reward), `loss` (+5 XP, no reward) or, only in an interactive battle,
    `fled` (no XP, no reward).
 5. Level is `1 + xp / 100` (integer division), computed by the database as a generated
    column: no service can write it, so level and XP cannot disagree.
 6. Encounter row, reward and XP increase are written in one transaction by the db-manager
    (the encounter with the encounters role, the reward and the XP with the players role; the
-   amounts are decided there, not by the encounters service). The XP is changed with an atomic
+   amounts are decided there, not by the encounters service: the difficulty that sets the XP of a
+   win is read by the db-manager from the template on the encounters' server). The XP is changed with an atomic
    `xp = xp + n` (never read-modify-write), so concurrent encounters cannot overwrite each
    other. If two simultaneous wins pick the same reward, the unique constraint rejects the
    second and the service retries (up to 3 attempts, re-reading the collection) before

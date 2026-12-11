@@ -119,7 +119,7 @@ def test_a_player_cannot_use_or_read_another_players_data(http, player):
         headers=intruder,
         json={"team_id": player["team_id"], "template_id": 1},
     )
-    assert stolen.status_code == 403
+    assert stolen.status_code == 404  # the same answer as a team that does not exist
     assert http.get(f"{GATEWAY_URL}/teams/{player['team_id']}", headers=intruder).status_code == 404
     assert http.get(f"{GATEWAY_URL}/history", headers=intruder).json() == []
 
@@ -201,3 +201,28 @@ def test_a_player_cannot_create_more_than_twenty_teams(http):
     ]
     assert codes == [201] * 20 + [409]
     assert len(http.get(f"{GATEWAY_URL}/teams", headers=headers).json()) == 20
+
+
+def test_a_harder_encounter_is_worth_more_experience(http):
+    """Farming the easiest encounter does not pay: a win is 10 XP plus 10 per difficulty point,
+    decided by the db-manager from the template (difficulty 3: 40 XP), a loss is always 5."""
+    _, headers = _register(http)
+    collection = http.get(f"{GATEWAY_URL}/players/me/monsters", headers=headers).json()
+    team = http.post(
+        f"{GATEWAY_URL}/teams",
+        headers=headers,
+        json={"name": "hard", "member_ids": [m["player_monster_id"] for m in collection]},
+    ).json()
+    gained = set()
+    for _ in range(6):
+        answer = http.post(
+            f"{GATEWAY_URL}/encounters",
+            headers=headers,
+            json={"team_id": team["id"], "template_id": 3},
+        )
+        assert answer.status_code == 201, answer.text
+        result = answer.json()
+        expected = 40 if result["outcome"] == "win" else XP_LOSS
+        assert result["progress"]["xp_gained"] == expected
+        gained.add(expected)
+    assert gained <= {40, XP_LOSS}

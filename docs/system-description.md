@@ -94,24 +94,24 @@ each are in [backlog.md](backlog.md).
 | US-01 Create an account | `POST /auth/register`: 3-20 letters, digits or `_`; password 8-128 characters | `services/auth/app.py`, `account_registration.py`; the username is lower-cased and unique by database constraint |
 | US-02 Log in | `POST /auth/login` returns a 30-minute token (OAuth2 password-grant shape) | `services/auth/app.py`, `common/ase_common/user_tokens.py` |
 | US-03 Progress kept | Level, experience, collection, teams and history live in PostgreSQL; a restart or a new login changes nothing | `players_data` schema on the `db-players` server, volume `db_players_data`; `tests/integration/test_progress_integrity.py` |
-| US-05 Account data protected | scrypt password hash, additionally encrypted with AES-256-GCM in the column; no credential leaves any API | `services/auth/password_hashing.py`, `dbmanager/column_encryption.py`, `field_cipher.py` |
+| US-05 Account data protected | scrypt password hash, additionally encrypted with AES-256-GCM in the column; no credential leaves any API | `services/auth/password_hashing.py`, `dbmanager/crypto/column_encryption.py`, `field_cipher.py` |
 | US-06 Starter monsters | Three starters on registration, with a retry that never duplicates them | `services/players/player_creation.py` |
 | US-09 My monsters | `GET /players/me/monsters`, each with its characteristics and level | `services/players/app.py` |
 | US-10, US-11 Catalogue, image | `GET /monsters`, `/monsters/{id}`, `/monsters/{id}/image`; public, cached, with `ETag` and `304` | `services/monsters/app.py`, `common/ase_common/http_cache.py`, `catalogue.py` |
-| US-12 Earned monster added | A winning encounter may add a monster the player does not own; no duplicates (unique constraint) | `encounter_rules.pick_reward`, `dbmanager/encounter_results.py` |
-| US-14, US-15, US-16 Teams | Create (1-3 monsters, all owned, no repeats, at most 20 teams), replace members, delete, and `POST /teams/{id}/validate` | `services/teams/team_rules.py` (pure rules), `team_store.py`, `dbmanager/team_operations.py` |
+| US-12 Earned monster added | A winning encounter may add a monster the player does not own; no duplicates (unique constraint) | `encounter_rules.pick_reward`, `dbmanager/operations/encounter_results.py` |
+| US-14, US-15, US-16 Teams | Create (1-3 monsters, all owned, no repeats, at most 20 teams), replace members, delete, and `POST /teams/{id}/validate` | `services/teams/team_rules.py` (pure rules), `team_store.py`, `dbmanager/operations/team_operations.py` |
 | US-17 Available encounters | `GET /encounters`: templates with their wild monster | `services/encounters/app.py` |
 | US-18, US-19 Start and resolve | `POST /encounters`: the server computes the result; the client cannot send an outcome | `encounter_rules.py` (rules), `encounter_resolution.py` (flow) |
 | US-20 Result details | The stored snapshot: team, wild monster, score against threshold, XP, reward | `GET /encounters/{id}` |
-| US-23, US-24 History | `GET /history` (keyset pages, newest first, `Link` header) and `GET /history/{id}` | `services/history/app.py`, `dbmanager/encounter_history.py` |
-| US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/encounter_results.py`, `db/schema/*.sql`; `tests/integration/`, `concurrency_races.py` |
+| US-23, US-24 History | `GET /history` (keyset pages, newest first, `Link` header) and `GET /history/{id}` | `services/history/app.py`, `dbmanager/operations/encounter_history.py` |
+| US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/operations/encounter_results.py`, `db/schema/*.sql`; `tests/integration/`, `concurrency_races.py` |
 | US-28 Simple interface | A static page: sign in and registration (first monster choice, errors under the fields), collection with training, teams to create, edit, check against the rules and delete, opponents with their wild monster, encounters, battle report with the team, history in pages of 5 or 10 with the details of each encounter | `frontend/` |
 | US-04, US-08 (optional) | Avatar and faction via `PATCH /players/me` (the username is the login identifier and is immutable) | `services/players/app.py` |
 | US-07 (optional) Choose the first monster | `first_monster_id` at registration, one of the common monsters; the two others are the default starters | `services/players/player_creation.py` (`choose_starters`), `services/auth/account_registration.py` |
-| US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname) and `POST .../train` (a level for a training point, counted from the data under a lock) | `services/players/app.py`, `dbmanager/monster_training.py` |
-| US-21, US-22 (optional) Leave an encounter, choose actions | `POST /encounters/battles`, then `POST /encounters/battles/{id}/actions` with `attack`, `capture` or `flee`; the state is saved after every action | `services/encounters/battle_rules.py` (rules), `battle_flow.py` (flow), `dbmanager/battle_operations.py` |
-| US-26 (optional) Friends | `/players/me/friends`: ask by username, accept, remove, cancel; visible only to the two sides | `services/players/friend_list.py`, `dbmanager/friend_operations.py` |
-| US-27 (optional) Challenge a friend | `POST /encounters/duels`, `accept`, `decline`; the challenger's team stays hidden until the answer; no XP | `services/encounters/duel_rules.py`, `duel_flow.py`, `dbmanager/duel_operations.py` |
+| US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname) and `POST .../train` (a level for a training point, counted from the data under a lock) | `services/players/app.py`, `dbmanager/operations/monster_training.py` |
+| US-21, US-22 (optional) Leave an encounter, choose actions | `POST /encounters/battles`, then `POST /encounters/battles/{id}/actions` with `attack`, `capture` or `flee`; the state is saved after every action | `services/encounters/battle_rules.py` (rules), `battle_flow.py` (flow), `dbmanager/operations/battle_operations.py` |
+| US-26 (optional) Friends | `/players/me/friends`: ask by username, accept, remove, cancel; visible only to the two sides | `services/players/friend_list.py`, `dbmanager/operations/friend_operations.py` |
+| US-27 (optional) Challenge a friend | `POST /encounters/duels`, `accept`, `decline`; the challenger's team stays hidden until the answer; no XP | `services/encounters/duel_rules.py`, `duel_flow.py`, `dbmanager/operations/duel_operations.py` |
 
 ### 4.2 The game rules ([game-rules.md](game-rules.md))
 
@@ -119,7 +119,8 @@ each are in [backlog.md](backlog.md).
 * The threshold is `(defence x 3 + hp) x (0.5 + (difficulty - 1) x 0.2)`.
 * Element advantage (fire > nature > water > fire; air and earth beat each other) adds up to 15%.
 * `score = power x (1 + 0.15 x advantage) x uniform(0.85, 1.15)`; the player wins when `score >= threshold`.
-* A win gives 20 XP and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP; fleeing from an
+* A win gives 10 XP plus 10 per difficulty point (20 to 60, so farming the easiest encounter does not
+  pay) and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP; fleeing from an
   interactive battle gives nothing.
 * An interactive battle is played turn by turn (attack, capture, flee) against the wild monster's hit points,
   which grow 100% per difficulty step (its attack 25%): the hard templates need a strong team;
@@ -201,10 +202,10 @@ encounters service can record an encounter for any player, worth 20 or 5 XP).
 
 | Level | What | Where | Run by |
 | --- | --- | --- | --- |
-| Unit | Rules, validation, SQL building, policy, crypto, handlers with in-memory fakes | `tests/unit/`, tests next to the services | `python -m pytest -q` |
-| Specification | Every endpoint against its OpenAPI entry with mocked dependencies: no hidden or missing route, 401/403 without credentials, 400 for a malformed body before any database call, never a 500 when the database or a peer is down or finds nothing, documented rate limits equal to the configured ones, Postman and Locust coverage | `tests/unit/test_specification.py` | `python -m pytest -q` |
-| Code quality | No copied block of 6+ lines, a docstring on every module, class and function, size limits, pure rule modules, no SQL outside the db-manager | `tests/unit/test_code_quality.py` | `python -m pytest -q` |
-| Frontend | The page logic with a fake DOM | `tests/unit/*.cjs` | `node --test` |
+| Unit | Rules, validation, SQL building, policy, crypto, handlers with in-memory fakes | `tests/unit/<component>/` | `python -m pytest -q` |
+| Specification | Every endpoint against its OpenAPI entry with mocked dependencies: no hidden or missing route, 401/403 without credentials, 400 for a malformed body before any database call, never a 500 when the database or a peer is down or finds nothing, documented rate limits equal to the configured ones, Postman and Locust coverage | `tests/unit/project/test_specification.py` | `python -m pytest -q` |
+| Code quality | No copied block of 6+ lines, a docstring on every module, class and function, size limits, pure rule modules, no SQL outside the db-manager | `tests/unit/project/test_code_quality.py` | `python -m pytest -q` |
+| Frontend | The page logic with a fake DOM | `tests/frontend/*.test.cjs` | `node --test` |
 | Component | One valid and one invalid request per endpoint, on each service | `docs/postman/` | Newman |
 | Integration | The same requests through the gateway, the acceptance collection, concurrency, persistence, database isolation, query plans, request cost | `tests/integration/` | pytest with the stack up |
 | Complexity | Cost per operation does not grow with the data | `tests/performance/` | pytest |
@@ -227,29 +228,53 @@ what they are for. The layers inside a service are the same everywhere:
 | Shared | `common/ase_common/*` | One module per cross-cutting concern; repeated route boilerplate is a decorator |
 | Persistence | `services/db_manager/dbmanager/*` | Policy, validation, SQL building, execution and routes are separate modules |
 
-In the db-manager, the routes are split by who may call them: `table_routes.py` (generic CRUD),
-`batch_routes.py`, `team_routes.py` (teams), `encounter_routes.py` (encounters and history) and
-`auth_routes.py` (auth), each with its own operations module (`team_operations.py`,
-`encounter_results.py`, `encounter_history.py`, `revocation_cleanup.py`).
+The db-manager package is split in four sub-packages next to `access_policy.py` (the one place where
+permissions live): `routes/` (one blueprint per caller: `table_routes.py` generic CRUD, `batch_routes.py`,
+`team_routes.py`, `player_routes.py`, `encounter_routes.py`, `auth_routes.py`, and the error handlers),
+`operations/` (multi-step work in one transaction: teams, friends, training, battles, duels, the two-phase
+encounter result and its recovery, history pages, revocation cleanup), `storage/` (connection pools, generic
+row access, SQL building, validation, references) and `crypto/` (the encrypted columns).
 
 Repository layout:
 
 ```
 common/ase_common/   shared library (one module per concern)
 services/<name>/     one service: app.py (routes) + rules + flow + Dockerfile (generated)
-services/db_manager/dbmanager/   the persistence package
+services/db_manager/dbmanager/   the persistence package: access_policy.py + routes/ operations/ storage/ crypto/
 init/                the first-start job (provisioning/ has one module per kind of material)
 db/                  schema, generated grants, the database image
 docker/              the one gunicorn configuration
 frontend/            static client (own Dockerfile)
 docs/                OpenAPI, Postman, backlog, design and security notes
-tests/               unit, integration, complexity, load, collection generator
+tests/unit/<component>/  unit tests, one folder per service (+ common, init, project checks)
+tests/frontend/      the frontend's Node tests; tests/integration/ live tests; tests/locust/ load tests
+tests/api/           the generator of the Postman collections; tests/performance/ complexity tests
 tools/               generators (OpenAPI, images, grants, backlog, module reference) and audit scripts
 ```
 
 Generated files (never edited by hand): `docs/openapi/<service>.yaml`, `services/*/Dockerfile` and
 `requirements.txt`, `db/access/<owner>.sql`, `docs/postman/*.json`, `docs/backlog.md` and its spreadsheet,
 and [module-reference.md](module-reference.md).
+
+### Client-side assumptions
+
+The rules live in the backend; the client (`frontend/`) only shows what the API answers. What it does assume:
+
+* **One origin.** Every call goes to the gateway (`API_BASE` in `frontend/api.js`, `https://localhost:8443/api/v1`).
+  The browser must have accepted the self-signed certificate once; the page says so when it cannot connect.
+* **The token.** The access token from `/auth/login` or `/auth/register` is kept in `sessionStorage` (this tab
+  only) and sent as `Authorization: Bearer`. A 401 clears it and shows the login form; *Log out* revokes it on
+  the server first. The client never reads what is inside the token.
+* **Combining answers.** A monster's card puts together its details (`/players/me/monsters` or `/monsters`) and
+  its picture (`/monsters/{id}/image`, loaded by the browser as an image). The opponent preview shows a
+  template from `/encounters`, which already carries the wild monster. After an encounter the client reloads the profile and the history instead of
+  computing new XP, levels or the collection itself.
+* **Form checks are only a convenience.** Lengths and required fields are checked in the page to show the
+  mistake under the field; the server checks everything again and its `{"error", "message"}` answer is what
+  the page shows (with the field it names, or the `Retry-After` delay on a 429).
+* **Nothing is decided in the page.** Team validity comes from `POST /teams/{id}/validate`, levels and the XP
+  needed for the next level from `/players/me`, the result of an encounter from `POST /encounters`; the
+  history is paged with the server's cursor (`before`), 5 or 10 entries at a time.
 
 ## 10. Known limits and choices
 

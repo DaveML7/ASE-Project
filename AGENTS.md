@@ -10,7 +10,7 @@ pip install -r requirements-dev.txt         # tools, pinned
 pip install ./common                        # the shared library
 ruff format . && ruff check .               # style, one configuration (ruff.toml)
 python -m pytest -q                         # unit tests (no Docker needed)
-node --test tests/unit/*.cjs                # frontend tests
+node --test tests/frontend/*.test.cjs                # frontend tests
 docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
 GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q          # + live tests
 python tests/api/build_collections.py       # regenerate docs/postman (CI checks it is in sync)
@@ -18,7 +18,7 @@ python tools/build_db_access.py             # regenerate db/access/<service>.sql
 python tools/build_service_openapi.py       # regenerate the six service OpenAPI files from gateway.yaml
 python tools/build_service_images.py        # regenerate services/*/Dockerfile and requirements.txt
 python tools/build_module_reference.py      # regenerate docs/module-reference.md from the docstrings
-bandit -q -r common services init -x 'services/*/test_*.py'   # static security analysis
+bandit -q -r common services init   # static security analysis
 pip-audit -r requirements.txt               # vulnerable dependencies
 ```
 

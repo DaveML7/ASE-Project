@@ -87,7 +87,7 @@ def encounters_collection():
             "/encounters",
             token="tokenB",
             body='{"team_id":{{teamA}},"template_id":1}',
-            tests=[status(403)],
+            tests=[status(404)],
         ),
         request(
             "start encounter - unknown team",
@@ -300,7 +300,7 @@ def encounters_collection():
             "/encounters/battles",
             token="tokenB",
             body='{"team_id":{{teamA}},"template_id":1}',
-            tests=[status(403)],
+            tests=[status(404)],
         ),
         request(
             "battle - start with ids that are not integers",
@@ -386,7 +386,7 @@ def encounters_collection():
             "/encounters/duels",
             token="tokenB",
             body='{"friend_id":"{{playerA}}","team_id":{{teamA}}}',
-            tests=[status(403)],
+            tests=[status(404)],
         ),
         request(
             "duels - challenge a stranger",
@@ -475,7 +475,7 @@ def encounters_collection():
             "/encounters/duels/{{duelAB}}/accept",
             token="tokenB",
             body='{"team_id":{{teamA}}}',
-            tests=[status(403)],
+            tests=[status(404)],
         ),
         request(
             "duels - accept and fight",

@@ -95,8 +95,11 @@ def register():
             f"password must be {MIN_PASSWORD_LENGTH}-{MAX_PASSWORD_LENGTH} characters",
         )
     first = body.get("first_monster_id")
-    if isinstance(first, str) and request.mimetype == FORM:
-        first = int(first) if first.isdigit() and len(first) < 10 else first  # form values are text
+    if isinstance(first, str) and request.mimetype == FORM:  # form values are text
+        if first == "":
+            first = None  # an optional field left empty
+        elif first.isascii() and first.isdecimal() and len(first) < 10:
+            first = int(first)  # only 0-9: "²" or "①" stay text and are refused below
     if first is not None and not is_row_id(first):
         return error(400, "first_monster_id must be a positive integer")
     return register_account(db, call_service, username, password, first)
@@ -122,6 +125,8 @@ def login():
         grant = body.get("grant_type")
         if grant is None and request.mimetype == FORM:
             return _oauth_error(400, "invalid_request", "grant_type is required")
+        if grant is not None and not isinstance(grant, str):
+            return _oauth_error(400, "invalid_request", "grant_type must be a string")
         if grant is not None and grant != "password":
             return _oauth_error(400, "unsupported_grant_type", "grant_type must be 'password'")
         username, password = _credentials_body(body)

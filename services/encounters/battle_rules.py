@@ -30,7 +30,7 @@ LEVEL_BONUS = 0.10
 FLEE_CHANCE = 0.5
 CAPTURE_BASE = {"common": 0.50, "rare": 0.35, "epic": 0.20, "legendary": 0.10}
 CAPTURE_LIMITS = (0.05, 0.95)
-DIFFICULTY_STEP = 0.25  # the wild monster's attack, per difficulty step above 1
+WILD_ATTACK_STEP = 0.25  # the wild monster's attack, per difficulty step above 1
 WILD_HP_STEP = 1.0  # the wild monster's hit points, per difficulty step above 1
 LOG_LIMIT = 20  # the last turns kept in the state
 ACTIONS = ("attack", "capture", "flee")
@@ -124,7 +124,7 @@ def capture_chance(state: dict) -> float:
 def wild_strike(state: dict, rng) -> dict:
     """The wild monster hits the first standing member; returns what happened."""
     target = alive(state)[0]
-    factor = 1 + (state["template"]["difficulty"] - 1) * DIFFICULTY_STEP
+    factor = 1 + (state["template"]["difficulty"] - 1) * WILD_ATTACK_STEP
     raw = state["wild"]["attack"] * factor * rng.uniform(*ROLL_RANGE)
     damage = max(1, round(raw - target["defence"] / 2))
     target["hp"] = max(0, target["hp"] - damage)
