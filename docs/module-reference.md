@@ -860,8 +860,10 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `credentialProblems(username, password, register)` | The problems of the typed credentials, per field (empty when they can be sent). |
 | function | `login(register = authMode === "register")` | Register or sign in, keep the token for this tab and show the player's data. |
 | function | `logout()` | Revoke the token on the server and clear everything the page shows. |
+| function | `onSessionEnded()` | A request answered 401 with a token: the login is over. Leave the game screens at once, so nobody keeps playing on a page that can no longer save anything. |
 | function | `renderCatalogue()` | Draw the catalogue, only the monsters of the chosen element (a view filter, nothing is asked to the server). |
 | function | `loadCatalogue()` | Fetch the public catalogue and draw it (works when signed out). The common monsters are the ones a new player may choose as the first. |
+| function | `withData(option, data)` | Extra data for the drop-down menus (see select.js); a plain &lt;option> works without it. |
 | function | `loadStatic()` | Fetch the encounter templates once: they do not change while playing. |
 | function | `drawOpponent()` | Show the chosen opponent: what the encounter is and the wild monster's characteristics. |
 | function | `loadProfile()` | Fetch and show the profile: level, experience and collection size. |
@@ -891,6 +893,15 @@ The encounter history panel: newest first, 5 or 10 per page, pages back and fort
 | function | `loadHistory(page = 0)` | Fetch one page of the history (0 is the newest) and show it in place of the current one. |
 | function | `setHistoryLimit(limit)` | Show 5 or 10 encounters per page, starting again from the newest. |
 | function | `toggleHistoryDetail(entry, row, button)` | Open the full record of a past encounter under its row (fetched once), or hide it again. |
+
+#### `frontend/select.js`
+
+Drop-down menus. Every &lt;select> of the page stays in the DOM as the source of truth (its value,
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `enhanceSelect(select)` | Turn one &lt;select> into a button that opens a listbox; `redraw` follows later changes. |
+| function | `enhanceSelects()` | Enhance every &lt;select> of the page (a browser without the needed APIs keeps the native ones). |
 
 #### `frontend/views.js`
 

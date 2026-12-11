@@ -457,7 +457,7 @@ moduli. La CI li rigenera e fallisce a ogni differenza, così documentazione e c
 **Assunzioni sul client.** Le regole stanno nel backend; il client (`frontend/`) mostra solo ciò che l'API risponde.
 Assume che: (1) tutte le chiamate vadano al gateway (`API_BASE` in `frontend/api.js`) e che il certificato
 autofirmato sia stato accettato una volta; (2) il token di accesso stia in `sessionStorage` (solo quella scheda),
-venga inviato come `Authorization: Bearer`, sia cancellato a un 401 e revocato sul server al logout; il client non
+venga inviato come `Authorization: Bearer`, duri 30 minuti dall'accesso (`JWT_TTL_SECONDS`: durata fissa, non timer di inattività) e sia cancellato a un 401 (con ritorno immediato alla schermata di accesso) e revocato sul server al logout; il client non
 legge mai il contenuto del token; (3) la scheda di un mostro unisca i dettagli e l'immagine
 (`/monsters/{id}/image`); l'anteprima dell'avversario mostra un modello di `/encounters`, che contiene già il mostro
 selvatico; dopo un

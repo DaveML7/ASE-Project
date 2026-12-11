@@ -9,7 +9,7 @@ FROM alpine:3.24
 RUN apk upgrade --no-cache && apk add --no-cache nginx
 
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY index.html api.js views.js history.js app.js /usr/share/nginx/html/
+COPY index.html api.js views.js history.js select.js app.js /usr/share/nginx/html/
 
 # Unprivileged, listens on 8080; all writable paths are in /tmp (run with --read-only --tmpfs /tmp).
 # A numeric user is enough (no account has to exist): files are world-readable, nginx writes only to /tmp.

@@ -58,9 +58,11 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
   } finally {
     clearTimeout(timer);
   }
-  if (response.status === 401 && token === state.token) {
+  if (response.status === 401 && token && token === state.token) {
+    // The login lapsed (or was revoked): forget it and send the player back to the sign-in form.
     state.token = "";
     sessionStorage.removeItem("token");
+    if (typeof onSessionEnded === "function") onSessionEnded();
   }
   const text = await response.text();
   let data = null;
@@ -83,7 +85,7 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
 function explain(code, serverMessage, retryAfter) {
   const wait = Number(retryAfter) > 0 ? `${Number(retryAfter)} seconds` : "a moment";
   if (code === 429) return `Too many requests in a short time. Wait ${wait}, then try again.`;
-  if (code === 401) return "Your session has ended. Log in again to continue.";
+  if (code === 401) return "Your session has ended: a login lasts 30 minutes. Log in again to continue, your progress is saved.";
   if (code === 503) return `Part of the game is restarting. Try again in ${wait}.`;
   if (code >= 500) return `The game server could not finish this (HTTP ${code}). Try again in ${wait}.`;
   if (!serverMessage) return `The request was refused (HTTP ${code}).`;

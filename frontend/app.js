@@ -94,6 +94,17 @@ async function logout() {
   status("Logged out.", false);
 }
 
+// A request answered 401 with a token: the login is over. Leave the game screens at once, so
+// nobody keeps playing on a page that can no longer save anything.
+function onSessionEnded() {
+  clearHistory();
+  closeTeamForm();
+  showSections(false);
+  $("result-section").hidden = true;
+  cache.collection = [];
+  cache.teams = [];
+}
+
 // ---- data: static things are fetched once per session, the rest only when it can have changed
 const cache = { catalogue: null, templates: null, collection: [], teams: [], profile: null };
 
@@ -120,8 +131,20 @@ async function loadCatalogue() {
     new Option("Let the game choose", ""),
     ...cache.catalogue
       .filter((monster) => monster.rarity === "common")
-      .map((monster) => new Option(`${monster.name} (${monster.element})`, monster.id)),
+      .map((monster) => withData(new Option(`${monster.name} (${monster.element})`, monster.id), {
+        title: monster.name,
+        element: monster.element,
+        detail: `HP ${monster.hp}, attack ${monster.attack}, defence ${monster.defence}`,
+      })),
   );
+}
+
+// Extra data for the drop-down menus (see select.js); a plain <option> works without it.
+function withData(option, data) {
+  if (option.dataset) {
+    for (const [key, value] of Object.entries(data)) if (value !== undefined) option.dataset[key] = String(value);
+  }
+  return option;
 }
 
 // Fetch the encounter templates once: they do not change while playing.
@@ -129,9 +152,16 @@ async function loadStatic() {
   const [templates] = await Promise.all([api("/encounters"), loadCatalogue()]);
   cache.templates = templates;
   $("encounter-select").replaceChildren(
-    ...templates.map(
-      (e) =>
+    ...templates.map((e) =>
+      withData(
         new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of 5`, e.id),
+        {
+          title: e.name,
+          element: e.wild_monster?.element,
+          level: e.difficulty,
+          detail: `Wild ${e.wild_monster?.name ?? "monster"}${e.wild_monster?.element ? `, ${e.wild_monster.element}` : ""}`,
+        },
+      ),
     ),
   );
   drawOpponent();
@@ -386,5 +416,6 @@ $("newer-history").addEventListener(
   "click",
   once("newer-history", () => loadHistory(historyPage - 1), { manageButton: true }),
 );
+enhanceSelects();
 if (state.token) loadPlayer();
 else loadCatalogue().catch((error) => status(error.message));

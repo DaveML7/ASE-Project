@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 // The page loads these scripts in this order; the tests evaluate them as one program.
-const source = ["api.js", "views.js", "history.js", "app.js"]
+const source = ["api.js", "views.js", "history.js", "select.js", "app.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
   .join("\n");
 
@@ -360,4 +360,21 @@ test("a past encounter opens its full record once and closes again", async () =>
   assert.equal(row.detail.hidden, true);
   assert.equal(button.textContent, "Details");
   assert.equal(requests.length, 1, "closing and reopening does not ask again");
+});
+
+test("the drop-down menus are an enhancement: without the browser APIs the native selects stay", async () => {
+  const { context, ready } = browser(routes(false));
+  await ready();
+  assert.equal(vm.runInContext("enhanceSelects().length", context), 0);
+});
+
+test("a 401 with a token sends the player back to the sign-in screen", async () => {
+  const data = { ...routes(false), "POST /encounters": { status: 401, error: "Unauthorized", message: "token expired" } };
+  const { context, element, ready } = browser(data);
+  await ready();
+  element("team-select").value = "4";
+  await vm.runInContext("startEncounter()", context);
+  assert.equal(element("player-section").hidden, true, "the game screens are gone");
+  assert.equal(element("auth-section").hidden, false, "the sign-in form is back");
+  assert.match(element("status").textContent, /session has ended/);
 });

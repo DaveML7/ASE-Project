@@ -194,7 +194,7 @@ from your own monsters, edit or delete them and ask the server whether a team fo
 see each opponent's difficulty and wild monster before starting; start an encounter and read the
 battle report (team, score, threshold, XP, reward); watch the monsters of the team gain experience and
 level up by themselves; browse the history 5 or 10 encounters at a time with Newer/Older and open
-the full record of any past encounter. The page holds no game rule: levels, thresholds and team
+the full record of any past encounter. The drop-down menus are drawn by `frontend/select.js` over the native `<select>` (keyboard, screen readers and forms keep working). The page holds no game rule: levels, thresholds and team
 validity all come from the API. Mistakes are explained where they happen: under
 the field (username rules, password length, a taken username), in the form (wrong credentials,
 a team the rules refuse) or in the notice at the top (no connection, too many requests).

@@ -69,6 +69,32 @@
       input, select, button { font: inherit; color: inherit; min-height: 2.6rem; padding: 0.4rem 0.8rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--ink); }
       input, select { flex: 1 1 10rem; min-width: 0; }
       input::placeholder { color: #6f878e; }
+      /* the native <select> stays as the source of truth; select.js draws the menu in its place */
+      .dropdown > select.dropdown-native { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; opacity: 0; pointer-events: none; }
+      .dropdown { position: relative; flex: 1 1 10rem; min-width: 0; }
+      .inline-label .dropdown { flex: none; }
+      .dropdown-button { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; text-align: left; font-weight: 500; }
+      .dropdown-button[aria-expanded="true"] { border-color: var(--bone); background: var(--panel-2); }
+      .dropdown-button:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+      .dropdown-chevron { flex: none; width: 0.55rem; height: 0.55rem; margin-top: -0.2rem; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform 0.15s; }
+      .dropdown-button[aria-expanded="true"] .dropdown-chevron { transform: rotate(225deg); margin-top: 0.15rem; }
+      .dropdown-list { position: absolute; z-index: 20; left: 0; right: 0; min-width: 12rem; top: calc(100% + 0.35rem); margin: 0; padding: 0.3rem; list-style: none; max-height: 18rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--panel-2); box-shadow: 0 0.9rem 2rem rgba(0, 0, 0, 0.55); }
+      .dropdown-list[hidden] { display: none; }
+      .dropdown-option { display: block; padding: 0.5rem 0.65rem 0.5rem 0.8rem; border-radius: 0.45rem; border-left: 3px solid transparent; cursor: pointer; }
+      .dropdown-option.active { background: color-mix(in srgb, var(--bone) 9%, transparent); }
+      .dropdown-option[aria-selected="true"] { border-left-color: var(--bone); }
+      .dropdown-text { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.55rem; min-width: 0; }
+      .dropdown-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .dropdown-detail { flex-basis: 100%; color: var(--muted); font-size: 0.82rem; }
+      .dropdown-dot { flex: none; width: 0.65rem; height: 0.65rem; border-radius: 50%; background: var(--muted); }
+      .dropdown-dot[data-element="fire"] { background: var(--fire); }
+      .dropdown-dot[data-element="water"] { background: var(--water); }
+      .dropdown-dot[data-element="nature"] { background: var(--nature); }
+      .dropdown-dot[data-element="air"] { background: var(--air); }
+      .dropdown-dot[data-element="earth"] { background: var(--earth); }
+      .dropdown-pips { display: inline-flex; gap: 0.18rem; margin-left: auto; }
+      .dropdown-pips b { width: 0.5rem; height: 0.5rem; border-radius: 50%; border: 1px solid var(--muted); }
+      .dropdown-pips b.on { background: var(--bone); border-color: var(--bone); }
       select { appearance: none; padding-right: 2rem; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 1.1rem) 55%, calc(100% - 0.8rem) 55%; background-size: 0.3rem 0.3rem; background-repeat: no-repeat; }
       button { cursor: pointer; font-weight: 600; transition: border-color 0.15s, background 0.15s; }
       button:hover:not(:disabled) { border-color: var(--muted); background: var(--panel-2); }
@@ -394,6 +420,7 @@
     <script src="api.js"></script>
     <script src="views.js"></script>
     <script src="history.js"></script>
+    <script src="select.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

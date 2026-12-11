@@ -267,7 +267,7 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
 * **One origin.** Every call goes to the gateway (`API_BASE` in `frontend/api.js`, `https://localhost:8443/api/v1`).
   The browser must have accepted the self-signed certificate once; the page says so when it cannot connect.
 * **The token.** The access token from `/auth/login` or `/auth/register` is kept in `sessionStorage` (this tab
-  only) and sent as `Authorization: Bearer`. A 401 clears it and shows the login form; *Log out* revokes it on
+  only) and sent as `Authorization: Bearer`. The token lives 30 minutes from the login (`JWT_TTL_SECONDS`; it is a fixed lifetime, not an inactivity timer, and no requirement fixes its length). A 401 clears it, hides the game screens at once and shows the login form with a message saying the progress is saved; *Log out* revokes it on
   the server first. The client never reads what is inside the token.
 * **Combining answers.** A monster's card puts together its details (`/players/me/monsters` or `/monsters`) and
   its picture (`/monsters/{id}/image`, loaded by the browser as an image). The opponent preview shows a
