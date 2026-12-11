@@ -5,7 +5,7 @@
 # fills a new, empty named volume from the image directory it is mounted on, ownership included,
 # so the job can write without root. The list is checked against provisioning/layout.py by
 # tests/unit/project/test_course_requirements.py.
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
