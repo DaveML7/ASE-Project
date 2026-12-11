@@ -18,15 +18,18 @@ in the matching pure functions, then in the unit tests.
 Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an image at
 `/monsters/{id}/image`. Element is one of fire, water, nature, air, earth.
 
-## Nicknames and training (US-13)
+## Nicknames and monster experience (US-13)
 
 * A monster can have a nickname of 1-30 printable characters (`PATCH /players/me/monsters/{id}`; `null`
   removes it). Nothing else of a monster can be edited.
-* Training raises a monster by one level (`POST /players/me/monsters/{id}/train`, maximum level 100). Each
-  player level above 1 gives one training point and each monster level above 1 spends one:
-  `points = player level - 1 - sum(monster level - 1)`. The points are counted from the data, never stored,
-  and the db-manager locks the player's row while it checks them, so parallel trainings cannot spend the
-  same point. No points left, or a monster at the maximum level, is a 409.
+* Monsters level up by themselves; there is nothing to spend or to press. Every monster of the team that
+  fought in an encounter earns the same XP as the player (a win 10 + 10 per difficulty point, a loss 5),
+  and a monster's level is `1 + xp / 100`, derived by the database like the player's level, so no service
+  can write it. A monster at the bench earns nothing. The collection shows `xp`, `level_start_xp` and
+  `next_level_xp` of every monster, and the encounter result lists, for each monster of the team, its
+  `level_before`, its new `level` and its `xp`. The XP is applied in the same two-phase transaction as the
+  player's XP and the reward, to the player's own monsters only, so a lost connection never leaves a fight
+  half counted. The level counts in the team's power (`attack x level`): a team grows by fighting.
 
 ## Teams
 
@@ -44,7 +47,11 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
    it never trusts client-side monster data.
 3. Resolution:
    * `team_power = sum(attack * level)` over the team members.
-   * `threshold = (wild.defence * 3 + wild.hp) * (1 + (difficulty - 1) * 0.15)`.
+   * `threshold = (wild.defence * 3 + wild.hp) * (0.5 + (difficulty - 1) * 0.2)`: x0.5 at difficulty 1,
+     x0.7, x0.9, x1.1 and x1.3 at difficulty 5. A team of the three starter monsters
+     wins the first two templates; Ashfall Ridge needs them at level 2 (about 100 XP each), Skyline Duel
+     level 2-3, Deep Trench level 4 or stronger monsters. A team of one monster is too weak for any of
+     them (the web page selects three monsters when a team is created).
    * Element advantage: the share of team members whose element beats the wild
      element (fire beats nature, nature beats water, water beats fire; air and earth beat each other) gives
      `+15%` score per full share.
@@ -53,13 +60,15 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
    The random numbers (roll and reward) come from the operating system (`SystemRandom`),
    so earlier results cannot be used to predict later ones. A team containing a monster
    the player no longer owns is refused (422) instead of fighting with fewer members.
-4. Outcomes: `win` (+20 XP, possible reward), `loss` (+5 XP, no reward) or, only in an interactive battle,
+4. Outcomes: `win` (+10 XP plus 10 per difficulty point: 20 at difficulty 1, 60 at difficulty 5; possible
+   reward), `loss` (+5 XP, no reward) or, only in an interactive battle,
    `fled` (no XP, no reward).
 5. Level is `1 + xp / 100` (integer division), computed by the database as a generated
    column: no service can write it, so level and XP cannot disagree.
 6. Encounter row, reward and XP increase are written in one transaction by the db-manager
    (the encounter with the encounters role, the reward and the XP with the players role; the
-   amounts are decided there, not by the encounters service). The XP is changed with an atomic
+   amounts are decided there, not by the encounters service: the difficulty that sets the XP of a
+   win is read by the db-manager from the template on the encounters' server). The XP is changed with an atomic
    `xp = xp + n` (never read-modify-write), so concurrent encounters cannot overwrite each
    other. If two simultaneous wins pick the same reward, the unique constraint rejects the
    second and the service retries (up to 3 attempts, re-reading the collection) before
@@ -73,7 +82,8 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
 the player plays action by action (`POST /encounters/battles/{id}/actions`: `attack`, `capture` or `flee`).
 Each action is followed by the wild monster's counter-attack, unless it ended the battle.
 
-* Hit points: the catalogue value raised 10% per level; the wild monster starts at its catalogue hit points.
+* Hit points: the catalogue value raised 10% per level; the wild monster starts at its catalogue hit points raised
+  100% per difficulty step above 1 (x5 at difficulty 5).
 * `attack`: the standing members hit together. Damage = sum of (attack raised 10% per level) x
   (1 + 15% x share of the team strong against the wild element) x a roll in 0.85-1.15, minus half the wild
   defence, at least 1. When the wild monster reaches 0 hp the battle is a win.
@@ -82,7 +92,7 @@ Each action is followed by the wild monster's counter-attack, unless it ended th
   the reward. A monster the player already owns cannot be captured (409).
 * `flee`: works half of the time and ends the battle as `fled` (no XP, no reward); otherwise the wild
   monster strikes.
-* The wild monster hits the first standing member: attack x (1 + 15% per difficulty step above 1) x a roll,
+* The wild monster hits the first standing member: attack x (1 + 25% per difficulty step above 1) x a roll,
   minus half the member's defence, at least 1. A member at 0 hp is out; with every member out the battle is a
   loss. On a win without capture the usual reward chance applies.
 * A player has at most one open battle (`GET /encounters/battles/current` resumes it); one nobody has played

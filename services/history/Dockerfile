@@ -19,7 +19,8 @@ RUN pip install -r requirements.txt
 # The shared library next (changes more often than the dependencies, less often than the code).
 # The installer is removed from the environment afterwards: the runtime image cannot install code.
 COPY common ./common
-RUN pip install --no-deps ./common     && pip uninstall -y pip
+RUN pip install --no-deps ./common \
+    && pip uninstall -y pip
 
 FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \

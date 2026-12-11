@@ -669,7 +669,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 403\", function () { pm.response.to.have.status(403); });"
+                  "pm.test(\"status is 404\", function () { pm.response.to.have.status(404); });"
                 ]
               }
             }

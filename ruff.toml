@@ -8,5 +8,6 @@ select = ["E4", "E7", "E9", "F", "I", "D101", "D102", "D103", "D107"]  # D1xx: e
 [lint.per-file-ignores]
 "tools/pentest/*" = ["E701", "E702", "E401", "E731"]  # compact attack scripts
 "tests/**" = ["D"]
+"docs/locust/*" = ["D"]  # the copy of tests/locust/locustfile.py that section 3 asks for
 "**/test_*.py" = ["D"]
 "**/conftest.py" = ["D"]

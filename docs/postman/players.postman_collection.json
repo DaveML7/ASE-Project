@@ -655,7 +655,7 @@
           }
         },
         {
-          "name": "profile - a new player has no training point",
+          "name": "profile - a new player has no training points and starts at level 1",
           "event": [
             {
               "listen": "test",
@@ -663,7 +663,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"level 1: nothing to spend\", function () { const b = pm.response.json(); pm.expect(b.training_points).to.equal(0); });"
+                  "pm.test(\"no manual training: monsters level up by fighting\", function () { const b = pm.response.json(); pm.expect(b).to.not.have.property('training_points'); pm.expect(b.level).to.equal(1); });"
                 ]
               }
             }
@@ -1051,48 +1051,7 @@
           }
         },
         {
-          "name": "train - no training point at level 1 is a 409",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 409\", function () { pm.response.to.have.status(409); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{players_url}}/players/me/monsters/{{monsterA}}/train",
-              "host": [
-                "{{players_url}}"
-              ],
-              "path": [
-                "players",
-                "me",
-                "monsters",
-                "{{monsterA}}",
-                "train"
-              ]
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{tokenA}}",
-                  "type": "string"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "train - another player's monster is a 404",
+          "name": "train - the manual route no longer exists",
           "event": [
             {
               "listen": "test",
@@ -1125,82 +1084,9 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{tokenB}}",
-                  "type": "string"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "train - unknown monster is a 404",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 404\", function () { pm.response.to.have.status(404); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{players_url}}/players/me/monsters/999999999/train",
-              "host": [
-                "{{players_url}}"
-              ],
-              "path": [
-                "players",
-                "me",
-                "monsters",
-                "999999999",
-                "train"
-              ]
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
                   "value": "{{tokenA}}",
                   "type": "string"
                 }
-              ]
-            }
-          }
-        },
-        {
-          "name": "train - missing token",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 401\", function () { pm.response.to.have.status(401); });",
-                  "pm.test(\"error is reported\", function () { const b = pm.response.json(); pm.expect(b.error).to.be.a('string'); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{players_url}}/players/me/monsters/1/train",
-              "host": [
-                "{{players_url}}"
-              ],
-              "path": [
-                "players",
-                "me",
-                "monsters",
-                "1",
-                "train"
               ]
             }
           }
@@ -1301,14 +1187,55 @@
           }
         },
         {
-          "name": "train - setup: play an encounter",
+          "name": "monster xp - a new monster starts at level 1 with 0 XP",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 201\", function () { pm.response.to.have.status(201); });"
+                  "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"xp, level and the next level threshold\", function () { const b = pm.response.json(); b.forEach(m => { pm.expect(m.xp).to.equal(0); pm.expect(m.level).to.equal(1); pm.expect(m.next_level_xp).to.equal(100); }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{players_url}}/players/me/monsters",
+              "host": [
+                "{{players_url}}"
+              ],
+              "path": [
+                "players",
+                "me",
+                "monsters"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "monster xp - play an encounter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"the result says what each monster of the team earned\", function () { const b = pm.response.json(); pm.expect(b.progress.monsters).to.have.lengthOf(3); b.progress.monsters.forEach(m => pm.expect(m.xp).to.equal(b.progress.xp_gained)); });"
                 ]
               }
             }
@@ -1352,7 +1279,7 @@
           }
         },
         {
-          "name": "train - setup: play again until the player has a training point",
+          "name": "monster xp - the collection shows the experience the fight gave",
           "event": [
             {
               "listen": "test",
@@ -1360,7 +1287,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });",
-                  "const rounds = Number(pm.collectionVariables.get('trainRounds') || 0) + 1; pm.collectionVariables.set('trainRounds', rounds); if (pm.response.json().training_points < 1 && rounds < 25) { postman.setNextRequest('train - setup: play an encounter'); }"
+                  "pm.test(\"the three monsters of the team have XP\", function () { const b = pm.response.json(); pm.expect(b.filter(m => m.xp > 0)).to.have.lengthOf(3); });"
                 ]
               }
             }
@@ -1369,55 +1296,14 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{players_url}}/players/me",
-              "host": [
-                "{{players_url}}"
-              ],
-              "path": [
-                "players",
-                "me"
-              ]
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{tokenA}}",
-                  "type": "string"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "train - spend a point (US-13)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"the monster gained a level and the point is spent\", function () { const b = pm.response.json(); pm.expect(b.level).to.equal(2); pm.expect(b.training_points).to.be.at.least(0); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{players_url}}/players/me/monsters/{{pmA1}}/train",
+              "raw": "{{players_url}}/players/me/monsters",
               "host": [
                 "{{players_url}}"
               ],
               "path": [
                 "players",
                 "me",
-                "monsters",
-                "{{pmA1}}",
-                "train"
+                "monsters"
               ]
             },
             "auth": {

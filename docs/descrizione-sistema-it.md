@@ -51,13 +51,14 @@ Un giocatore, *ash*, si registra e riceve Cinderpup, Flameox e Pyrelisk (tutti d
 Il server calcola:
 
 * la **potenza della squadra** = somma di attacco × livello = 14 + 22 + 30 = **66**;
-* la **soglia** da superare = (difesa × 3 + vita) × (1 + (difficoltà − 1) × 0,15) = (8 × 3 + 55) × 1 = **79**;
+* la **soglia** da superare = (difesa × 3 + vita) × (0,5 + (difficoltà − 1) × 0,2) = (8 × 3 + 55) × 0,5 = **39,5**;
 * il **punteggio** = potenza × (1 + bonus elemento) × un fattore casuale fra 0,85 e 1,15 = **78,33**.
 
-Il punteggio (78,33) è appena sotto la soglia (79): **sconfitta**, e il giocatore guadagna 5 PE (punti
-esperienza). Riprovando, con un tiro leggermente migliore, potrebbe vincere. Questo è esattamente il
-comportamento richiesto: sia il successo sia il fallimento sono possibili, e il risultato dipende da squadra
-e mostro. Il risultato resta nello storico e i 5 PE restano nel profilo.
+Il punteggio (78,33) supera la soglia (39,5): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
+e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 3, soglia
+99,9) invece si perde quasi sempre: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
+sia il fallimento sono quindi possibili, e il risultato dipende da squadra e mostro. Il risultato resta nello
+storico e i PE restano nel profilo.
 
 ### 3.3 Cosa il sistema deve garantire
 
@@ -102,7 +103,7 @@ e mostro. Il risultato resta nello storico e i 5 PE restano nel profilo.
 | --- | --- | --- |
 | **gateway** | È l'unico punto d'ingresso pubblico (porta 8443). Inoltra solo le rotte previste, controlla il token e applica i limiti di richieste. | Un solo punto da proteggere; i servizi interni non sono raggiungibili da fuori. |
 | **auth** | Registrazione, login, logout, cifratura delle password, emissione dei token. | Isola il materiale più delicato (credenziali, chiave di firma). |
-| **players** | Profilo, livello, esperienza, collezione, mostri iniziali (e la scelta del primo), soprannomi, allenamento, amici. | È il proprietario dei dati del giocatore. |
+| **players** | Profilo, livello, esperienza, collezione, mostri iniziali (e la scelta del primo), soprannomi, esperienza dei mostri, amici. | È il proprietario dei dati del giocatore. |
 | **monsters** | Catalogo pubblico e immagini (SVG generate al volo). | Dati di sola lettura, molto richiesti: si possono mettere in cache. |
 | **teams** | Creare, modificare, eliminare e validare squadre. | Le regole delle squadre cambiano indipendentemente dal resto. |
 | **encounters** | Elenco degli incontri, calcolo dell'esito, battaglie interattive e duelli fra amici. | Contiene le regole di gioco. |
@@ -140,24 +141,29 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
 
 * **Squadra**: da 1 a 3 mostri, tutti del giocatore, senza ripetizioni; al massimo 20 squadre per giocatore.
 * **Potenza** = somma di (attacco × livello) dei mostri della squadra.
-* **Soglia** = (difesa × 3 + vita) del mostro selvatico × (1 + (difficoltà − 1) × 0,15).
+* **Soglia** = (difesa × 3 + vita) del mostro selvatico × (0,5 + (difficoltà − 1) × 0,2): ×0,5 alla difficoltà 1,
+  ×1,3 alla 5.
 * **Vantaggio di elemento**: fuoco batte natura, natura batte acqua, acqua batte fuoco; aria e terra si battono
   a vicenda. Dà fino a +15% in base alla quota di mostri avvantaggiati.
 * **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,85 e 1,15. Si vince se
   **punteggio ≥ soglia**.
-* **Premi**: vittoria = +20 PE e il 50% di probabilità di un nuovo mostro (più facili i comuni, più rari i
+* **Premi**: vittoria = +10 PE più 10 per ogni punto di difficoltà (da 20 a 60: l'incontro
+  più facile non conviene ripeterlo all'infinito) e il 50% di probabilità di un nuovo mostro (più facili i comuni, più rari i
   leggendari); sconfitta = +5 PE e nessun premio. Mai due volte lo stesso mostro.
 * **Livello** = 1 + PE ÷ 100. È una colonna *generata* dal database: nessun servizio può scriverla, quindi
   livello ed esperienza non possono divergere.
 * **Mostro iniziale (US-07)**: alla registrazione si può indicare `first_monster_id` fra i mostri comuni; gli
   altri due sono quelli predefiniti.
-* **Soprannomi e allenamento (US-13)**: un mostro può avere un soprannome (1-30 caratteri). L'allenamento
-  alza di un livello un mostro (massimo 100) e costa un punto: `punti = livello giocatore − 1 − Σ(livello
-  mostro − 1)`. I punti si calcolano dai dati, non si memorizzano, e la riga del giocatore è bloccata durante il
-  controllo, quindi due allenamenti paralleli non spendono lo stesso punto.
+* **Soprannomi ed esperienza dei mostri (US-13)**: un mostro può avere un soprannome (1-30 caratteri). I mostri
+  salgono di livello da soli: ogni mostro della squadra che ha combattuto guadagna gli stessi PE del giocatore
+  (vittoria 10 + 10 per difficoltà, sconfitta 5) e il livello è `1 + PE / 100`, calcolato dal database (nessun
+  servizio può scriverlo). I PE dei mostri sono applicati nella stessa transazione a due fasi dei PE del
+  giocatore, solo ai mostri del giocatore stesso. Collezione e risultato dell'incontro mostrano PE e livello.
 * **Battaglie interattive (US-21, US-22)**: `POST /encounters/battles` apre una battaglia che si gioca azione
   per azione (`attack`, `capture`, `flee`). L'attacco infligge danno al mostro selvatico, che poi risponde
-  colpendo il primo mostro ancora in piedi; la cattura riesce con una probabilità che dipende dalla rarità e
+  colpendo il primo mostro ancora in piedi; la difficoltà rende il selvatico più resistente (+100% di vita per
+  ogni livello sopra 1) e più forte (+25% di attacco per livello), così le battaglie difficili durano più turni
+  e una squadra debole viene sconfitta; la cattura riesce con una probabilità che dipende dalla rarità e
   cresce quando il selvatico è indebolito (non si può catturare un mostro già posseduto); la fuga riesce una
   volta su due e chiude la battaglia come `fled` (nessuna PE, nessun premio). Si ha al massimo una battaglia
   aperta (si riprende con `GET /encounters/battles/current`; dopo 30 minuti senza azioni è abbandonata). Lo stato
@@ -245,7 +251,7 @@ consente (ad esempio *encounters* può registrare un incontro per qualunque gioc
 | **Container senza privilegi** | Utente non-root (uid 10001, postgres 70, frontend 101), `cap_drop: ALL`, filesystem in sola lettura. | `test_no_container_runs_as_root` |
 | **HTTPS con certificati autofirmati** | `init` crea una CA privata e un certificato per servizio; TLS 1.3; la verifica del certificato non è mai disattivata. | `test_tls_verification_is_never_switched_off` |
 | **Input ripuliti, dati sensibili cifrati** | Validazione in **ogni** servizio; il db-manager accetta solo tabelle e colonne in elenco; colonne AES-256-GCM; hash scrypt. | `test_service_input_validation`, `test_crypto`, audit |
-| **OAuth2 con JWT** | Login con password (RFC 6749 §4.3), token EdDSA con `iss`, `aud`, `exp`, `jti`; logout che revoca il token (lista controllata dal gateway e da ogni servizio); 401/403 corretti. | `test_gateway_hardening`, `test_service_identity`, accettazione |
+| **OAuth2 con JWT** | Login con password come in OAuth2 (RFC 6749 §4.3): il form standard `grant_type=password` oppure JSON; risposta `access_token`, `token_type: Bearer`, `expires_in`, mai in cache; errori con i codici OAuth2 (`invalid_request`, `unsupported_grant_type`, `invalid_grant`); token EdDSA con `iss`, `aud`, `exp`, `jti`; logout che revoca il token (lista controllata dal gateway e da ogni servizio); 401/403 corretti. | `test_gateway_hardening`, `test_service_identity`, accettazione |
 | **Analisi statica e delle dipendenze, immagini pulite** | Ruff, bandit, pip-audit su ogni file di requisiti, Trivy su 11 immagini (fallisce con vulnerabilità HIGH/CRITICAL), Dependabot. | job `quality` e `stack` della CI |
 | **Test sui criteri di accettazione** | Regole di gioco, appartenenza, esiti, persistenza: collezione di accettazione e `tests/integration/`. | CI |
 
@@ -270,10 +276,10 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-20 Dettagli del risultato | `GET /encounters/{id}` | `services/encounters/` |
 | US-23, 24 Storico | `GET /history` (paginato a cursore) e `GET /history/{id}` | `services/history/` |
 | US-25 Protezione da manomissione e perdita | una transazione per risultato+premio+PE; incremento atomico; limiti nel database | `encounter_results.py`, `db/schema/*.sql` |
-| US-28 Interfaccia semplice | pagina statica: accesso, collezione, squadre, incontri con resoconto, storico | `frontend/` |
+| US-28 Interfaccia semplice | pagina statica con cinque schede: Gioca (avversari con il mostro selvatico, battaglie interattive con attacco, cattura e fuga, incontri rapidi, resoconto con il motivo del risultato, le mosse e gli XP del giocatore e di ogni mostro), Squadre (crea, modifica, verifica, elimina, usa in Gioca), I miei mostri (livello ed esperienza), Storico (pagine da 5 o 10 con dettaglio e mosse) e Tutti i mostri; accesso e registrazione con scelta del primo mostro ed errori sotto i campi | `frontend/` |
 | US-04, US-08 (facoltative) | Avatar e fazione con `PATCH /players/me` | `services/players/` |
 | US-07 (facoltativa) Scegliere il primo mostro | `first_monster_id` alla registrazione, fra i mostri comuni | `player_creation.py` (`choose_starters`), `account_registration.py` |
-| US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome) e `POST .../train` (un livello per un punto) | `services/players/app.py`, `monster_training.py` |
+| US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome); i mostri salgono di livello da soli combattendo (PE e livello in collezione e in `progress.monsters`) | `services/players/app.py`, `monster_training.py` |
 | US-21, US-22 (facoltative) Lasciare un incontro, scegliere le azioni | Battaglia interattiva: `attack`, `capture`, `flee` | `battle_rules.py`, `battle_flow.py`, `battle_operations.py` |
 | US-26 (facoltativa) Amici | `/players/me/friends`: chiedere, accettare, rimuovere | `friend_list.py`, `friend_operations.py` |
 | US-27 (facoltativa) Sfidare un amico | `/encounters/duels`: sfida, accetta, rifiuta; nessuna PE | `duel_rules.py`, `duel_flow.py`, `duel_operations.py` |
@@ -427,18 +433,20 @@ che dice a cosa servono. Gli stessi livelli si ripetono in ogni servizio:
 | Regole | `encounter_rules.py`, `team_rules.py` | Funzioni pure, senza input/output, testate |
 | Flusso | `encounter_resolution.py`, `team_store.py` | Coordina le chiamate ad altri servizi e al database |
 | Condiviso | `common/ase_common/*` | Un modulo per ogni aspetto trasversale |
-| Persistenza | `services/db_manager/dbmanager/*` | Policy, validazione, costruzione SQL, esecuzione e rotte in moduli separati |
+| Persistenza | `services/db_manager/dbmanager/*` | `access_policy.py` (i permessi) e quattro sottopacchetti: `routes/`, `operations/`, `storage/`, `crypto/` |
 
 ```
 common/ase_common/   libreria condivisa
 services/<nome>/     un servizio: rotte, regole, flusso, Dockerfile (generato)
-services/db_manager/dbmanager/   il pacchetto di persistenza
+services/db_manager/dbmanager/   il pacchetto di persistenza: access_policy.py + routes/ operations/ storage/ crypto/
 init/                il job di primo avvio
 db/                  schema, permessi generati, immagine del database
 docker/              la configurazione unica di gunicorn
 frontend/            il client statico (Dockerfile proprio)
 docs/                OpenAPI, Postman, backlog, note di progetto e sicurezza
-tests/               unitari, d'integrazione, di complessità, di carico
+tests/unit/<componente>/  test unitari, una cartella per servizio (+ common, init, project)
+tests/frontend/      i test Node del frontend; tests/integration/ i test sul sistema avviato
+tests/locust/        i test di carico; tests/api/ il generatore delle collezioni Postman
 tools/               generatori e script di audit
 ```
 
@@ -446,11 +454,31 @@ tools/               generatori e script di audit
 `requirements.txt` dei servizi, `db/access/<proprietario>.sql`, le collezioni Postman, il backlog e il riferimento dei
 moduli. La CI li rigenera e fallisce a ogni differenza, così documentazione e codice non possono divergere.
 
+**Assunzioni sul client.** Le regole stanno nel backend; il client (`frontend/`) mostra solo ciò che l'API risponde.
+Assume che: (1) tutte le chiamate vadano al gateway (`API_BASE` in `frontend/api.js`) e che il certificato
+autofirmato sia stato accettato una volta; (2) il token di accesso stia in `sessionStorage` (solo quella scheda),
+venga inviato come `Authorization: Bearer`, duri 30 minuti dall'accesso (`JWT_TTL_SECONDS`: durata fissa, non timer di inattività) e sia cancellato a un 401 (con ritorno immediato alla schermata di accesso) e revocato sul server al logout; il client non
+legge mai il contenuto del token; (3) la scheda di un mostro unisca i dettagli e l'immagine
+(`/monsters/{id}/image`); l'anteprima dell'avversario mostra un modello di `/encounters`, che contiene già il mostro
+selvatico; dopo un
+incontro il client ricarica profilo e storico invece di calcolare XP, livello o collezione; (4) i controlli dei moduli
+servano solo a mostrare l'errore sotto il campo: il server ricontrolla tutto e la pagina mostra la sua risposta
+`{"error", "message"}`; (5) nulla sia deciso nella pagina: validità del team, livelli e risultato vengono dall'API e
+lo storico è sfogliato con il cursore del server, 5 o 10 voci alla volta.
+
 ## 22. Come si verifica
+
+**Versioni di Docker.** Basta Docker Engine 20.10 o successivo con Docker Compose v2 (2.12 o
+successivo): tutta la suite è stata eseguita su Engine 20.10.24 + Compose 2.12.2, Engine 24.0.9 +
+Compose 2.20.2 ed Engine 29 + Compose 5.6, sia con BuildKit sia con il builder classico. Per questo il
+Compose non usa `volume.subpath` (richiederebbe Engine 26+): i segreti stanno in un volume per servizio,
+riempito dal job `init`, e ogni servizio monta solo il proprio, in sola lettura. I Dockerfile non usano
+sintassi riservata a BuildKit e `.gitattributes` mantiene i fine riga Unix anche su Windows. Il README
+ha una tabella "If it does not start" con gli errori più comuni e la loro soluzione.
 
 Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme senza bisogno dello stack:
 
-* `tests/unit/test_specification.py` carica le vere app Flask e sostituisce la rete con dei finti:
+* `tests/unit/project/test_specification.py` carica le vere app Flask e sostituisce la rete con dei finti:
   ogni rotta servita è documentata nell'OpenAPI (e viceversa); senza token ogni endpoint risponde
   `401`, senza identità di servizio le rotte interne rispondono `403`; un body che non è un oggetto
   JSON è un `400` prima di qualsiasi accesso al database; con il database o un servizio pari giù, o
@@ -458,17 +486,17 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
   limiti di frequenza documentati sono quelli applicati, e battaglie e duelli contano come incontri;
   ogni endpoint pubblico ha in Postman un test valido (2xx) e uno non valido (4xx); Locust usa solo
   il gateway e copre tutto il ciclo di gioco.
-* `tests/unit/test_code_quality.py` controlla che non ci siano blocchi di codice copiati (6 righe o
+* `tests/unit/project/test_code_quality.py` controlla che non ci siano blocchi di codice copiati (6 righe o
   più), che ogni modulo, classe e funzione abbia la sua docstring, i limiti di dimensione, che i moduli
   delle regole siano funzioni pure e che SQL e `psycopg2` restino nel db-manager.
 
 | Cosa | Comando | Risultato atteso |
 | --- | --- | --- |
-| Avviare tutto | `docker compose up` | otto contenitori "healthy" in esecuzione; `init` termina da solo |
+| Avviare tutto | `docker compose up` | tredici contenitori "healthy" in esecuzione; `init` termina da solo |
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
 | Test unitari | `python -m pytest -q` | 891 passati, 105 saltati (servono lo stack) |
 | Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 996 passati |
-| Test del frontend | `node --test tests/unit/*.cjs` | 11 passati |
+| Test del frontend | `node --test tests/frontend/*.test.cjs` | 29 passati |
 | Test di componente e integrazione | `newman run ...` (vedi README) | 0 asserzioni fallite |
 | Conformità al contratto | `python tools/pentest/contract_audit.py` | 77 richieste, 0 problemi |
 | Prestazioni | `locust -f tests/locust/locustfile.py --host https://localhost:8443` | nessun errore |
@@ -476,6 +504,10 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
 L'ultima verifica completa (su uno stack ricostruito da zero) ha dato: Ruff, bandit e pip-audit puliti;
 996 test Python (891 senza stack); 11 test Node; contract audit 77/77; 13 esecuzioni Newman con 0 asserzioni
 fallite; fuzzing del gateway (1128 richieste) e del db-manager (11179 richieste) con 0 errori 5xx; 158 prove black box superate; prove di concorrenza coerenti.
+
+**Copertura misurata** del codice del prodotto (servizi, `ase_common`, `init`): 85% con i soli test unitari,
+96% aggiungendo i test sul sistema avviato, Newman e gli script di audit (misurata dentro i container). Restano
+soprattutto rami per un database o un servizio che si guasta in un istante preciso.
 
 ## 23. Limiti noti e cosa manca
 

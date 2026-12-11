@@ -91,11 +91,10 @@ Client for the db-manager: the only way a service reaches the database.
 | method | `DB.team_with_members(team_id)` | A team row plus its `member_ids` (one database query), or None if it does not exist. |
 | method | `DB.create_team(player_id, name, member_ids)` | Create a team with its members atomically (limit enforced by the database). |
 | method | `DB.purge_expired_revocations()` | Remove revoked-token entries that have expired (auth service only). |
-| method | `DB.record_encounter(encounter, reward_monster_id, battle)` | Save an encounter and apply its result to the player in one transaction. |
+| method | `DB.record_encounter(encounter, reward_monster_id, battle, member_ids)` | Save an encounter and apply its result to the player in one transaction. |
 | method | `DB.open_battle(battle)` | Open an interactive battle (409 if the player already has one open). |
 | method | `DB.advance_battle(battle_id, player_id, turn, state)` | Save the state after an action, if the battle is still at `turn` (else a 409). |
 | method | `DB.settle_duel(duel_id, actor_id, status, winner_id, details)` | Resolve or decline a pending duel (a duel that is not pending is a 409). |
-| method | `DB.train_monster(player_id, player_monster_id)` | Spend one of the player's training points to raise a monster by one level. |
 | method | `DB.friendships_of(player_id)` | A player's friendships (pending and accepted) with the other player's name and level. |
 | method | `DB.batch(operations)` | Run several operations in a single database transaction. |
 
@@ -173,7 +172,6 @@ Reading and validating what a client sent: the same rules and the same answers e
 | function | `reject_nul_bytes()` | PostgreSQL text cannot hold a NUL character: refuse it at the edge of every service (raw byte, JSON \u0000 escape or %00 in the query) so it is a 400, never a 500. |
 | function | `json_object()` | The request body as a dict. A missing body is {}; anything that is not a JSON object (array, string, number) is a client error, never a server crash. |
 | function | `parse_limit(default, maximum, name)` | Read the `limit` query parameter: an integer from 1 to `maximum` (larger values are capped). Anything else is a 400, the same answer in every service. |
-| function | `require_string(value, field, min_length, max_length)` | A string field of bounded length, or a 400 naming the field. |
 
 #### `common/ase_common/resilience.py`
 
@@ -288,6 +286,7 @@ gateway: the only endpoint clients talk to.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_authenticate()` | Verify the bearer token and its revocation state: (claims, None) or (None, error). |
+| function | `_login_fields()` | The fields of a login, JSON or OAuth2 form, so the per-account limit sees the username. |
 | function | `proxy(service, path)` | Forward a documented route: authenticate, rate-limit, call the owning service. |
 
 #### `services/gateway/responses.py`
@@ -341,11 +340,13 @@ auth: registration, login and JWT issuing (US-01, US-02).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_credentials_body()` | The (username, password) of the request: strings only, name trimmed and lower-cased. |
+| function | `_request_fields()` | The request body as a dict: the OAuth2 form (RFC 6749 section 4.3.2) or a JSON object. |
+| function | `_credentials_body(body)` | The (username, password) of the request: strings only, name trimmed and lower-cased. |
 | function | `_loggable(username)` | A name that is safe to write in a log line: a valid username, or a placeholder (an attacker-chosen name could contain a newline and forge further log lines). |
 | function | `_client_address()` | The player's address as the gateway saw it (`X-Forwarded-For`, which the gateway sets itself and which only the gateway can reach us with), else the direct peer. |
 | route | `POST /auth/register` | POST /auth/register: validate the credentials and create the account. |
-| route | `POST /auth/login` | POST /auth/login: check the password and issue a token. |
+| function | `_oauth_error(status, code, message)` | An error of the token endpoint: the RFC 6749 (section 5.2) code in `error`, the explanation in `message` and, for OAuth2 clients, also in `error_description`. |
+| route | `POST /auth/login` | POST /auth/login: the OAuth2 token endpoint (resource owner password credentials grant). |
 | route | `GET /auth/me` | GET /auth/me: who the presented token belongs to. |
 | route | `POST /auth/logout` | Revoke the presented token: it stops working at the gateway immediately. |
 | function | `_revoked_ids()` | Ids of revoked tokens that have not expired yet (expired ones are harmless). |
@@ -366,12 +367,11 @@ Password hashing with a bounded memory cost.
 
 #### `services/players/app.py`
 
-players: profile, saved progress, the personal collection, the starter choice, monster training and friends (US-03, US-06, US-07, US-09, US-13, US-26).
+players: profile, saved progress, the personal collection (monsters level up on their own by fighting), the starter choice and friends (US-03, US-06, US-07, US-09, US-13, US-26).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_training_points(player, owned)` | Unspent training points: one per player level above 1, one spent per monster level above 1 (the db-manager applies the same rule when it trains a monster, under a lock). |
-| function | `_profile_view(player)` | The profile as every route returns it: identity, appearance, progress and training points. |
+| function | `_profile_view(player)` | The profile as every route returns it: identity, appearance and progress. |
 | function | `_collection(player_id)` | Player monsters joined with the (cached) catalogue. |
 | route | `POST /internal/players` | POST /internal/players (auth only): create the player and the starter monsters. |
 | route | `GET /internal/starter-candidates` | GET /internal/starter-candidates (auth only): the monsters a new player may pick first. |
@@ -380,7 +380,6 @@ players: profile, saved progress, the personal collection, the starter choice, m
 | route | `PATCH /players/me` | PATCH /players/me: change the avatar and the faction. |
 | route | `GET /players/me/monsters` | GET /players/me/monsters: the caller's collection with each monster's characteristics. |
 | route | `PATCH /players/me/monsters/<id:monster_id>` | PATCH /players/me/monsters/&lt;id>: give one of the caller's monsters a nickname (US-13). |
-| route | `POST /players/me/monsters/<id:monster_id>/train` | POST /players/me/monsters/&lt;id>/train: spend a training point to raise the monster's level. |
 | route | `GET /players/me/friends` | GET /players/me/friends: friends, requests I sent and requests I received (US-26). |
 | route | `GET /internal/players/<player_id>/friends` | GET /internal/players/&lt;id>/friends: the accepted friends, read by the encounters service (owner token: a service cannot read anyone else's friends). |
 | route | `POST /players/me/friends` | POST /players/me/friends: ask a player, by username, to be a friend. If that player already asked me, the two requests meet and we are friends at once. |
@@ -515,6 +514,7 @@ The rules of an interactive battle (US-21 leave, US-22 attack or capture). Pure 
 | class | `BattleRuleError` | An action the rules do not allow right now (`status`: 400 for nonsense, 409 for a state). |
 | method | `BattleRuleError.__init__(message, status)` | Build the error with the HTTP status it should become. |
 | function | `scaled(value, level)` | A statistic raised by the monster's level. |
+| function | `wild_hp(wild, difficulty)` | The wild monster's hit points in a battle of this difficulty. |
 | function | `start_state(members, wild, template, can_capture)` | The state of a battle that has just begun. |
 | function | `alive(state)` | The team members that can still fight. |
 | function | `team_damage(state, rng)` | The damage the standing members deal to the wild monster this turn. |
@@ -553,8 +553,9 @@ What every way of fighting needs first: the player's team, the template with its
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `progress_view(encounter, player, members)` | What a saved result gave: the player's XP and level, and each fighting monster's new XP and level (`level_before` lets a client show a level-up). |
 | function | `member_snapshot(members)` | The members of a team as stored with a result: the fields a fight uses, nothing else. |
-| function | `load_team(call_service, token, player_id, team_id)` | The caller's team (read from the teams service with the caller's own token). |
+| function | `load_team(call_service, token, player_id, team_id)` | The caller's team (read from the teams service with the caller's own token). Another player's team is a 404 like a missing one, so a team id does not tell whether it exists. |
 | function | `load_template(db, template_id)` | `(template, wild monster)` of an encounter template. |
 | function | `load_members(call_service, token, player_id, team)` | `(collection, members)`: the player's whole collection and the team's monsters in slot order. A team with a monster the player no longer owns is refused (422). |
 
@@ -574,6 +575,7 @@ Encounter resolution rules (US-18, US-19).
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `team_power(members)` | Attack scaled by level; every member counts. |
+| function | `toughness(wild)` | How hard the wild monster is to beat before the difficulty is applied. |
 | function | `element_advantage(members, wild_element)` | Share of the team that is strong against the wild element (0.0 .. 1.0). |
 | function | `resolve(members, wild, difficulty, rng)` | Compare team power against a difficulty-scaled threshold. |
 | function | `pick_reward(catalogue, rng, chance)` | Rarity-weighted reward, granted with probability `chance`. |
@@ -590,6 +592,7 @@ history: read-only view of a player's past encounters (US-23, US-24).
 | --- | --- | --- |
 | function | `_object(value)` | The value if it is a dict, else an empty dict. |
 | function | `_text(value)` | The value if it is a string, else None. |
+| function | `_whole(value)` | The value if it is a non-negative integer, else 0. |
 | function | `_public(encounter, details)` | The list view of an encounter: ids, outcome and a short summary of its snapshot. |
 | function | `_cursor(value)` | The `before` query parameter as an encounter id, or None if it cannot be one. |
 | route | `GET /history` | GET /history: the player's encounters, newest first, paged by a `Link: rel="next"` header. |
@@ -625,253 +628,6 @@ Who owns which data and who may do what. Pure data: no Flask, no SQL, no I/O.
 | function | `server_for(table)` | The service (and so the PostgreSQL server `db-&lt;service>`) that owns a table. |
 | function | `authorize(caller, table, action)` | Abort with 403 unless `caller` may perform `action` on `table`. |
 | function | `table_spec(table)` | The declaration of a table, or a 404 for an unknown table name. |
-
-#### `services/db_manager/dbmanager/auth_routes.py`
-
-Routes reserved for the auth service: housekeeping of the logged-out token list.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| route | `DELETE /db/revoked_tokens/expired` | DELETE /db/revoked_tokens/expired: remove the revocations whose token has expired. |
-
-#### `services/db_manager/dbmanager/batch_routes.py`
-
-The transactional batch endpoint: several generic operations, validated and authorised first, executed afterwards in a single database transaction (so all on the same server: a batch that spans two services' data would need the two-phase commit and is refused).
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| route | `POST /db/batch` | Up to 50 operations in ONE transaction: validated and authorised first, run second. |
-| function | `_arguments(name, table, operation)` | The validated arguments a batch operation passes to its repository handler. |
-
-#### `services/db_manager/dbmanager/battle_operations.py`
-
-Interactive battles (US-21, US-22): open one, save an action, close it with its result.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `open_battle(cursor, values)` | Open a battle for a player (an abandoned old one is closed first). |
-| function | `advance_battle(cursor, battle_id, player_id, turn, state)` | Save the state after an action, if the battle is open and still at `turn`. |
-| function | `close_battle(cursor, battle_id, player_id, turn, state, encounter_id)` | Finish a battle with its final state and the encounter that holds the result. |
-| function | `_update_open_battle(cursor, extra_set, values, battle_id, player_id, turn)` | Compare and set: move an open battle of `player_id` from `turn` to the next one, with the new state and the `extra_set` assignments (fixed SQL text, never user input). A battle that is no longer open or has moved on is a 409. |
-
-#### `services/db_manager/dbmanager/column_encryption.py`
-
-Transparent encryption of sensitive columns (the key is read once, at start-up).
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `protect(table, values)` | Encrypt the sensitive columns of a row about to be written. |
-| function | `reveal(table, row)` | Decrypt the sensitive columns of a row read from the database. |
-
-#### `services/db_manager/dbmanager/connections.py`
-
-Connections: one thread-safe pool per PostgreSQL server, and one transaction per request run as the caller's role.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `get_pool(server)` | The connection pool of one server (created on first use, TLS verified). |
-| function | `act_as(cursor, service)` | Run the rest of the transaction with the privileges of `service`'s own role. |
-| function | `checkout(server)` | A pooled connection of one server, returned to the pool afterwards (the caller owns the transaction: used by the two-phase commit and by the recovery of in-doubt transactions). |
-| function | `transaction(caller, server)` | A transaction on `server` whose statements run with the privileges of `caller`'s role. |
-
-#### `services/db_manager/dbmanager/duel_operations.py`
-
-Friendly duels (US-27): settle a pending challenge, once, by one of its two players.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `settle_duel(cursor, duel_id, actor_id, status, winner_id, details)` | Move a pending duel to `resolved` (only the challenged player settles it that way) or `declined` (either player: declining or cancelling). A duel that is not pending is a 409. |
-
-#### `services/db_manager/dbmanager/encounter_history.py`
-
-The read model of the history: a page of one player's encounters, in one query.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `encounter_history(cursor, player_id, before, limit)` | A page of a player's encounters, newest first, after the cursor `before`. |
-
-#### `services/db_manager/dbmanager/encounter_results.py`
-
-Saving the result of an encounter: the one place where an encounter touches a player's data.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `_apply_to_player(connection, values, reward_monster_id, xp)` | Phase 1 work: the reward and the experience, as the players role, in the open transaction. |
-| function | `record_encounter(values, reward_monster_id, battle)` | Save an encounter and apply its consequences to the player; return both rows. |
-
-#### `services/db_manager/dbmanager/encounter_routes.py`
-
-Routes about encounters that need more than a generic statement, for the encounters service: saving a result, opening and advancing a battle, settling a duel; and, for the history service, reading a page of the history.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| route | `GET /db/encounters/history` | GET /db/encounters/history: a page of one player's encounters, newest first. |
-| route | `POST /db/encounters/resolution` | POST /db/encounters/resolution: save an encounter and apply its result to the player. |
-| function | `_battle_ref(battle)` | `{"id", "turn", "state"}` of a battle, checked. |
-| route | `POST /db/battles/open` | POST /db/battles/open: open a battle for a player (409 if one is already open). |
-| route | `POST /db/battles/<battle_id>/advance` | POST /db/battles/&lt;id>/advance: save the state after an action (409 if the turn moved on). |
-| route | `POST /db/duels/<duel_id>/settle` | POST /db/duels/&lt;id>/settle: resolve or decline a pending duel, once. |
-
-#### `services/db_manager/dbmanager/error_handlers.py`
-
-Database and encryption failures, translated to the same JSON errors as everywhere else.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `register_database_errors(app)` | Map database and encryption failures to 400, 403, 409, 503 or 500 JSON answers. |
-
-#### `services/db_manager/dbmanager/field_cipher.py`
-
-Transparent column encryption for the db-manager (AES-256-GCM).
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| class | `CryptoError` | Encryption key invalid or ciphertext failed authentication. |
-| class | `FieldCipher` | AES-256-GCM encryption of single column values. |
-| method | `FieldCipher.__init__(key)` | Create the cipher. |
-| method | `FieldCipher.from_base64(encoded)` | Build a cipher from a base64-encoded 32-byte key. |
-| method | `FieldCipher.encrypt(plaintext, context)` | Encrypt a value for storage. |
-| method | `FieldCipher.decrypt(token, context)` | Decrypt a stored value. |
-
-#### `services/db_manager/dbmanager/friend_operations.py`
-
-Friends (US-26): the list of a player's friendships with the other player's name, in ONE query.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `friends_of(cursor, player_id)` | Every friendship of a player (pending or accepted), oldest first. |
-
-#### `services/db_manager/dbmanager/in_doubt_recovery.py`
-
-Finishing the two-phase commits that a crash interrupted (see `encounter_results.py`).
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `_decided(resolution_id)` | True if the encounter row of that transaction exists, i.e. the decision was 'commit'. |
-| function | `resolve_in_doubt(min_age)` | Commit or roll back every old enough prepared transaction; return how many were handled. |
-| function | `_loop()` | Resolve in-doubt transactions for ever, every `INTERVAL` seconds. |
-| function | `start_recovery()` | Start the background thread (one per worker; resolving twice is harmless). |
-
-#### `services/db_manager/dbmanager/monster_training.py`
-
-Training a monster (US-13): spend a training point to raise its level by one.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `training_points(cursor, player_id)` | The unspent points of a player (None if the player does not exist); the caller holds the lock. |
-| function | `train_monster(cursor, player_id, player_monster_id)` | Raise the level of one of the player's monsters by one, if a point is left. |
-
-#### `services/db_manager/dbmanager/player_routes.py`
-
-Routes reserved for the players service that need more than one generic statement: training a monster (US-13) and reading a player's friendships with the other players' names (US-26).
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| route | `POST /db/player_monsters/<monster_id>/train` | POST /db/player_monsters/&lt;id>/train: spend a training point of the owner on the monster. |
-| route | `GET /db/players/<player_id>/friends` | GET /db/players/&lt;id>/friends: the player's friendships, with the other player's name. |
-
-#### `services/db_manager/dbmanager/references.py`
-
-Referential integrity across servers.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `exists(table, row_id)` | True if the row exists, looked up on the server that owns `table`. |
-| function | `check_references(table, values)` | Abort with 409 if a column of `values` points to a row that does not exist. |
-| function | `owns_all(player_id, player_monster_ids)` | True if every id is a monster of `player_id` (read on the players' server as teams). |
-
-#### `services/db_manager/dbmanager/repository.py`
-
-Runs the built SQL on a cursor and applies encryption. One small function per operation.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `_value(value)` | A value ready for a query parameter (dicts and lists become JSON). |
-| function | `insert(cursor, table, values)` | INSERT one row (sensitive columns encrypted) and return it as stored. |
-| function | `select(cursor, table, query)` | SELECT the rows matching a parsed query, sensitive columns decrypted. |
-| function | `count(cursor, table, filters)` | Number of rows matching the filters. |
-| function | `select_one(cursor, table, row_id)` | One row by id, or None. |
-| function | `update(cursor, table, row_id, values)` | UPDATE one row by id and return it, or None if it does not exist. |
-| function | `increment(cursor, table, row_id, column, by)` | Atomically add `by` to a numeric column; the allowed columns, or None if no such row. |
-| function | `delete(cursor, table, row_id)` | DELETE one row by id; True if it existed. |
-
-#### `services/db_manager/dbmanager/revocation_cleanup.py`
-
-Housekeeping of the logged-out token list, run in the caller's transaction.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `purge_expired_revocations(cursor)` | Delete revoked-token entries whose token has expired anyway (they can never be presented again), so the table does not grow for ever. Returns how many were removed. |
-
-#### `services/db_manager/dbmanager/sql_builder.py`
-
-Builds the SQL text. Pure functions: (sql, parameters) in, nothing executed here.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `table_ref(table)` | The schema-qualified identifier of a table (unknown names are refused). |
-| function | `_columns(columns)` | A comma-separated list of quoted column identifiers. |
-| function | `_where(filters)` | The WHERE clause and its parameters for a list of filters. |
-| function | `insert(table, columns)` | INSERT ... RETURNING * for the given columns. |
-| function | `select(table, query)` | SELECT with filters, ordering and LIMIT; returns (statement, parameters). |
-| function | `count(table, filters)` | SELECT count(*) with filters; returns (statement, parameters). |
-| function | `select_one(table)` | SELECT one row by id. |
-| function | `update(table, columns)` | UPDATE the given columns of one row by id, RETURNING *. |
-| function | `increment(table, column, returned)` | UPDATE col = col + %s for one row by id, RETURNING the allowed columns. |
-| function | `delete(table)` | DELETE one row by id. |
-
-#### `services/db_manager/dbmanager/table_routes.py`
-
-Generic table routes of the db-manager: select, count, insert, update, delete.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `db_endpoint(action)` | Only known services, and only for the table/operation their role allows. |
-| route | `GET /db/<table>` | GET /db/&lt;table>: rows matching the filters in the query string. |
-| route | `GET /db/<table>/count` | GET /db/&lt;table>/count: number of matching rows. |
-| route | `GET /db/<table>/<row_id>` | GET /db/&lt;table>/&lt;id>: one row, or 404. |
-| route | `POST /db/<table>` | POST /db/&lt;table>: insert one row. |
-| route | `PATCH /db/<table>/<row_id>` | PATCH /db/&lt;table>/&lt;id>: change the updatable columns of one row. |
-| route | `DELETE /db/<table>/<row_id>` | DELETE /db/&lt;table>/&lt;id>: remove one row, or 404. |
-
-#### `services/db_manager/dbmanager/team_operations.py`
-
-Team operations that are more than one generic statement, each run inside the caller's transaction: create a team with its members, replace its members, read a team with its members.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `_set_members(cursor, team, members, name, owns_all)` | Rename `team` and replace its members, after checking that the team's owner owns every monster. The caller holds the row lock of the team. |
-| function | `replace_team_slots(cursor, team_id, members, name, owns_all)` | Rename a team and replace its members in ONE transaction (the row lock serialises concurrent edits). |
-| function | `create_team(cursor, player_id, name, members, owns_all)` | Create a team and its members in ONE transaction: either all of it exists or none of it does (no half-created team, whatever fails or is lost). The per-player limit is enforced by a database trigger, so concurrent requests cannot exceed it. |
-| function | `team_with_members(cursor, team_id)` | A team row plus its `member_ids` in slot order, in ONE query; None if it does not exist. |
-
-#### `services/db_manager/dbmanager/team_routes.py`
-
-Routes of the teams service that need one transaction: create a team, replace its members, read a team with its members. Reserved for the teams service.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| function | `_team_members(body)` | The `member_ids` of a team request: 1-3 distinct, valid player-monster ids. |
-| route | `GET /db/teams/<team_id>/with-slots` | GET /db/teams/&lt;id>/with-slots: one team and its members in a single query. |
-| route | `PUT /db/teams/<team_id>/slots` | PUT /db/teams/&lt;id>/slots: rename a team and replace its members in one transaction. |
-| route | `POST /db/teams/with-slots` | POST /db/teams/with-slots: create a team and its members in one transaction. |
-
-#### `services/db_manager/dbmanager/validation.py`
-
-Checks on everything a caller sends before any SQL is built. Pure: no database access.
-
-| Kind | Name | What it does |
-| --- | --- | --- |
-| class | `Filter` | One parsed condition: operator, column and value. |
-| class | `Query` | A parsed select: filters, ordering and limit. |
-| function | `require_object(value, field)` | Abort with 400 unless `value` is a JSON object. |
-| function | `row_id(table, value)` | A valid row id (a UUID for players, a positive 63-bit integer elsewhere), or a 400. |
-| function | `check_columns(table_name, columns, allowed)` | Abort with 400 if any column is not in the allowed set. |
-| function | `write_values(table_name, spec, values, allowed)` | The values of an insert or update after checking columns, types and sizes. |
-| function | `_filter(table_name, spec, key, value)` | One filter from a `&lt;op>.&lt;column>=value` query parameter. |
-| function | `parse_filters(table_name, spec, params)` | All the filters of a query string, checked against the table's filterable columns. |
-| function | `parse_query(table_name, spec, params)` | A full query (filters, order_by, limit) from the query string; limit is capped. |
-| function | `increment_args(table_name, spec, column, by)` | The (column, amount) of an increment after checking the column and the size of the amount. |
 
 ## init (first-start provisioning)
 
@@ -914,7 +670,7 @@ Who gets what: the directories, the services and the key/secret distribution rul
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `root()` | The runtime volume that receives one directory per service. |
+| function | `root()` | Where the per-service volumes are mounted: `/runtime/&lt;service>`, one volume each. |
 | function | `master()` | Never mounted by any service: the CA key and the master copy of every private key. |
 
 #### `init/provisioning/secrets_store.py`
@@ -952,8 +708,10 @@ Build the completed project backlog from one data table.
 | --- | --- | --- |
 | function | `markdown()` | The backlog as the Markdown text of docs/backlog.md. |
 | function | `workbook()` | The backlog as an Excel workbook (stories, criteria, dependencies). |
-| function | `save_reproducible(book, path)` | Write the workbook with fixed timestamps so the same data gives the same bytes. |
-| function | `main()` | Write docs/backlog.md and the spreadsheet. |
+| function | `save_reproducible(book, path)` | Write the workbook (to a path or a binary file) with fixed timestamps, so the same data gives the same bytes with the same Python version. |
+| function | `sheet_content(book)` | What a reader sees in a workbook: per sheet, the merged ranges, the column widths and, for every cell, its value, comment, font weight and fill colour. |
+| function | `check()` | Compare the committed files with what the generator would write; 0 if they agree. |
+| function | `main()` | Write docs/backlog.md and the spreadsheet (or only check them with --check). |
 
 #### `tools/build_db_access.py`
 
@@ -1085,8 +843,10 @@ Talking to the API gateway: the one place that knows the base URL, the token and
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `status(message, error = true)` | Show a message in the status line (an error by default, so it is styled as one). |
-| function | `api(path, { method = "GET", body, withHeaders = false } = {})` | One call to the gateway: JSON in and out, the token added, errors turned into a readable message. |
+| function | `notify(message, kind = "error")` | The notice under the top bar: what just happened, as a success, a piece of information or an error. Errors are announced at once by screen readers, the rest when the reader is idle. |
+| function | `status(message, error = true)` | Shorthand kept for the actions: an error by default, a success with `error = false`. |
+| function | `api(path, { method = "GET", body, withHeaders = false } = {})` | One call to the gateway: JSON in and out, the token added, errors turned into an ApiError. |
+| function | `explain(code, serverMessage, retryAfter)` | What a failed request means for the player and what to do about it. |
 | function | `once(name, action, { manageButton = false } = {})` | Wrap an action so a second click while it runs is ignored (and the button is disabled). |
 | function | `imageUrl(path)` | The address of a monster's artwork, served by the gateway. |
 
@@ -1096,27 +856,70 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `login(register)` | Register or sign in, keep the token for this tab and show the player's data. |
+| function | `fieldError(id, message)` | Show (or clear, with "") the message under one field of a form and mark the field for readers. |
+| function | `setAuthMode(mode)` | Switch the sign-in form between logging in and creating an account. |
+| function | `credentialProblems(username, password, register)` | The problems of the typed credentials, per field (empty when they can be sent). |
+| function | `login(register = authMode === "register")` | Register or sign in, keep the token for this tab and show the player's data. |
 | function | `logout()` | Revoke the token on the server and clear everything the page shows. |
+| function | `onSessionEnded()` | A request answered 401 with a token: the login is over. Leave the game screens at once, so nobody keeps playing on a page that can no longer save anything. |
 | function | `renderCatalogue()` | Draw the catalogue, only the monsters of the chosen element (a view filter, nothing is asked to the server). |
-| function | `loadCatalogue()` | Fetch the public catalogue and draw it (works when signed out). |
+| function | `loadCatalogue()` | Fetch the public catalogue and draw it (works when signed out). The common monsters are the ones a new player may choose as the first. |
+| function | `withData(option, data)` | Extra data for the drop-down menus (see select.js); a plain &lt;option> works without it. |
 | function | `loadStatic()` | Fetch the encounter templates once: they do not change while playing. |
-| function | `loadProfile()` | Fetch and show the profile: level, experience, collection size. |
+| function | `drawOpponent()` | Show the chosen opponent: what the encounter is and the wild monster's characteristics. |
+| function | `loadProfile()` | Fetch and show the profile: level, experience and collection size. |
+| function | `drawCollection()` | Draw the player's own monsters, each with its experience. |
 | function | `loadCollection()` | Fetch and show the player's own monsters. |
+| function | `drawTeams()` | Draw the team list and the team choice of the encounter console (keeping the chosen team). |
+| function | `drawTeamSummary()` | Under the team choice of Play: who is in the chosen team, and a way to change it. |
+| function | `useTeam(team)` | Pick a team for the next fight and go to Play. |
 | function | `loadTeams()` | Fetch and show the teams with the names of their members. |
+| function | `drawTeamPicker()` | Draw the member checkboxes and the count of the team being built. |
+| function | `toggleTeamMember(id)` | Add a monster to the team being built, or take it out. |
+| function | `openTeamForm(team = null)` | Open the team form, empty for a new team or filled with an existing one. |
+| function | `closeTeamForm()` | Close the team form without saving. |
+| function | `saveTeam()` | Create the team, or save the changes to the one being edited. |
+| function | `checkTeam(team)` | Ask the server whether a team follows the game rules (US-16) and show the answer under it. |
+| function | `deleteTeam(team)` | Delete a team: the first click asks for confirmation on the same button, the second deletes. |
 | function | `refresh({ profile = false, collection = false, teams = false, history = false } = {})` | Reload only what an action can have changed (a request costs time, bandwidth and server work). |
 | function | `loadPlayer()` | Load everything a signed-in player sees, in parallel. |
-| function | `createTeam()` | Send the monsters ticked in the collection as a new team. |
+| function | `drawBattle()` | Show the open battle in place of the fight choice, or the choice when no battle is open. |
+| function | `loadCurrentBattle()` | The player's open battle, if there is one (after a reload, or when another start was refused). |
+| function | `startBattle()` | Open a battle with the chosen team and opponent. |
+| function | `playBattleAction(action)` | Play one action (attack, capture or flee). The answer is the battle after it, and carries `result` when the action ended it. |
 | function | `startEncounter()` | Ask the server to resolve an encounter, then show the battle report and refresh the progress. |
 
-#### `frontend/history.js`
+#### `frontend/battle.js`
 
-The encounter history panel: newest first, older pages on request, safe across account changes.
+The interactive battle: the wild monster and your team with their hit points, the three actions
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `describeTurn(entry, wildName)` | One turn of the log as a sentence a player can follow: what you did, then what the wild monster did. |
+| function | `renderBattleLog(log, wildName)` | The log as a list, newest turn first. |
+| function | `renderFighter({ name, level, hp, max_hp: maxHp }, kind)` | One fighter: name, level and a hit point bar. |
+| function | `renderBattle(battle, onAction, busy = false)` | The battle panel: `onAction(action)` plays one move; `busy` greys the buttons while it runs. |
+
+#### `frontend/history.js`
+
+The encounter history panel: newest first, 5 or 10 per page, pages back and forth, safe across
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `drawHistoryPager(busyNow = false)` | Show where the list is and which way it can move. |
 | function | `clearHistory()` | Empty the history list and forget its position. |
-| function | `loadHistory(before = "")` | Fetch one page of the history (keyset pagination) and append it to the list. |
+| function | `loadHistory(page = 0)` | Fetch one page of the history (0 is the newest) and show it in place of the current one. |
+| function | `setHistoryLimit(limit)` | Show 5 or 10 encounters per page, starting again from the newest. |
+| function | `toggleHistoryDetail(entry, row, button)` | Open the full record of a past encounter under its row (fetched once), or hide it again. |
+
+#### `frontend/select.js`
+
+Drop-down menus. Every &lt;select> of the page stays in the DOM as the source of truth (its value,
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `enhanceSelect(select)` | Turn one &lt;select> into a button that opens a listbox; `redraw` follows later changes. |
+| function | `enhanceSelects()` | Enhance every &lt;select> of the page (a browser without the needed APIs keeps the native ones). |
 
 #### `frontend/views.js`
 
@@ -1125,13 +928,23 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `el(tag, className, text)` | Turning data into DOM nodes. Text only: nothing from the server is ever parsed as HTML. |
+| function | `showTab(tab)` | Show one screen of the game; the page CSS hides the sections of the others. |
 | function | `showSections(signedIn)` | Show or hide the sections that need a signed-in player. |
 | function | `setStatMaxima(monsters)` | Remember the catalogue's largest value of each characteristic. |
 | function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. |
-| function | `renderMonster(monster)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. |
-| function | `renderTeam(team, collection)` | A team with the names of its members (the collection is already on the page). |
-| function | `renderHistoryEntry(entry)` | One past encounter: number, outcome, opponent, team and reward. |
-| function | `renderResult(encounter)` | The battle report: your team's score against what the wild monster demands. |
+| function | `renderMonster(monster)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. A monster of the player's collection also shows its experience (it levels up by fighting). |
+| function | `monsterXp(monster)` | The experience of a monster of the collection: a bar to its next level, filled by the fights it takes part in (the server says where the level starts and ends). |
+| function | `renderProfile(profile)` | The player's card: name, level and progress to the next level. |
+| function | `renderTeam(team, collection, actions)` | A team with the names of its members (the collection is already on the page) and, when `actions` is given, its Edit and Delete buttons. Delete asks once more on the same button. |
+| function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |
+| function | `renderOpponent(template)` | The chosen opponent: the template's story and difficulty, and the wild monster's plate. |
+| function | `teamLine(team)` | Who fought: the team members as they were in the encounter (a snapshot, kept even if the team changed later). |
+| function | `renderHistoryDetail(entry)` | The full record of a past encounter (US-24): team, opponent, how it went, experience and reward. |
+| function | `renderHistoryEntry(entry, onDetails)` | One past encounter: number, outcome, opponent, when, team and reward; `onDetails` adds the button that opens its full record. |
+| function | `xpLines(progress, team, gained)` | What the encounter gave: the player's XP, then one line for each monster of the team. |
+| function | `verdictOf(outcome, resolution)` | The headline word of an outcome. |
+| function | `whyLine(verdict, details, resolution)` | One sentence that says why it ended like this. |
+| function | `renderResult(encounter)` | The report of one encounter, from a quick fight or a battle: who you met, what happened, the moves used, the experience of the player and of every monster, and the reward. |
 
 ## Other files
 

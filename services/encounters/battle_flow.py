@@ -8,7 +8,7 @@ other encounter, and the battle is closed in the same transaction (see
 
 from ase_common import DbError, bearer_token, error, monster_public, retry_on_conflict
 from battle_rules import BattleRuleError, available_actions, perform, start_state
-from encounter_inputs import load_members
+from encounter_inputs import load_members, progress_view
 from encounter_resolution import snapshot
 from encounter_rules import pick_reward
 
@@ -136,6 +136,7 @@ def _finish(db, call_service, player_id, row, state, ended, reward_chance, publi
         },
         reward["id"] if reward is not None else None,
         battle={"id": row["id"], "turn": row["turn"], "state": state},
+        member_ids=[member["player_monster_id"] for member in members],
     )
     encounter, player = saved["encounter"], saved["player"]
     finished = {
@@ -146,11 +147,5 @@ def _finish(db, call_service, player_id, row, state, ended, reward_chance, publi
         "encounter_id": encounter["id"],
     }
     body = battle_view(finished)
-    body["result"] = public(encounter) | {
-        "progress": {
-            "xp_gained": encounter["details"]["xp_gained"],
-            "xp": player["xp"],
-            "level": player["level"],
-        }
-    }
+    body["result"] = public(encounter) | {"progress": progress_view(encounter, player, members)}
     return body, None

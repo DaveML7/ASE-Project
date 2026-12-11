@@ -1,7 +1,10 @@
 # One-shot provisioning job: generates the secrets and the TLS certificates on
 # first start. Nothing secret is stored in any image or in the repository.
-# /runtime is owned by the unprivileged user so that a fresh named volume
-# inherits that ownership.
+# Compose mounts one named volume per service on /runtime/<service> (and the master copies on
+# /runtime/.master). Each directory exists in the image, owned by the unprivileged user: Docker
+# fills a new, empty named volume from the image directory it is mounted on, ownership included,
+# so the job can write without root. The list is checked against provisioning/layout.py by
+# tests/unit/project/test_course_requirements.py.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -16,8 +19,11 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 RUN useradd --uid 10001 --create-home appuser \
-    && mkdir /runtime \
-    && chown appuser /runtime
+    && mkdir -p /runtime/.master /runtime/gateway /runtime/auth /runtime/players \
+        /runtime/monsters /runtime/teams /runtime/encounters /runtime/history \
+        /runtime/db-manager /runtime/db-auth /runtime/db-players /runtime/db-monsters \
+        /runtime/db-teams /runtime/db-encounters \
+    && chown -R appuser /runtime
 COPY init.py /opt/init.py
 COPY provisioning /opt/provisioning
 

@@ -8,10 +8,10 @@ from .db_errors import retry_on_conflict
 from .db_manager_client import DB, DbError
 from .http_cache import cacheable, cacheable_json
 from .key_store import KeyError_, clear_cache, jwt_public_key, service_private_key
-from .monster_serializer import collection_entry, monster_public
+from .monster_serializer import MONSTER_XP_PER_LEVEL, collection_entry, monster_public
 from .rate_limiter import RateLimiter
 from .request_context import REQUEST_ID_HEADER
-from .request_parsing import json_object, parse_limit, require_string
+from .request_parsing import json_object, parse_limit
 from .resilience import CircuitBreaker, CircuitOpen, guarded_request
 from .revocation import RevocationList, RevocationUnavailable, shared_revocations, use_revocations
 from .secret_files import SecretError, read_secret
@@ -41,6 +41,7 @@ __all__ = [
     "created",
     "call_service",
     "clear_cache",
+    "MONSTER_XP_PER_LEVEL",
     "collection_entry",
     "create_app",
     "decode_token",
@@ -59,7 +60,6 @@ __all__ = [
     "require_jwt",
     "retry_on_conflict",
     "require_service",
-    "require_string",
     "run_concurrently",
     "service_private_key",
     "service_token",

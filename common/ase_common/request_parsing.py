@@ -46,15 +46,3 @@ def parse_limit(default: int, maximum: int, name: str = "limit") -> int:
     if value < 1:
         abort(400, f"{name} must be at least 1")
     return min(value, maximum)
-
-
-def require_string(value, field: str, *, min_length: int = 0, max_length: int | None = None) -> str:
-    """A string field of bounded length, or a 400 naming the field."""
-    if not isinstance(value, str):
-        abort(400, f"{field} must be a string")
-    if len(value) < min_length or (max_length is not None and len(value) > max_length):
-        bounds = (
-            f"{min_length}-{max_length}" if max_length is not None else f"at least {min_length}"
-        )
-        abort(400, f"{field} must be {bounds} characters")
-    return value

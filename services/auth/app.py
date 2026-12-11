@@ -23,6 +23,7 @@ from ase_common import (
 )
 from flask import abort, g, jsonify, request
 from password_hashing import hash_password, verify_password
+from werkzeug.exceptions import BadRequest
 
 audit = logging.getLogger("auth.audit")
 app = create_app("auth", required_keys=("service", "jwt_public", "jwt_private"))
@@ -37,9 +38,19 @@ MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 128  # scrypt cost must not depend on attacker-sized input
 
 
-def _credentials_body():
+FORM = "application/x-www-form-urlencoded"
+
+
+def _request_fields() -> dict:
+    """The request body as a dict: the OAuth2 form (RFC 6749 section 4.3.2) or a JSON object."""
+    if request.mimetype == FORM:
+        return request.form.to_dict()  # a repeated field keeps its first value
+    return json_object()
+
+
+def _credentials_body(body: dict | None = None):
     """The (username, password) of the request: strings only, name trimmed and lower-cased."""
-    body = json_object()
+    body = _request_fields() if body is None else body
     username, password = body.get("username", ""), body.get("password", "")
     if not isinstance(username, str) or not isinstance(password, str):
         abort(400, "username and password must be strings")
@@ -71,7 +82,8 @@ def _client_address() -> str:
 @app.post("/auth/register")
 def register():
     """POST /auth/register: validate the credentials and create the account."""
-    username, password = _credentials_body()
+    body = _request_fields()
+    username, password = _credentials_body(body)
     if not USERNAME_PATTERN.match(username):
         return error(
             400,
@@ -82,21 +94,46 @@ def register():
             400,
             f"password must be {MIN_PASSWORD_LENGTH}-{MAX_PASSWORD_LENGTH} characters",
         )
-    first = (request.get_json(silent=True) or {}).get("first_monster_id")
+    first = body.get("first_monster_id")
+    if isinstance(first, str) and request.mimetype == FORM:  # form values are text
+        if first == "":
+            first = None  # an optional field left empty
+        elif first.isascii() and first.isdecimal() and len(first) < 10:
+            first = int(first)  # only 0-9: "²" or "①" stay text and are refused below
     if first is not None and not is_row_id(first):
         return error(400, "first_monster_id must be a positive integer")
     return register_account(db, call_service, username, password, first)
 
 
+def _oauth_error(status: int, code: str, message: str):
+    """An error of the token endpoint: the RFC 6749 (section 5.2) code in `error`, the
+    explanation in `message` and, for OAuth2 clients, also in `error_description`."""
+    body, status = error(status, message)
+    return {**body, "error": code, "error_description": message}, status
+
+
 @app.post("/auth/login")
 def login():
-    """POST /auth/login: check the password and issue a token.
+    """POST /auth/login: the OAuth2 token endpoint (resource owner password credentials grant).
 
-    An unknown user gets the same answer, and costs the same hash check, as a wrong password.
+    Takes the standard form (`grant_type=password&username=...&password=...`) or the same
+    fields as JSON, where `grant_type` may be left out. An unknown user gets the same answer,
+    and costs the same hash check, as a wrong password.
     """
-    username, password = _credentials_body()
+    try:
+        body = _request_fields()
+        grant = body.get("grant_type")
+        if grant is None and request.mimetype == FORM:
+            return _oauth_error(400, "invalid_request", "grant_type is required")
+        if grant is not None and not isinstance(grant, str):
+            return _oauth_error(400, "invalid_request", "grant_type must be a string")
+        if grant is not None and grant != "password":
+            return _oauth_error(400, "unsupported_grant_type", "grant_type must be 'password'")
+        username, password = _credentials_body(body)
+    except BadRequest as exc:  # a malformed body or a non-string field: invalid_request too
+        return _oauth_error(400, "invalid_request", exc.description)
     if not username or not password:
-        return error(400, "username and password are required")  # RFC 6749: invalid_request
+        return _oauth_error(400, "invalid_request", "username and password are required")
     # A name that cannot exist (wrong shape, oversized, NUL) never reaches the database; it
     # still pays for one hash check below, so the answer and the cost stay the same.
     rows = (
@@ -111,7 +148,9 @@ def login():
     if not rows or not password_ok:
         # Audit trail (STRIDE "repudiation"): who failed, from where, never the password.
         audit.warning("login failed user=%s ip=%s", _loggable(username), _client_address())
-        return error(401, "invalid username or password")
+        # RFC 6749 names this `invalid_grant`; the status stays 401 with `WWW-Authenticate`,
+        # the answer every client of this API already handles (docs/security.md).
+        return _oauth_error(401, "invalid_grant", "invalid username or password")
     audit.info("login ok user=%s ip=%s", username, _client_address())
     return (
         {

@@ -77,6 +77,7 @@ tags:
     description: The player's past encounters.
 security:
   - bearerAuth: []
+  - oauth2Password: []
 paths:
   /auth/register:
     post:
@@ -127,14 +128,25 @@ paths:
     post:
       tags: [Authentication]
       operationId: login
-      summary: Log in
+      summary: Log in (OAuth2 token endpoint)
       description: |
-        Password grant. A wrong password and an unknown user get the same `401` answer and cost the
-        same time, so usernames cannot be discovered.
+        OAuth2 resource owner password credentials grant (RFC 6749 section 4.3): the standard form
+        `grant_type=password&username=...&password=...`, or the same fields as JSON (where
+        `grant_type` may be left out). The answer is a signed JWT bearer token (RFC 6749 section
+        5.1, RFC 6750). Errors carry the RFC 6749 code in `error` and `error_description`. A wrong
+        password and an unknown user get the same `401` answer and cost the same time, so usernames
+        cannot be discovered.
       security: []
       requestBody:
         required: true
         content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordGrant'
+            example:
+              grant_type: password
+              username: ash
+              password: pikachu-123
           application/json:
             schema:
               $ref: '#/components/schemas/Credentials'
@@ -157,19 +169,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: |
+            `invalid_request` (a field is missing or not a string, the body is malformed) or
+            `unsupported_grant_type` (a grant other than `password`), with `error_description`.
+            A body the gateway refuses before it reaches the auth service (too large, too deeply
+            nested) is the usual `Bad Request` error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: unsupported_grant_type
+                message: grant_type must be 'password'
+                error_description: grant_type must be 'password'
         '401':
-          description: Wrong credentials (the same answer for every reason).
+          description: Wrong credentials, `invalid_grant` (the same answer for every reason).
           headers:
             WWW-Authenticate:
               $ref: '#/components/headers/WwwAuthenticate'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/OAuthError'
               example:
-                error: Unauthorized
+                error: invalid_grant
                 message: invalid username or password
+                error_description: invalid username or password
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /auth/me:
@@ -247,7 +272,7 @@ paths:
       tags: [Players]
       operationId: getCollection
       summary: The monsters the player owns
-      description: Each entry is a catalogue monster plus the player's own data (nickname, level).
+      description: Each entry is a catalogue monster plus the player's own data (nickname, level and experience).
       responses:
         '200':
           description: The collection, oldest first.
@@ -290,31 +315,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /players/me/monsters/{player_monster_id}/train:
-    parameters:
-      - $ref: '#/components/parameters/PlayerMonsterId'
-    post:
-      tags: [Players]
-      operationId: trainMonster
-      summary: Spend a training point to raise a monster by one level (US-13)
-      description: |
-        A player earns one training point per level of the player (level 1 has none) and spends
-        one for each level a monster gains. The remaining points are `training_points` in the
-        profile. A monster is trained up to level 100. The level counts in the team's power, so
-        a trained team fights better.
-      responses:
-        '200':
-          description: The monster after the training.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MonsterTrained'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /players/me/friends:
     get:
       tags: [Friends]
@@ -651,8 +651,9 @@ paths:
       description: |
         The backend resolves the encounter (team power, element advantage and a random roll against
         the difficulty of the template) and, in ONE transaction, stores the result, the optional
-        reward and the experience. The client never sends an outcome. A win gives 20 XP and may
-        award a monster the player does not own; a loss gives 5 XP. Limited to 30 per minute.
+        reward and the experience. The client never sends an outcome. A win gives 10 XP plus 10 per
+        difficulty point of the template (20 to 60) and may award a monster the player does not
+        own; a loss gives 5 XP. Limited to 30 per minute.
       requestBody:
         required: true
         content:
@@ -1001,6 +1002,15 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: The `access_token` returned by `/auth/login` or `/auth/register`.
+    oauth2Password:
+      type: oauth2
+      description: |
+        The same bearer token, obtained with the OAuth2 password grant: lets OAuth2-aware tools
+        (Swagger UI, Postman) sign in by themselves.
+      flows:
+        password:
+          tokenUrl: https://localhost:8443/api/v1/auth/login
+          scopes: {}
   parameters:
     MonsterId:
       name: monster_id
@@ -1151,7 +1161,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: Conflict
-            message: no training points left, or the monster is at the maximum level
+            message: you already have an open battle
     RulesViolated:
       description: The syntax is valid but the game rules refuse it; `violations` lists every rule broken.
       content:
@@ -1195,7 +1205,7 @@ components:
       properties:
         error:
           type: string
-          description: The HTTP reason phrase.
+          description: The HTTP reason phrase (on `/auth/login`, the RFC 6749 error code).
           example: Not Found
         message:
           type: string
@@ -1214,6 +1224,34 @@ components:
                 type: string
               example:
                 - 'monsters not in your collection: 999999'
+    PasswordGrant:
+      type: object
+      description: The OAuth2 password grant form (RFC 6749 section 4.3.2).
+      required: [grant_type, username, password]
+      properties:
+        grant_type:
+          type: string
+          enum: [password]
+        username:
+          type: string
+          example: ash
+        password:
+          type: string
+          format: password
+          example: pikachu-123
+    OAuthError:
+      description: An `Error` of the token endpoint, with the RFC 6749 (section 5.2) code.
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required: [error_description]
+          properties:
+            error:
+              type: string
+              enum: [invalid_request, unsupported_grant_type, invalid_grant]
+            error_description:
+              type: string
+              description: The same text as `message`, under the name OAuth2 clients read.
     Credentials:
       type: object
       required: [username, password]
@@ -1288,7 +1326,7 @@ components:
           type: string
     Profile:
       type: object
-      required: [player_id, username, avatar, faction, level, xp, monsters_owned, training_points]
+      required: [player_id, username, avatar, faction, level, xp, monsters_owned, level_start_xp, next_level_xp]
       properties:
         player_id:
           type: string
@@ -1316,12 +1354,14 @@ components:
           type: integer
           minimum: 0
           example: 3
-        training_points:
+        level_start_xp:
           type: integer
-          description: >-
-            Unspent training points (US-13): the player's level - 1, minus the levels the
-            player's monsters have gained.
-          example: 1
+          description: The experience at which the current level started.
+          example: 100
+        next_level_xp:
+          type: integer
+          description: The experience at which the next level starts.
+          example: 200
     Friendship:
       type: object
       required: [friendship_id, player_id, username, level, status, since]
@@ -1387,23 +1427,6 @@ components:
           type: string
           nullable: true
           example: Rex
-    MonsterTrained:
-      type: object
-      required: [player_monster_id, level, training_points]
-      properties:
-        player_monster_id:
-          type: integer
-          example: 1128
-        level:
-          type: integer
-          minimum: 2
-          maximum: 100
-          example: 2
-        training_points:
-          type: integer
-          minimum: 0
-          description: Points left after this training.
-          example: 0
     ProfileUpdate:
       type: object
       minProperties: 1
@@ -1455,7 +1478,7 @@ components:
       description: A monster the player owns.
       allOf:
         - type: object
-          required: [player_monster_id, monster_id, nickname, level]
+          required: [player_monster_id, monster_id, nickname, level, xp, level_start_xp, next_level_xp]
           properties:
             player_monster_id:
               type: integer
@@ -1471,8 +1494,20 @@ components:
             level:
               type: integer
               minimum: 1
-              maximum: 100
+              description: Grows by itself, one level every 100 XP the monster earns by fighting in a team.
               example: 1
+            xp:
+              type: integer
+              minimum: 0
+              example: 20
+            level_start_xp:
+              type: integer
+              description: The experience at which the current level started.
+              example: 0
+            next_level_xp:
+              type: integer
+              description: The experience at which the next level starts.
+              example: 100
         - type: object
           required: [name, element, hp, attack, defence, rarity, description, image_url]
           properties:
@@ -1605,7 +1640,7 @@ components:
           example: 72.13
         threshold:
           type: number
-          description: "(defence x 3 + hp of the wild monster) x (1 + 0.15 x (difficulty - 1))."
+          description: "(defence x 3 + hp of the wild monster) x (0.5 + 0.2 x (difficulty - 1))."
           example: 79.0
         team_power:
           type: number
@@ -1806,8 +1841,10 @@ components:
           nullable: true
     Progress:
       type: object
-      description: The player's progress after the encounter.
-      required: [xp_gained, xp, level]
+      description: >-
+        The progress after the encounter: the player's, and the monsters of the team, which
+        earn the same experience as the player.
+      required: [xp_gained, xp, level, monsters]
       properties:
         xp_gained:
           type: integer
@@ -1817,6 +1854,26 @@ components:
           description: Total experience.
         level:
           type: integer
+        monsters:
+          type: array
+          items:
+            type: object
+            required: [player_monster_id, level_before, level, xp]
+            properties:
+              player_monster_id:
+                type: integer
+                example: 1128
+              level_before:
+                type: integer
+                example: 1
+              level:
+                type: integer
+                description: Greater than level_before when the monster levelled up.
+                example: 1
+              xp:
+                type: integer
+                description: The monster's total experience.
+                example: 20
     Encounter:
       type: object
       required: [id, template_id, team_id, wild_monster_id, outcome, details, created_at]
@@ -1847,8 +1904,12 @@ components:
     HistorySummary:
       type: object
       description: The short form shown in the list.
-      required: [template, wild_monster, team, reward]
+      required: [template, wild_monster, team, reward, xp_gained]
       properties:
+        xp_gained:
+          type: integer
+          description: The experience the player (and each monster of the team) earned.
+          example: 20
         template:
           type: string
           nullable: true

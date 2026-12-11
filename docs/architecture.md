@@ -19,7 +19,7 @@ writes. Both list and detail queries filter by the signed-in player before data 
 persistence. List pages sort by creation time and then ID, using the last encounter ID
 as the cursor for older rows. Details use the stored snapshot, not the live team.
 
-## Persistence: one Postgres plus a db-manager
+## Persistence: one PostgreSQL server per data owner, plus a db-manager
 
 * The course material allows the "Endpoint-based interaction" architectural smell,
   which is exactly what a db-manager creates. One db-manager is the only application service that
@@ -93,7 +93,7 @@ history must survive. The resolved team is snapshotted in `encounters.details`.
 * Ownership is enforced server-side from the token subject: teams, encounters and
   history are filtered by `player_id`, never by a client-supplied id.
 * Secrets and TLS keys are generated at first start and delivered per service
-  (`init` job, volume subpaths); see [security.md](security.md).
+  (`init` job, one read-only volume per service); see [security.md](security.md).
 
 ## Atomic progress and concurrency
 
@@ -130,7 +130,7 @@ Everything below lives once in `common/ase_common` and is used by every service.
 | Concern | Mechanism | Where |
 | --- | --- | --- |
 | A dependency is slow or down | **Circuit breaker** per target (5 failures, then 503 + `Retry-After`, one trial call after 10 s), separate connect (2 s) and read (10 s) timeouts, bounded **retry** only for safe calls (connection errors, and GET on 502/503/504) | `resilience.py` (`guarded_request`) |
-| Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `error_handlers.py`, `dbmanager/error_handlers.py` |
+| Timeouts and overload are told apart | timeout is 504, open circuit 503, other upstream failures 502; the db-manager maps pool exhaustion to 503 | `error_handlers.py`, `dbmanager/routes/error_handlers.py` |
 | Reads of rarely changing data | **Cache-aside** with TTL, refresh under a lock (no stampede) and **stale-if-error**: the catalogue is still served while the database layer is down | `DB.catalogue()` |
 | Repeated work | service tokens are signed once per 40 s per audience; independent lookups (team + template) run concurrently on a bounded pool | `service_identity.py`, `concurrent_calls.py` |
 | Memory growth | rate-limit table swept every window and hard-capped; caches hold a constant number of entries; gunicorn recycles workers (`max_requests` + jitter; off for the gateway, which keeps limiter state); containers have `mem_limit`, `pids_limit` and rotated logs | `rate_limiter.py`, `gunicorn.conf.py`, compose |
@@ -144,7 +144,7 @@ stale-if-error**, **bulkhead** (per-service key material and per-caller database
 random generator in the game rules), **pure domain functions** (team and encounter rules
 are free of I/O and unit tested) and a single **route table** in the gateway.
 
-Proof: `tests/unit/test_resilience.py`, `tests/unit/test_service_input_validation.py` and the live
+Proof: `tests/unit/common/test_resilience.py`, `tests/unit/common/test_service_input_validation.py` and the live
 `tests/integration/test_resilience_live.py`, which stops the db-manager and checks that
 failures are fast and the system recovers on its own.
 
@@ -205,7 +205,7 @@ US-25, "protected from tampering or loss"), so `POST /db/encounters/resolution` 
 transaction that switches role: the encounter row is written as `svc_encounters`, the reward and
 the experience as `svc_players`. The players' side decides the amounts (experience depends only on
 the outcome; only a win can carry a reward), and the database refuses anything the encounters role
-tries on the players' tables. Giving each service its own PostgreSQL server would turn this into a
-distributed transaction (a saga with compensation and a recovery job); schema-per-service with one
-role per service keeps the ownership boundary and the atomicity, and is a recognised pattern for
-a single deployment. What remains shared is the server (and its failures), not the tables.
+tries on the players' tables. Since every data owner has its own PostgreSQL server, the encounter
+row and the players' side live on two servers: the db-manager joins them with a two-phase commit and
+recovers an interrupted one by itself (see "Persistence" above), so the result, the reward and the
+experience are still saved all together or not at all.

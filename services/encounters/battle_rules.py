@@ -12,9 +12,11 @@ and then the wild monster strikes back (unless the action ended the battle):
   player already owns that monster.
 * `flee`: succeeds with a 50% chance and ends the battle as `fled` (no experience, no reward).
 
-The wild monster hits the first member still standing: attack x (1 + 15% per difficulty step
+The wild monster hits the first member still standing: attack x (1 + 25% per difficulty step
 above 1) x a roll, minus half the member's defence, at least 1. A member at 0 hp is out; with
-every member out the battle is lost. Hit points: the catalogue value, raised 10% per level.
+every member out the battle is lost. Hit points: a member's catalogue value raised 10% per level;
+the wild monster's catalogue value raised 100% per difficulty step above 1 (x5 at difficulty 5),
+so the hard templates take several turns and a weak team is beaten before it wins.
 
 Documented in docs/game-rules.md.
 """
@@ -28,7 +30,8 @@ LEVEL_BONUS = 0.10
 FLEE_CHANCE = 0.5
 CAPTURE_BASE = {"common": 0.50, "rare": 0.35, "epic": 0.20, "legendary": 0.10}
 CAPTURE_LIMITS = (0.05, 0.95)
-DIFFICULTY_STEP = 0.15
+WILD_ATTACK_STEP = 0.25  # the wild monster's attack, per difficulty step above 1
+WILD_HP_STEP = 1.0  # the wild monster's hit points, per difficulty step above 1
 LOG_LIMIT = 20  # the last turns kept in the state
 ACTIONS = ("attack", "capture", "flee")
 
@@ -49,8 +52,14 @@ def scaled(value: int, level: int) -> int:
     return round(value * (1 + LEVEL_BONUS * (max(level, 1) - 1)))
 
 
+def wild_hp(wild: dict, difficulty: int) -> int:
+    """The wild monster's hit points in a battle of this difficulty."""
+    return round(wild["hp"] * (1 + WILD_HP_STEP * (max(difficulty, 1) - 1)))
+
+
 def start_state(members: list[dict], wild: dict, template: dict, can_capture: bool) -> dict:
     """The state of a battle that has just begun."""
+    hp = wild_hp(wild, template["difficulty"])
     return {
         "template": {
             "id": template["id"],
@@ -64,8 +73,8 @@ def start_state(members: list[dict], wild: dict, template: dict, can_capture: bo
             "rarity": wild["rarity"],
             "attack": wild["attack"],
             "defence": wild["defence"],
-            "hp": wild["hp"],
-            "max_hp": wild["hp"],
+            "hp": hp,
+            "max_hp": hp,
         },
         "team": [
             {
@@ -115,7 +124,7 @@ def capture_chance(state: dict) -> float:
 def wild_strike(state: dict, rng) -> dict:
     """The wild monster hits the first standing member; returns what happened."""
     target = alive(state)[0]
-    factor = 1 + (state["template"]["difficulty"] - 1) * DIFFICULTY_STEP
+    factor = 1 + (state["template"]["difficulty"] - 1) * WILD_ATTACK_STEP
     raw = state["wild"]["attack"] * factor * rng.uniform(*ROLL_RANGE)
     damage = max(1, round(raw - target["defence"] / 2))
     target["hp"] = max(0, target["hp"] - damage)

@@ -1,30 +1,48 @@
-// The encounter history panel: newest first, older pages on request, safe across account changes.
+// The encounter history panel: newest first, 5 or 10 per page, pages back and forth, safe across
+// account changes. The server pages with a cursor (`before`), so the page remembers the cursor of
+// every page it has shown to be able to go back.
 let historyRequest = 0;
-let historyBefore = "";
+let historyLimit = 5;
+let historyCursors = [""]; // the `before` of each page seen so far: index 0 is the newest page
+let historyPage = 0;
+let historyBefore = ""; // the cursor of the next older page, "" on the oldest one
+
+// Show where the list is and which way it can move.
+function drawHistoryPager(busyNow = false) {
+  $("older-history").disabled = busyNow || !historyBefore;
+  $("newer-history").disabled = busyNow || historyPage === 0;
+  $("history-page").textContent = `Page ${historyPage + 1}`;
+}
 
 // Empty the history list and forget its position.
 function clearHistory() {
   historyRequest++;
+  historyCursors = [""];
+  historyPage = 0;
   historyBefore = "";
   $("history").replaceChildren();
-  $("older-history").disabled = true;
+  drawHistoryPager();
 }
 
-// Fetch one page of the history (keyset pagination) and append it to the list.
-async function loadHistory(before = "") {
+// Fetch one page of the history (0 is the newest) and show it in place of the current one.
+async function loadHistory(page = 0) {
   const current = ++historyRequest;
   const token = state.token;
-  $("older-history").disabled = true;
+  const before = historyCursors[page] ?? "";
+  drawHistoryPager(true);
   try {
-    const query = before ? `?before=${before}` : "";
+    const query = `?limit=${historyLimit}${before ? `&before=${before}` : ""}`;
     const { data: history, headers } = await api(`/history${query}`, { withHeaders: true });
     if (current !== historyRequest || token !== state.token) return;
+    historyPage = page;
     historyBefore = headers.get("Link")?.match(/[?&]before=([0-9]{1,19})(?:&|>)/)?.[1] || "";
+    historyCursors = historyCursors.slice(0, page + 1);
+    if (historyBefore) historyCursors.push(historyBefore);
     if (history.length) {
-      $("history").replaceChildren(...history.map(renderHistoryEntry));
+      $("history").replaceChildren(...history.map((entry) => renderHistoryEntry(entry, toggleHistoryDetail)));
     } else {
       $("history").replaceChildren(
-        el("li", "empty", before ? "No older encounters." : "No encounters yet: start one with a team."),
+        el("li", "empty", page ? "No older encounters." : "No encounters yet. Pick a team and an opponent above."),
       );
     }
   } catch (error) {
@@ -33,6 +51,29 @@ async function loadHistory(before = "") {
       status(error.message);
     }
   } finally {
-    if (current === historyRequest) $("older-history").disabled = !historyBefore;
+    if (current === historyRequest) drawHistoryPager();
   }
+}
+
+// Show 5 or 10 encounters per page, starting again from the newest.
+function setHistoryLimit(limit) {
+  historyLimit = limit;
+  return loadHistory(0);
+}
+
+// Open the full record of a past encounter under its row (fetched once), or hide it again.
+async function toggleHistoryDetail(entry, row, button) {
+  if (!row.detail) {
+    try {
+      row.detail = renderHistoryDetail(await api(`/history/${entry.id}`));
+    } catch (error) {
+      status(error.message);
+      return;
+    }
+    row.detail.hidden = true;
+    row.append(row.detail);
+  }
+  row.detail.hidden = !row.detail.hidden;
+  button.textContent = row.detail.hidden ? "Details" : "Hide details";
+  button.setAttribute?.("aria-expanded", String(!row.detail.hidden));
 }

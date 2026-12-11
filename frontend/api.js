@@ -3,15 +3,35 @@ const API_BASE = "https://localhost:8443/api/v1";
 const state = { token: sessionStorage.getItem("token") || "" };
 
 const $ = (id) => document.getElementById(id);
-// Show a message in the status line (an error by default, so it is styled as one).
-const status = (message, error = true) => {
-  $("status").textContent = message;
-  $("status").className = error ? "error" : "muted";
-};
+
+// The notice under the top bar: what just happened, as a success, a piece of information or an error.
+// Errors are announced at once by screen readers, the rest when the reader is idle.
+function notify(message, kind = "error") {
+  const notice = $("status");
+  notice.textContent = message;
+  notice.className = message ? `notice ${kind}` : "notice";
+  notice.setAttribute?.("aria-live", kind === "error" ? "assertive" : "polite");
+}
+// Shorthand kept for the actions: an error by default, a success with `error = false`.
+const status = (message, error = true) => notify(message, error ? "error" : "success");
 
 const REQUEST_TIMEOUT_MS = 15000;
 
-// One call to the gateway: JSON in and out, the token added, errors turned into a readable message.
+// A failed request: the HTTP status (0 when the server was not reached), the server's message,
+// its rule violations (422) and how long to wait (429, 503).
+class ApiError extends Error {
+  constructor(message, { status = 0, violations = [], retryAfter = 0 } = {}) {
+    super(message);
+    this.status = status;
+    this.violations = violations;
+    this.retryAfter = retryAfter;
+  }
+}
+
+// The gateway address without the path, as a person would type it to accept the certificate.
+const API_ORIGIN = API_BASE.replace(/\/api\/v1$/, "");
+
+// One call to the gateway: JSON in and out, the token added, errors turned into an ApiError.
 async function api(path, { method = "GET", body, withHeaders = false } = {}) {
   const token = state.token;
   // A request that never answers must not freeze the page: cut it after a timeout.
@@ -29,15 +49,20 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
       signal: controller.signal,
     });
   } catch (error) {
-    throw new Error(
-      error.name === "AbortError" ? "The server did not answer in time." : "Cannot reach the server.",
+    throw new ApiError(
+      error.name === "AbortError"
+        ? "The game server did not answer within 15 seconds. Check that it is running, then try again."
+        : `Cannot reach the game server at ${API_ORIGIN}. Check that it is running and that this browser ` +
+            `accepts its certificate: open ${API_ORIGIN}/health once and accept it.`,
     );
   } finally {
     clearTimeout(timer);
   }
-  if (response.status === 401 && token === state.token) {
+  if (response.status === 401 && token && token === state.token) {
+    // The login lapsed (or was revoked): forget it and send the player back to the sign-in form.
     state.token = "";
     sessionStorage.removeItem("token");
+    if (typeof onSessionEnded === "function") onSessionEnded();
   }
   const text = await response.text();
   let data = null;
@@ -46,8 +71,27 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
   } catch {
     // an HTML error page from a proxy: fall back to the HTTP status below
   }
-  if (!response.ok) throw new Error(data?.message || `HTTP ${response.status}`);
+  if (!response.ok) {
+    throw new ApiError(explain(response.status, data?.message, response.headers.get("Retry-After")), {
+      status: response.status,
+      violations: data?.violations || [],
+      retryAfter: Number(response.headers.get("Retry-After")) || 0,
+    });
+  }
   return withHeaders ? { data, headers: response.headers } : data;
+}
+
+// What a failed request means for the player and what to do about it.
+function explain(code, serverMessage, retryAfter) {
+  const wait = Number(retryAfter) > 0 ? `${Number(retryAfter)} seconds` : "a moment";
+  if (code === 429) return `Too many requests in a short time. Wait ${wait}, then try again.`;
+  if (code === 401) return "Your session has ended: a login lasts 30 minutes. Log in again to continue, your progress is saved.";
+  if (code === 503) return `Part of the game is restarting. Try again in ${wait}.`;
+  if (code >= 500) return `The game server could not finish this (HTTP ${code}). Try again in ${wait}.`;
+  if (!serverMessage) return `The request was refused (HTTP ${code}).`;
+  // The server writes short lower-case reasons ("name must be ..."): make them a sentence.
+  const sentence = serverMessage.charAt(0).toUpperCase() + serverMessage.slice(1);
+  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
 }
 
 // One request per action at a time: a double click must not start two encounters.

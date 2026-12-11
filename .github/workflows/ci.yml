@@ -24,7 +24,7 @@ jobs:
           ruff format --check .
           ruff check .
       - name: Security analysis (bandit)
-        run: bandit -q -r common services init -x 'services/*/test_*.py'
+        run: bandit -q -r common services init
       - name: Dependency audit (pip-audit)
         run: |
           pip-audit -r requirements.txt
@@ -35,12 +35,12 @@ jobs:
       - name: Collections and backlog are in sync with their generators
         run: |
           python tests/api/build_collections.py
-          python tools/build_backlog.py
+          python tools/build_backlog.py --check  # by content: the xlsx bytes depend on the Python version
           python tools/build_db_access.py
           python tools/build_service_openapi.py
           python tools/build_service_images.py
           python tools/build_module_reference.py
-          git diff --exit-code services/*/Dockerfile services/*/requirements.txt docs/openapi docs/postman docs/backlog.md docs/module-reference.md docs/Monster_Tamers_Backlog_completed.xlsx db/access
+          git diff --exit-code services/*/Dockerfile services/*/requirements.txt docs/openapi docs/postman docs/module-reference.md db/access
 
   stack:
     name: Build the architecture, run component/integration/performance tests, scan the images
@@ -64,7 +64,7 @@ jobs:
           pip install -r requirements-dev.txt -r tests/locust/requirements.txt
 
       - name: Frontend tests (request flow, history paging, rendering)
-        run: node --test tests/unit/frontend_flow.test.cjs tests/unit/frontend_history.test.cjs
+        run: node --test tests/frontend/*.test.cjs
 
       - name: Component tests (Newman, every microservice on its own port)
         run: |

@@ -6,12 +6,12 @@ checked. Reuse it in the final report.
 | Requirement | Implementation | Evidence |
 | --- | --- | --- |
 | Containers run in user mode | Services and `init` run as uid 10001, PostgreSQL as `postgres` (uid 70), the frontend (nginx from Alpine) as uid 101. All app containers additionally have `cap_drop: ALL`, `no-new-privileges` and a read-only root filesystem. | `docker compose exec gateway id -u` → `10001`; `touch /x` fails; `CapEff: 0` |
-| HTTPS/TLS everywhere, self-signed certificates | The `init` job creates a private CA and one ECDSA P-256 certificate per service, including PostgreSQL. HTTP clients verify the CA (`CA_CERT`); the PostgreSQL connection requires TLS 1.3 and libpq `verify-full`. | `tests/unit/test_init_provisioning.py` (chain, SAN) |
-| Deny-by-default gateway | The gateway forwards only routes in an explicit table (service + method + exact path regex); `..`, encoded dots, extra segments and unknown services give 404, wrong methods 405. The gateway holds no secret and adds no credential to forwarded requests. | `tests/unit/test_gateway_hardening.py`, `tests/integration/test_gateway_attack_regressions_live.py` |
+| HTTPS/TLS everywhere, self-signed certificates | The `init` job creates a private CA and one ECDSA P-256 certificate per service, including PostgreSQL. HTTP clients verify the CA (`CA_CERT`); the PostgreSQL connection requires TLS 1.3 and libpq `verify-full`. | `tests/unit/init/test_init_provisioning.py` (chain, SAN) |
+| Deny-by-default gateway | The gateway forwards only routes in an explicit table (service + method + exact path regex); `..`, encoded dots, extra segments and unknown services give 404, wrong methods 405. The gateway holds no secret and adds no credential to forwarded requests. | `tests/unit/gateway/test_gateway_hardening.py`, `tests/integration/test_gateway_attack_regressions_live.py` |
 | Abuse limits | Sliding-window rate limits at the gateway (per minute): login 60 per client and 10 per client+account (no lockout of the victim, as OWASP advises), registration 30 per client, encounters 30 per player, and a baseline on every other route of 300 per player or 1200 per anonymous address (OWASP API4). Configurable with `RATE_LIMIT_*`, answered with `429` + `Retry-After`. | same tests |
 | Inputs sanitised | Per-endpoint validation and length limits; `MAX_CONTENT_LENGTH` 64 KiB; SQL only through the db-manager allowlist + bound parameters; SVG text escaped. | Postman "invalid input" requests, login injection test |
-| Sensitive data encrypted in the database | `credentials.password_hash` holds an scrypt hash that is **also** AES-256-GCM encrypted by the db-manager (`enc:v1:...`, column identity as associated data). The key exists only in the db-manager's directory. | `psql` on `credentials` shows `enc:v1:`; `services/db_manager/dbmanager/test_crypto.py` |
-| OAuth2 + JWT, secure credentials | Resource-owner password flow shape: `POST /auth/login` → EdDSA JWT (30 min, `iss`/`aud`/`jti`), `Authorization: Bearer`. Only the auth service holds the signing key; everyone else verifies with the public key. `POST /auth/logout` revokes the token (blocklist enforced at the gateway). Passwords: min. 8 chars, scrypt, constant-time compare, identical error and time for unknown user and wrong password. | Postman auth/acceptance collections, `test_hardening_helpers`, `test_gateway_hardening` |
+| Sensitive data encrypted in the database | `credentials.password_hash` holds an scrypt hash that is **also** AES-256-GCM encrypted by the db-manager (`enc:v1:...`, column identity as associated data). The key exists only in the db-manager's directory. | `psql` on `credentials` shows `enc:v1:`; `tests/unit/db_manager/test_crypto.py` |
+| OAuth2 + JWT, secure credentials | OAuth2 resource-owner password grant: `POST /auth/login` with the standard form `grant_type=password&username&password` (or the same fields as JSON) → EdDSA JWT; errors use the RFC 6749 codes (`invalid_request`, `unsupported_grant_type`, `invalid_grant`, the last one kept on 401 with `WWW-Authenticate` like every other authentication failure) (30 min, `iss`/`aud`/`jti`), `Authorization: Bearer`. Only the auth service holds the signing key; everyone else verifies with the public key. `POST /auth/logout` revokes the token (blocklist enforced at the gateway). Passwords: min. 8 chars, scrypt, constant-time compare, identical error and time for unknown user and wrong password. | Postman auth/acceptance collections, `test_hardening_helpers`, `test_gateway_hardening` |
 | Service-to-service identity and least privilege | Ed25519 service tokens (60 s) verified with the caller's public key, distributed only to allowed callers; the db-manager applies a per-caller table/operation ACL; internal endpoints also need the owner's user token. No shared secret exists. | `test_service_identity`, `test_db_access_control`, `test_service_identity_live` |
 | Static + dependency analysis, clean images | CI runs ruff, bandit and `pip-audit` (all dependencies, transitive ones pinned) and Trivy on every image (`--ignore-unfixed`, vulnerabilities + secrets, fails on HIGH/CRITICAL). | `.github/workflows/ci.yml` |
 
@@ -33,17 +33,27 @@ bound parameters), `alg=none` and tampered/foreign-audience tokens, mass assignm
 `PATCH /players/me`, ownership of teams/encounters/history (IDOR), request size limits, CORS
 (single configured origin), XSS (the frontend has no dynamic `innerHTML`).
 
+**Account isolation.** Every route that touches player data takes the player from the verified token,
+never from the request, and looks the resource up together with that player: another player's team,
+monster, encounter, battle, duel, friendship or history entry answers 404 exactly like a missing one,
+including when another player's team id is used to start an encounter, a battle or a duel (it used to
+be a 403, which told a stranger that the team existed). `tests/integration/test_account_isolation_live.py`
+plays every such route with a second account's token and also checks that the owner's data is unchanged
+and that the stranger's lists hold nothing of the owner's.
+
 ## Secrets and keys: nothing in the repository, nothing in the images
 
 There is **no** default password or key anywhere, and **no shared secret at all**. On first
-start the `init` job (`init/init.py`) generates, inside the `runtime` volume:
+start the `init` job (`init/init.py`) generates, into one Docker volume per service (`config_<service>`):
 
 * separate random `postgres_password` (database bootstrap) and `db_app_password` (restricted login), and `data_encryption_key` (AES-256, 32 random bytes),
 * an **Ed25519 key pair per calling service** (service identity) and one for user tokens,
 * a private CA and a TLS certificate/key per service.
 
-**Least privilege:** the volume holds one directory per service and each container mounts
-only its own (compose `volume.subpath`) read-only at `/run/app-config`:
+**Least privilege:** every service has its own volume and each container mounts only its own,
+read-only, at `/run/app-config`; the CA key and the master copies are in `config_master`, which no
+service mounts. (Separate named volumes rather than one volume with `subpath` mounts: the result
+is the same, and it runs on any Docker Compose v2, not only on Docker Engine 26+.)
 
 | Service | Sees |
 | --- | --- |
@@ -62,7 +72,7 @@ permitted callers and the user-token public key. A compromised service can:
 * sign as itself only (it cannot impersonate another service or mint user tokens);
 * call only the endpoints whose owner granted its public key;
 * touch only the db tables and operations of its role (e.g. `monsters` reads the
-  catalogue; only `auth` reaches credentials; XP changes only inside the resolution of an encounter, with the players role; history cannot be erased);
+  catalogue; only `auth` reaches credentials; XP (of the player and of the monsters that fought) changes only inside the resolution of an encounter, with the players role; history cannot be erased);
 * reach a player's data on an internal endpoint only while holding that player's own token.
 
 `/health` of every service answers only to the container's own loopback healthcheck (404
@@ -81,7 +91,8 @@ refused by PostgreSQL itself, not only by application code. See `docs/architectu
 ## Atomic progress (US-25)
 
 XP changes use `UPDATE … SET xp = xp + n` inside the same transaction that stores the
-encounter and the reward; the level is a generated column. A unique constraint on
+encounter and the reward; a monster's XP is matched on its owner too (`id = ANY(…) AND player_id = …`),
+so an id that is not the player's changes nothing; the levels are generated columns. A unique constraint on
 `(player_id, monster_id)` makes a duplicate reward impossible and the loser of a race
 retries. Proven by `tests/integration/test_progress_integrity.py` (12 simultaneous
 encounters) and by the unit tests of the encounters service.
@@ -119,18 +130,19 @@ encounters) and by the unit tests of the encounters service.
 For an existing volume that predates the restricted PostgreSQL login, follow the
 [non-destructive upgrade](db-manager-audit.md#upgrade-an-existing-compose-deployment).
 
-The five database volumes (one per data owner) and the keys that decrypt them (`runtime`) are
-separate volumes and **must be backed up together** (the five at the same moment, so that an encounter
-is not in one backup and its reward in another). Losing `runtime` while keeping the database volumes makes the stored credentials
-undecryptable (logins answer 500) and the database passwords unknown.
+The five database volumes (one per data owner) and the keys that decrypt them (the `config_*`
+volumes) are separate volumes and **must be backed up together** (the databases at the same moment, so
+that an encounter is not in one backup and its reward in another). Losing the `config_*` volumes while
+keeping the database volumes makes the stored credentials undecryptable (logins answer 500) and the
+database passwords unknown.
 
 ```bash
-# backup (stack stopped)
-docker run --rm -v monster-tamers_runtime:/r -v monster-tamers_db_auth_data:/d1 -v monster-tamers_db_players_data:/d2 \
-  -v monster-tamers_db_monsters_data:/d3 -v monster-tamers_db_teams_data:/d4 \
-  -v monster-tamers_db_encounters_data:/d5 -v "$PWD":/b alpine \
-  tar czf /b/monster-tamers-backup.tgz -C / r d1 d2 d3 d4 d5
+# backup (stack stopped): one archive per volume of the project, all taken together
+mkdir -p backup
+for v in $(docker volume ls -q --filter label=com.docker.compose.project=monster-tamers); do
+  docker run --rm -v "$v":/v -v "$PWD/backup":/b alpine tar czf "/b/$v.tgz" -C /v .
+done
 ```
 
-Restore the archive into freshly created volumes with the reverse `tar xzf`. Never run
-`docker volume rm` on only one of the two.
+Restore each archive into a freshly created volume of the same name with the reverse `tar xzf`.
+Never remove only some of the volumes.

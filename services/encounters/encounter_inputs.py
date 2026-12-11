@@ -17,24 +17,43 @@ MEMBER_FIELDS = (
 )
 
 
+def progress_view(encounter: dict, player: dict, members: list[dict]) -> dict:
+    """What a saved result gave: the player's XP and level, and each fighting monster's new XP
+    and level (`level_before` lets a client show a level-up)."""
+    levels = {member["player_monster_id"]: member["level"] for member in members}
+    return {
+        "xp_gained": encounter["details"]["xp_gained"],
+        "xp": player["xp"],
+        "level": player["level"],
+        "monsters": [
+            {
+                "player_monster_id": monster["id"],
+                "level_before": levels.get(monster["id"], monster["level"]),
+                "level": monster["level"],
+                "xp": monster["xp"],
+            }
+            for monster in player.get("monsters", [])
+        ],
+    }
+
+
 def member_snapshot(members: list[dict]) -> list[dict]:
     """The members of a team as stored with a result: the fields a fight uses, nothing else."""
     return [{key: member[key] for key in MEMBER_FIELDS} for member in members]
 
 
 def load_team(call_service, token: str, player_id: str, team_id: int):
-    """The caller's team (read from the teams service with the caller's own token)."""
+    """The caller's team (read from the teams service with the caller's own token). Another
+    player's team is a 404 like a missing one, so a team id does not tell whether it exists."""
     response = call_service("teams", "GET", f"/internal/teams/{team_id}", user_token=token)
-    if response.status_code == 404:
+    if response.status_code in (403, 404):
         return None, error(404, "team not found")
-    if response.status_code == 403:
-        return None, error(403, "that team belongs to another player")
     if response.status_code == 401:  # the token expired on its way here
         return None, error(401, "invalid or expired token")
     response.raise_for_status()
     team = response.json()
     if team["player_id"] != player_id:
-        return None, error(403, "that team belongs to another player")
+        return None, error(404, "team not found")
     return team, None
 
 

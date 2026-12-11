@@ -19,7 +19,6 @@ ROUTE_TABLE = [
     ("players", {"GET", "PATCH"}, r"me"),
     ("players", {"GET"}, r"me/monsters"),
     ("players", {"PATCH"}, rf"me/monsters/{ID}"),
-    ("players", {"POST"}, rf"me/monsters/{ID}/train"),
     ("players", {"GET", "POST"}, r"me/friends"),
     ("players", {"POST"}, rf"me/friends/{ID}/accept"),
     ("players", {"DELETE"}, rf"me/friends/{ID}"),

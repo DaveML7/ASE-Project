@@ -62,8 +62,11 @@ def request(
     tests=(),
     pre=(),
     query=None,
+    form=None,
 ):
     headers = []
+    if form is not None:  # an HTML form / OAuth2 token request body
+        headers.append({"key": "Content-Type", "value": "application/x-www-form-urlencoded"})
     if body is not None:
         headers.append({"key": "Content-Type", "value": "application/json"})
     if service_token:
@@ -88,6 +91,11 @@ def request(
         req["auth"] = {
             "type": "bearer",
             "bearer": [{"key": "token", "value": value, "type": "string"}],
+        }
+    if form is not None:
+        req["body"] = {
+            "mode": "urlencoded",
+            "urlencoded": [{"key": k, "value": v, "type": "text"} for k, v in form.items()],
         }
     if body is not None:
         raw = body if isinstance(body, str) else json.dumps(body)

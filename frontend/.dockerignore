@@ -1,2 +1,3 @@
+# Build context of the frontend image: the static files and nginx.conf (listed in the Dockerfile).
 Dockerfile
 .dockerignore

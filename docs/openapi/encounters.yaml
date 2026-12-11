@@ -49,9 +49,11 @@ paths:
 
         the difficulty of the template) and, in ONE transaction, stores the result, the optional
 
-        reward and the experience. The client never sends an outcome. A win gives 20 XP and may
+        reward and the experience. The client never sends an outcome. A win gives 10 XP plus 10 per
 
-        award a monster the player does not own; a loss gives 5 XP. Limited to 30 per minute.
+        difficulty point of the template (20 to 60) and may award a monster the player does not
+
+        own; a loss gives 5 XP. Limited to 30 per minute.
 
         '
       requestBody:
@@ -429,7 +431,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: Conflict
-            message: no training points left, or the monster is at the maximum level
+            message: you already have an open battle
     Forbidden:
       description: The service token is missing, invalid, expired, or from a caller that is not allowed
         here; or the owner's user token belongs to another player.
@@ -802,7 +804,7 @@ components:
       properties:
         error:
           type: string
-          description: The HTTP reason phrase.
+          description: The HTTP reason phrase (on `/auth/login`, the RFC 6749 error code).
           example: Not Found
         message:
           type: string
@@ -862,11 +864,13 @@ components:
           example: /monsters/7/image
     Progress:
       type: object
-      description: The player's progress after the encounter.
+      description: 'The progress after the encounter: the player''s, and the monsters of the team, which
+        earn the same experience as the player.'
       required:
       - xp_gained
       - xp
       - level
+      - monsters
       properties:
         xp_gained:
           type: integer
@@ -876,6 +880,30 @@ components:
           description: Total experience.
         level:
           type: integer
+        monsters:
+          type: array
+          items:
+            type: object
+            required:
+            - player_monster_id
+            - level_before
+            - level
+            - xp
+            properties:
+              player_monster_id:
+                type: integer
+                example: 1128
+              level_before:
+                type: integer
+                example: 1
+              level:
+                type: integer
+                description: Greater than level_before when the monster levelled up.
+                example: 1
+              xp:
+                type: integer
+                description: The monster's total experience.
+                example: 20
     Resolution:
       type: object
       description: How the result was computed. The player wins when `score >= threshold`.
@@ -901,7 +929,7 @@ components:
           example: 72.13
         threshold:
           type: number
-          description: (defence x 3 + hp of the wild monster) x (1 + 0.15 x (difficulty - 1)).
+          description: (defence x 3 + hp of the wild monster) x (0.5 + 0.2 x (difficulty - 1)).
           example: 79.0
         team_power:
           type: number
@@ -962,6 +990,18 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: The `access_token` returned by `/auth/login` or `/auth/register`.
+    oauth2Password:
+      type: oauth2
+      description: 'The same bearer token, obtained with the OAuth2 password grant: lets OAuth2-aware
+        tools
+
+        (Swagger UI, Postman) sign in by themselves.
+
+        '
+      flows:
+        password:
+          tokenUrl: https://localhost:8443/api/v1/auth/login
+          scopes: {}
     serviceToken:
       type: apiKey
       in: header

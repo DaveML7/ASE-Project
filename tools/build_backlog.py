@@ -1,9 +1,13 @@
 """Build the completed project backlog from one data table.
 
-    python tools/build_backlog.py
+    python tools/build_backlog.py            # write both files
+    python tools/build_backlog.py --check    # exit 1 if a committed file is out of date (CI)
 
 Writes docs/backlog.md and docs/Monster_Tamers_Backlog_completed.xlsx (the course
-spreadsheet plus a "Completed backlog" sheet). Every row was checked against the
+spreadsheet plus a "Completed backlog" sheet). The spreadsheet is compared by content, not by
+bytes: the XML that openpyxl writes depends on the Python version (ElementTree changed how it
+places namespaces, escapes characters and closes empty elements in 3.13), so the same data
+gives different bytes on different machines. Every row was checked against the
 code; the "Verified by" column names the automated test that proves it, so the
 claim can be re-run at any time (see README, "Tests").
 """
@@ -12,6 +16,7 @@ import datetime
 import io
 import pathlib
 import re
+import sys
 import zipfile
 
 import openpyxl
@@ -99,8 +104,9 @@ def workbook() -> openpyxl.Workbook:
     return book
 
 
-def save_reproducible(book: openpyxl.Workbook, path: pathlib.Path) -> None:
-    """Write the workbook with fixed timestamps so the same data gives the same bytes."""
+def save_reproducible(book: openpyxl.Workbook, path) -> None:
+    """Write the workbook (to a path or a binary file) with fixed timestamps, so the same data
+    gives the same bytes with the same Python version."""
     fixed = datetime.datetime(2026, 1, 1)
     book.properties.created = book.properties.modified = fixed
     buffer = io.BytesIO()
@@ -123,8 +129,50 @@ def save_reproducible(book: openpyxl.Workbook, path: pathlib.Path) -> None:
             target.writestr(info, data)
 
 
+def sheet_content(book: openpyxl.Workbook) -> list:
+    """What a reader sees in a workbook: per sheet, the merged ranges, the column widths and,
+    for every cell, its value, comment, font weight and fill colour."""
+    content = []
+    for sheet in book.worksheets:
+        cells = [
+            (
+                cell.coordinate,
+                cell.value,
+                cell.comment.text if cell.comment else None,
+                bool(cell.font and cell.font.bold),
+                cell.fill.fgColor.rgb if cell.fill and cell.fill.fill_type else None,
+            )
+            for row in sheet.iter_rows()
+            for cell in row
+            if cell.value is not None or cell.comment is not None
+        ]
+        widths = {k: d.width for k, d in sheet.column_dimensions.items() if d.width}
+        content.append((sheet.title, sorted(map(str, sheet.merged_cells.ranges)), widths, cells))
+    return content
+
+
+def check() -> int:
+    """Compare the committed files with what the generator would write; 0 if they agree."""
+    stale = []
+    if (ROOT / "docs" / "backlog.md").read_text() != markdown():
+        stale.append("docs/backlog.md")
+    built = io.BytesIO()
+    save_reproducible(workbook(), built)
+    built.seek(0)
+    committed = ROOT / "docs" / "Monster_Tamers_Backlog_completed.xlsx"
+    if sheet_content(openpyxl.load_workbook(committed)) != sheet_content(
+        openpyxl.load_workbook(built)
+    ):
+        stale.append(str(committed.relative_to(ROOT)))
+    for name in stale:
+        print(f"{name} is out of date: run python tools/build_backlog.py")
+    return 1 if stale else 0
+
+
 def main() -> None:
-    """Write docs/backlog.md and the spreadsheet."""
+    """Write docs/backlog.md and the spreadsheet (or only check them with --check)."""
+    if "--check" in sys.argv[1:]:
+        sys.exit(check())
     (ROOT / "docs" / "backlog.md").write_text(markdown())
     save_reproducible(workbook(), ROOT / "docs" / "Monster_Tamers_Backlog_completed.xlsx")
 

@@ -7,7 +7,7 @@ itself live in `encounter_rules`.
 """
 
 from ase_common import bearer_token, monster_public
-from encounter_inputs import load_members, member_snapshot
+from encounter_inputs import load_members, member_snapshot, progress_view
 from encounter_rules import pick_reward, resolve
 
 
@@ -60,12 +60,9 @@ def resolve_and_save(
             "details": details,
         },
         reward["id"] if reward is not None else None,
+        member_ids=[member["player_monster_id"] for member in members],
     )
     encounter, player = saved["encounter"], saved["player"]
     body = public(encounter)
-    body["progress"] = {
-        "xp_gained": encounter["details"]["xp_gained"],
-        "xp": player["xp"],
-        "level": player["level"],
-    }
+    body["progress"] = progress_view(encounter, player, members)
     return body, None

@@ -8,10 +8,10 @@ Creates, only when missing:
   the services allowed to call them;
 * a private CA and one TLS certificate per service (SAN = service DNS name).
 
-Everything is written into ONE DIRECTORY PER SERVICE (`/runtime/<service>/`) and each
-container mounts only its own directory, so a compromised service can read neither the other
+Everything is written into ONE VOLUME PER SERVICE (mounted here at `/runtime/<service>/`) and
+each container mounts only its own volume, so a compromised service can read neither the other
 services' keys nor secrets it does not need. The CA private key and the master copies live in
-`/runtime/.master`, which no service mounts. Re-running keeps every existing file.
+`/runtime/.master` (volume `config_master`), which no service mounts. Re-running keeps every existing file.
 """
 
 from provisioning.identity_keys import provision_keys

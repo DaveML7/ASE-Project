@@ -59,12 +59,13 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (red)* - **Done**
 
-- Given valid credentials, When I POST /auth/login, Then I get 200 and a bearer JWT with an expiry.
-- Given a wrong password, an unknown user or an injection string, When I log in, Then I get 401 with the same message in every case (no user enumeration).
+- Given valid credentials, When I POST /auth/login as the OAuth2 password grant (form grant_type=password) or as JSON, Then I get 200 with token_type Bearer, a signed JWT (EdDSA, iss, aud, sub, jti, exp) and expires_in, never cached.
+- Given another grant_type, When I POST /auth/login, Then I get 400 unsupported_grant_type; Given a missing field, Then 400 invalid_request.
+- Given a wrong password, an unknown user or an injection string, When I log in, Then I get 401 invalid_grant with the same message in every case (no user enumeration).
 
 - **Dependencies:** US-01
 - **Implemented by:** auth: POST /auth/login, GET /auth/me
-- **Verified by:** Postman auth 'login - *', 'me - *'; acceptance 'US-02'
+- **Verified by:** Postman auth 'login - *', 'me - *'; acceptance 'US-02'; test_auth_service
 
 ### US-03 - Have my progress available when I return
 
@@ -82,7 +83,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (yellow)* - **Done**
 
 - Given no, a malformed or an expired token, When I call any protected endpoint, Then I get 401.
-- Given another player's team, encounter or history entry, When I request it, Then I get 404 (read) or 403 (use).
+- Given another player's team, encounter or history entry, When I request it, Then I get 404, as for a resource that does not exist (its existence is not revealed).
 - Given a request without a valid service identity, or from a service not allowed to call it, When it reaches an /internal/* endpoint or the db-manager, Then I get 403; and Given a valid service holding another player's token, When it asks for my data, Then I get 403 too.
 - Given I am logged in, When I log out, Then my token is refused at once (401) while my other sessions keep working.
 - Given a copy of the database, When someone reads the credentials table, Then no password hash can be read without the data-encryption key held only by the db-manager.
@@ -200,7 +201,7 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a valid team of mine and an existing template, When I POST /encounters, Then I get 201 with the resolved encounter.
-- Given another player's team, When I start an encounter, Then I get 403 (404 through the gateway); Given an unknown team or template, Then 404; Given non-integer ids or an empty body, Then 400; Given no token, Then 401.
+- Given another player's team, When I start an encounter, Then I get 404, as for an unknown team; Given an unknown team or template, Then 404; Given non-integer ids or an empty body, Then 400; Given no token, Then 401.
 - Given a body that also contains 'outcome' or 'xp_gained', When I start an encounter, Then those fields are ignored.
 
 - **Dependencies:** US-14, US-16, US-17
@@ -212,7 +213,8 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a valid team, When the encounter starts, Then the server alone computes the result with the rules in docs/game-rules.md and both win and loss are possible.
-- Given an encounter, When I win, Then I get +20 XP; When I lose, Then +5 XP; and the level is derived from the XP.
+- Given an encounter, When I win, Then I get 10 XP plus 10 per difficulty point (20 to 60); When I lose, Then +5 XP; and the level is derived from the XP.
+- Given the three starter monsters, When they face difficulty 1 or 2, Then they win; When they face difficulty 3 or more at level 1, Then they lose: harder templates need stronger monsters, which grow by fighting.
 - Given the teams or players service is down, When I start an encounter, Then I get 502 or 503 and nothing is persisted.
 
 - **Dependencies:** US-18
@@ -270,12 +272,13 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (red)* - **Done**
 
-- Given the backend is running, When I open the static frontend (outside Docker), Then I can register, log in, browse the catalogue, see my collection, create a team, start an encounter and read my history.
+- Given the backend is running, When I open the static frontend (outside Docker), Then I can register (choosing the first monster), log in, browse the catalogue, see my collection, train a monster, create, edit, check and delete a team, see an opponent's characteristics, start an encounter, read the battle report with my team, read my history 5 or 10 at a time and open the details of a past encounter.
+- Given a wrong login, a taken username, a too short password, a team the rules refuse or an unreachable server, When it happens, Then the page says what went wrong and how to fix it, next to the field or form concerned.
 - Given the frontend, When it runs, Then it only calls the gateway over HTTPS and contains no game logic.
 
 - **Dependencies:** US-02
 - **Implemented by:** frontend/ (static HTML/JS, own container or http.server)
-- **Verified by:** manual walkthrough in README; every call goes through the same endpoints covered by the integration collections
+- **Verified by:** Node tests frontend_flow and frontend_history; a browser walkthrough of every mandatory story; every call goes through the same endpoints covered by the integration collections
 
 ### US-04 - Choose or update my player name and avatar
 
@@ -315,12 +318,12 @@ integration and acceptance collections, concurrency test).
 *Optional (green)* - **Done**
 
 - Given a monster of mine, When I PATCH its nickname with 1-30 printable characters, Then it is stored and shown in my collection; another player's monster gives 404.
-- Given training points (player level - 1 minus the levels my monsters have gained), When I POST /players/me/monsters/{id}/train, Then the monster gains one level and one point is spent.
-- Given no training points left or a monster at the maximum level, When I train, Then I get 409 and nothing changes; two parallel trainings cannot spend the same point.
+- Given a team of monsters, When an encounter ends, Then every monster of the team earns the same XP as the player, a monster at the bench earns nothing, and the result lists the new level of each monster.
+- Given a monster's XP, When it reaches the next 100, Then its level rises by itself (derived by the database); no request can set an XP or a level, and parallel encounters never lose an XP.
 
 - **Dependencies:** US-05
-- **Implemented by:** players: PATCH and POST train on /players/me/monsters/{id}; db-manager: monster_training.py
-- **Verified by:** Postman players 'monster - nickname/train *'; unit test_player_monsters_service; live test_monster_training_live
+- **Implemented by:** players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team
+- **Verified by:** Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live
 
 ### US-21 - Leave or escape an encounter
 
@@ -339,6 +342,7 @@ integration and acceptance collections, concurrency test).
 *Optional (green)* - **Done**
 
 - Given an open battle, When I POST the action attack, Then my team hits the wild monster, the wild monster strikes back, and the answer shows both hit-point bars and the log.
+- Given a higher difficulty, When a battle starts, Then the wild monster has more hit points (+100% per step) and hits harder (+25% per step): a weak team loses, a strong one wins.
 - Given an open battle, When I POST the action capture, Then it works with a chance that grows as the wild monster weakens, and a captured monster joins my collection; a monster I already own cannot be captured (409).
 - Given an unknown action or a stale turn, When I act, Then I get 400 or 409; two parallel actions cannot both apply; the result of a finished battle is saved once, with the experience, in one transaction.
 

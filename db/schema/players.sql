@@ -20,7 +20,10 @@ CREATE TABLE players_data.player_monsters (
     player_id  uuid NOT NULL REFERENCES players_data.players(id) ON DELETE CASCADE,
     monster_id bigint NOT NULL,  -- no foreign key: the monsters live on another server
     nickname   text,
-    level      integer NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 100),
+    -- A monster earns experience when it fights in a team; its level is derived like the player's
+    -- (no service can write it). MONSTER_XP_PER_LEVEL in ase_common/monster_serializer.py says the same.
+    xp         integer NOT NULL DEFAULT 0 CHECK (xp >= 0),
+    level      integer GENERATED ALWAYS AS (1 + xp / 100) STORED,
     source     text NOT NULL DEFAULT 'starter',
     acquired_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (player_id, monster_id)

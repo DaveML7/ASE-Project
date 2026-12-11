@@ -13,6 +13,10 @@ ELEMENT_STRONG_AGAINST = {
     "earth": "air",
 }
 ELEMENT_BONUS = 0.15
+# The threshold is the wild monster's toughness times 0.5 at difficulty 1, plus 0.2 per step:
+# a starter team wins the first encounters, the later ones need training and better monsters.
+THRESHOLD_BASE = 0.5
+THRESHOLD_STEP = 0.2
 ROLL_RANGE = (0.85, 1.15)
 RARITY_WEIGHTS = {"common": 6.0, "rare": 3.0, "epic": 1.5, "legendary": 0.5}
 REWARD_CHANCE = 0.5  # share of wins that also award a monster (see docs/game-rules.md)
@@ -25,6 +29,11 @@ _RNG = random.SystemRandom()
 def team_power(members: list[dict]) -> float:
     """Attack scaled by level; every member counts."""
     return sum(member["attack"] * max(member["level"], 1) for member in members)
+
+
+def toughness(wild: dict) -> int:
+    """How hard the wild monster is to beat before the difficulty is applied."""
+    return wild["defence"] * 3 + wild["hp"]
 
 
 def element_advantage(members: list[dict], wild_element: str) -> float:
@@ -44,7 +53,7 @@ def resolve(members: list[dict], wild: dict, difficulty: int, rng=None) -> dict:
     """
     rng = rng or _RNG
     power = team_power(members)
-    threshold = (wild["defence"] * 3 + wild["hp"]) * (1 + (difficulty - 1) * 0.15)
+    threshold = toughness(wild) * (THRESHOLD_BASE + (difficulty - 1) * THRESHOLD_STEP)
     advantage = element_advantage(members, wild["element"])
     score = power * (1 + ELEMENT_BONUS * advantage) * rng.uniform(*ROLL_RANGE)
     return {

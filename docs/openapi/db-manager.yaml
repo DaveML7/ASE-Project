@@ -326,7 +326,7 @@ paths:
                     type: object
                     required: [op, table]
                     properties:
-                      op: { type: string, enum: [insert, update, increment, delete, select] }
+                      op: { type: string, enum: [insert, update, delete, select] }
                       column: { type: string, description: 'Increment only: players.xp' }
                       by: { type: integer, minimum: -10000, maximum: 10000 }
                       table: { type: string }

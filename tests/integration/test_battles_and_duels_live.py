@@ -188,7 +188,8 @@ def test_a_duel_between_friends_gives_no_experience_and_hides_the_first_team(htt
 
     accept = f"{GATEWAY}/encounters/duels/{duel['id']}/accept"
     assert http.post(accept, headers=a["h"], json={"team_id": a["team"]}).status_code == 403
-    assert http.post(accept, headers=b["h"], json={"team_id": a["team"]}).status_code == 403
+    # another player's team is "not found", like a missing one
+    assert http.post(accept, headers=b["h"], json={"team_id": a["team"]}).status_code == 404
     fought = http.post(accept, headers=b["h"], json={"team_id": b["team"]})
     assert fought.status_code == 200, fought.text
     assert fought.json()["status"] == "resolved" and fought.json()["winner"] in {"you", "opponent"}
