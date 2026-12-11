@@ -52,7 +52,7 @@ container is unprivileged; a fresh named volume inherits the image's directory
 ownership, so first-run `initdb` works as uid 70. The image is pinned to a patched
 PostgreSQL release and the unused `gosu` helper is removed.
 
-`players.level` is a generated column (`1 + xp / 100`): level and XP cannot drift apart
+`players.level` is a generated column (`LEAST(10, 1 + xp / 100)` for monsters): level and XP cannot drift apart
 and no service can write the level.
 
 ## No cross-service foreign keys except inside one owner

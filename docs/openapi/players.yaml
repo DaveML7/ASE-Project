@@ -513,7 +513,8 @@ components:
             example: 0
           next_level_xp:
             type: integer
-            description: The experience at which the next level starts.
+            nullable: true
+            description: The experience at which the next level starts; null at the maximum level (10).
             example: 100
       - type: object
         required:

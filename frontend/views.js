@@ -83,6 +83,10 @@ function renderMonster(monster) {
 function monsterXp(monster) {
   const foot = el("div", "card-foot");
   const start = monster.level_start_xp ?? 0;
+  if (monster.next_level_xp === null) {
+    foot.append(el("span", "hint-inline", `Maximum level · ${monster.xp} XP`));
+    return foot;
+  }
   const next = monster.next_level_xp ?? monster.xp + 1;
   const bar = el("div", "xp-bar grow");
   bar.setAttribute?.("role", "img");

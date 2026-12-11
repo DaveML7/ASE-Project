@@ -514,6 +514,7 @@ The rules of an interactive battle (US-21 leave, US-22 attack or capture). Pure 
 | class | `BattleRuleError` | An action the rules do not allow right now (`status`: 400 for nonsense, 409 for a state). |
 | method | `BattleRuleError.__init__(message, status)` | Build the error with the HTTP status it should become. |
 | function | `scaled(value, level)` | A statistic raised by the monster's level. |
+| function | `wild_scale(difficulty)` | The (hit points, attack) multipliers of a difficulty; out-of-range values are clamped. |
 | function | `wild_hp(wild, difficulty)` | The wild monster's hit points in a battle of this difficulty. |
 | function | `start_state(members, wild, template, can_capture)` | The state of a battle that has just begun. |
 | function | `alive(state)` | The team members that can still fight. |
@@ -574,7 +575,7 @@ Encounter resolution rules (US-18, US-19).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `team_power(members)` | Attack scaled by level; every member counts. |
+| function | `team_power(members)` | Attack raised 10% per level above 1; every member counts. |
 | function | `toughness(wild)` | How hard the wild monster is to beat before the difficulty is applied. |
 | function | `element_advantage(members, wild_element)` | Share of the team that is strong against the wild element (0.0 .. 1.0). |
 | function | `resolve(members, wild, difficulty, rng)` | Compare team power against a difficulty-scaled threshold. |

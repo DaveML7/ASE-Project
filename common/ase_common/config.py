@@ -5,7 +5,7 @@ import os
 CA_CERT = os.getenv("CA_CERT", "/run/app-config/ca.crt")
 
 # Outgoing calls: a short connect timeout and a separate read timeout.
-CONNECT_TIMEOUT = float(os.getenv("HTTP_CONNECT_TIMEOUT", "2"))
+CONNECT_TIMEOUT = float(os.getenv("HTTP_CONNECT_TIMEOUT", "3"))
 READ_TIMEOUT = float(os.getenv("HTTP_TIMEOUT", "10"))
 HTTP_TIMEOUT = (CONNECT_TIMEOUT, READ_TIMEOUT)
 

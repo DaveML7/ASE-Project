@@ -2,9 +2,9 @@
 
 Two teams fight once, no hit points: each side gets a score and the higher score wins.
 
-    score = team power x (1 + 15% x advantage) x a roll in 0.85..1.15
+    score = team power x (1 + 15% x advantage) x a roll in 0.7..1.3
 
-The team power is the sum of attack x level of the members (the same as for a wild encounter).
+The team power is the sum of the attack of the members, +10% per level (the same as for a wild encounter).
 The advantage is the share of a team's members whose element beats the element of at least one
 member of the other team. A duel gives no experience and no reward.
 """

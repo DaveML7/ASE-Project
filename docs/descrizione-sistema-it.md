@@ -50,13 +50,13 @@ Un giocatore, *ash*, si registra e riceve Cinderpup, Flameox e Pyrelisk (tutti d
 "Starter squad" con i tre mostri e affronta l'incontro *Forest Ambush*, contro Sproutle (difesa 8, vita 55).
 Il server calcola:
 
-* la **potenza della squadra** = somma di attacco × livello = 14 + 22 + 30 = **66**;
-* la **soglia** da superare = (difesa × 3 + vita) × (0,5 + (difficoltà − 1) × 0,2) = (8 × 3 + 55) × 0,5 = **39,5**;
-* il **punteggio** = potenza × (1 + bonus elemento) × un fattore casuale fra 0,85 e 1,15 = **78,33**.
+* la **potenza della squadra** = somma degli attacchi (+10% per livello sopra 1) = 14 + 22 + 30 = **66**;
+* la **soglia** da superare = (difesa × 3 + vita) × fattore della difficoltà = (8 × 3 + 55) × 0,73 = **57,7**;
+* il **punteggio** = potenza × (1 + bonus elemento) × un fattore casuale fra 0,7 e 1,3 = **78,33**.
 
-Il punteggio (78,33) supera la soglia (39,5): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
+Il punteggio (78,33) supera la soglia (57,7): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
 e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 3, soglia
-99,9) invece si perde quasi sempre: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
+67,7) invece si vince solo una volta su due circa: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
 sia il fallimento sono quindi possibili, e il risultato dipende da squadra e mostro. Il risultato resta nello
 storico e i PE restano nel profilo.
 
@@ -139,31 +139,32 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
 
 ## 6. Le regole di gioco
 
+Il bilanciamento è misurato: con i tre mostri iniziali a livello 1 la lotta rapida si vince circa il 90%, 71%, 47%, 20% e 5% delle volte alle difficoltà 1..5 (la battaglia a turni dà valori equivalenti, in 4-6 turni); un solo mostro non vince mai. Le percentuali sono verificate a ogni build da `tests/unit/encounters/test_balance.py`, tabella in `docs/game-rules.md`.
+
 * **Squadra**: da 1 a 3 mostri, tutti del giocatore, senza ripetizioni; al massimo 20 squadre per giocatore.
-* **Potenza** = somma di (attacco × livello) dei mostri della squadra.
-* **Soglia** = (difesa × 3 + vita) del mostro selvatico × (0,5 + (difficoltà − 1) × 0,2): ×0,5 alla difficoltà 1,
-  ×1,3 alla 5.
+* **Potenza** = somma degli attacchi dei mostri della squadra, +10% per ogni livello sopra 1.
+* **Soglia** = (difesa × 3 + vita) del mostro selvatico × un fattore per difficoltà (0,73 / 0,75 / 0,61 / 0,71 / 0,51 alle difficoltà 1..5), tarato
+  con una simulazione sui cinque incontri predefiniti.
 * **Vantaggio di elemento**: fuoco batte natura, natura batte acqua, acqua batte fuoco; aria e terra si battono
   a vicenda. Dà fino a +15% in base alla quota di mostri avvantaggiati.
-* **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,85 e 1,15. Si vince se
+* **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,7 e 1,3. Si vince se
   **punteggio ≥ soglia**.
 * **Premi**: vittoria = +10 PE più 10 per ogni punto di difficoltà (da 20 a 60: l'incontro
   più facile non conviene ripeterlo all'infinito) e il 50% di probabilità di un nuovo mostro (più facili i comuni, più rari i
   leggendari); sconfitta = +5 PE e nessun premio. Mai due volte lo stesso mostro.
-* **Livello** = 1 + PE ÷ 100. È una colonna *generata* dal database: nessun servizio può scriverla, quindi
+* **Livello** = min(10, 1 + PE ÷ 100). È una colonna *generata* dal database: nessun servizio può scriverla, quindi
   livello ed esperienza non possono divergere.
 * **Mostro iniziale (US-07)**: alla registrazione si può indicare `first_monster_id` fra i mostri comuni; gli
   altri due sono quelli predefiniti.
 * **Soprannomi ed esperienza dei mostri (US-13)**: un mostro può avere un soprannome (1-30 caratteri). I mostri
   salgono di livello da soli: ogni mostro della squadra che ha combattuto guadagna gli stessi PE del giocatore
-  (vittoria 10 + 10 per difficoltà, sconfitta 5) e il livello è `1 + PE / 100`, calcolato dal database (nessun
+  (vittoria 10 + 10 per difficoltà, sconfitta 5) e il livello è `min(10, 1 + PE / 100)` (massimo 10), calcolato dal database (nessun
   servizio può scriverlo). I PE dei mostri sono applicati nella stessa transazione a due fasi dei PE del
   giocatore, solo ai mostri del giocatore stesso. Collezione e risultato dell'incontro mostrano PE e livello.
 * **Battaglie interattive (US-21, US-22)**: `POST /encounters/battles` apre una battaglia che si gioca azione
   per azione (`attack`, `capture`, `flee`). L'attacco infligge danno al mostro selvatico, che poi risponde
-  colpendo il primo mostro ancora in piedi; la difficoltà rende il selvatico più resistente (+100% di vita per
-  ogni livello sopra 1) e più forte (+25% di attacco per livello), così le battaglie difficili durano più turni
-  e una squadra debole viene sconfitta; la cattura riesce con una probabilità che dipende dalla rarità e
+  colpendo il primo mostro ancora in piedi; la difficoltà scala vita e attacco del selvatico con una tabella (`WILD_SCALE`), così le battaglie
+  durano 4-6 turni e una squadra debole viene sconfitta; la cattura riesce con una probabilità che dipende dalla rarità e
   cresce quando il selvatico è indebolito (non si può catturare un mostro già posseduto); la fuga riesce una
   volta su due e chiude la battaglia come `fled` (nessuna PE, nessun premio). Si ha al massimo una battaglia
   aperta (si riprende con `GET /encounters/battles/current`; dopo 30 minuti senza azioni è abbandonata). Lo stato

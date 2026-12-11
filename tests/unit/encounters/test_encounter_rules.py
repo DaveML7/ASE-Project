@@ -20,9 +20,9 @@ def member(attack=10, level=1, element="water"):
     return {"attack": attack, "level": level, "element": element}
 
 
-def test_team_power_scales_attack_by_level():
-    assert team_power([member(attack=10, level=3)]) == 30
-    assert team_power([member(attack=10, level=2), member(attack=5, level=1)]) == 25
+def test_team_power_raises_attack_ten_percent_per_level():
+    assert team_power([member(attack=10, level=3)]) == 12
+    assert team_power([member(attack=10, level=2), member(attack=5, level=1)]) == 16
 
 
 def test_element_advantage_counts_strong_members():
@@ -37,32 +37,17 @@ def test_strong_team_wins_and_weak_team_loses():
     assert weak["success"] is False
 
 
-def test_higher_difficulty_raises_the_threshold():
-    easy = resolve([member(attack=30)], WILD, difficulty=1, rng=FixedRandom())
-    hard = resolve([member(attack=30)], WILD, difficulty=5, rng=FixedRandom())
-    assert hard["threshold"] > easy["threshold"]
+def test_every_difficulty_of_the_catalogue_has_a_threshold_factor():
+    from encounter_rules import THRESHOLD_FACTOR
 
-
-def test_a_new_player_wins_the_easy_encounters_and_must_train_for_the_hard_ones():
-    """Progression: the starters beat difficulty 1-2, difficulty 3 needs a trained team."""
-    sproutle = {"element": "nature", "hp": 55, "defence": 8}
-    dewlet = {"element": "water", "hp": 50, "defence": 9}
-    flameox = {"element": "fire", "hp": 78, "defence": 11}
-    abyssmaw = {"element": "water", "hp": 110, "defence": 18}
-    starters = [member(14, element="fire"), member(22, element="fire"), member(30, element="fire")]
-    unlucky, lucky = FixedRandom(0.85), FixedRandom(1.15)
-    assert resolve(starters, sproutle, difficulty=1, rng=unlucky)["success"] is True
-    assert resolve(starters, dewlet, difficulty=2, rng=unlucky)["success"] is True
-    assert resolve(starters, flameox, difficulty=3, rng=lucky)["success"] is False
-    trained = [{**m, "level": 2} for m in starters]
-    assert resolve(trained, flameox, difficulty=3, rng=unlucky)["success"] is True
-    assert resolve(trained, abyssmaw, difficulty=5, rng=lucky)["success"] is False
+    assert sorted(THRESHOLD_FACTOR) == [1, 2, 3, 4, 5]
 
 
 def test_the_threshold_follows_the_documented_formula():
     wild = {"element": "fire", "hp": 78, "defence": 11}  # toughness 111
-    assert resolve([member()], wild, difficulty=1, rng=FixedRandom())["threshold"] == 55.5
-    assert resolve([member()], wild, difficulty=5, rng=FixedRandom())["threshold"] == 144.3
+    assert resolve([member()], wild, difficulty=1, rng=FixedRandom())["threshold"] == 81.03
+    assert resolve([member()], wild, difficulty=3, rng=FixedRandom())["threshold"] == 67.71
+    assert resolve([member()], wild, difficulty=5, rng=FixedRandom())["threshold"] == 56.61
 
 
 def test_pick_reward_returns_none_for_empty_catalogue():

@@ -925,15 +925,16 @@ components:
           type: boolean
         score:
           type: number
-          description: team_power x (1 + 0.15 x element_advantage) x a random roll between 0.85 and 1.15.
+          description: team_power x (1 + 0.15 x element_advantage) x a random roll between 0.7 and 1.3.
           example: 72.13
         threshold:
           type: number
-          description: (defence x 3 + hp of the wild monster) x (0.5 + 0.2 x (difficulty - 1)).
+          description: (defence x 3 + hp of the wild monster) x a factor per difficulty (0.73, 0.75, 0.61,
+            0.71, 0.51).
           example: 79.0
         team_power:
           type: number
-          description: Sum over the members of attack x level.
+          description: Sum over the members of attack raised 10% per level above 1.
           example: 66
         element_advantage:
           type: number

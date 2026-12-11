@@ -28,7 +28,7 @@ errorlog = "-"
 # Hung or very slow requests are cut instead of holding a worker forever.
 timeout = int(os.getenv("GUNICORN_TIMEOUT", "30"))
 graceful_timeout = 20
-keepalive = 5
+keepalive = 75  # longer than any client pool idles, so a reused connection is never half-closed
 
 # The control socket is an extra management surface that nothing here needs.
 control_socket_disable = True

@@ -5,7 +5,7 @@ and then the wild monster strikes back (unless the action ended the battle):
 
 * `attack`: the team's alive members hit together. Damage = sum(attack of the alive members, each
   raised 10% per level above 1) x (1 + 15% x the share of the team strong against the wild
-  element) x a roll in 0.85..1.15, minus half the wild defence, at least 1.
+  element) x a roll in 0.7..1.3, minus half the wild defence, at least 1.
 * `capture`: succeeds with a chance that depends on the rarity (common 50%, rare 35%, epic 20%,
   legendary 10%) and grows as the wild monster loses hit points (x1.5 at 0 hp, x0.5 at full hp,
   at most 95%). A captured monster ends the battle as a win and is the reward. Not allowed if the
@@ -24,14 +24,15 @@ Documented in docs/game-rules.md.
 import copy
 import random
 
-from encounter_rules import ELEMENT_BONUS, ELEMENT_STRONG_AGAINST, ROLL_RANGE
+from encounter_rules import ELEMENT_BONUS, ELEMENT_STRONG_AGAINST, LEVEL_BONUS, ROLL_RANGE
 
-LEVEL_BONUS = 0.10
 FLEE_CHANCE = 0.5
 CAPTURE_BASE = {"common": 0.50, "rare": 0.35, "epic": 0.20, "legendary": 0.10}
 CAPTURE_LIMITS = (0.05, 0.95)
-WILD_ATTACK_STEP = 0.25  # the wild monster's attack, per difficulty step above 1
-WILD_HP_STEP = 1.0  # the wild monster's hit points, per difficulty step above 1
+# Per difficulty: (hit-point multiplier, attack multiplier) applied to the wild monster's catalogue
+# values. Calibrated by simulation (tests/unit/encounters/test_balance.py) so that a battle of
+# plain attacks lasts about 5 turns and the three starters win about as often as in a quick fight.
+WILD_SCALE = {1: (4.5, 3.75), 2: (4.5, 4.25), 3: (2.5, 3.25), 4: (3.0, 2.5), 5: (2.5, 2.1)}
 LOG_LIMIT = 20  # the last turns kept in the state
 ACTIONS = ("attack", "capture", "flee")
 
@@ -52,9 +53,14 @@ def scaled(value: int, level: int) -> int:
     return round(value * (1 + LEVEL_BONUS * (max(level, 1) - 1)))
 
 
+def wild_scale(difficulty: int) -> tuple[float, float]:
+    """The (hit points, attack) multipliers of a difficulty; out-of-range values are clamped."""
+    return WILD_SCALE[min(max(difficulty, 1), max(WILD_SCALE))]
+
+
 def wild_hp(wild: dict, difficulty: int) -> int:
     """The wild monster's hit points in a battle of this difficulty."""
-    return round(wild["hp"] * (1 + WILD_HP_STEP * (max(difficulty, 1) - 1)))
+    return round(wild["hp"] * wild_scale(difficulty)[0])
 
 
 def start_state(members: list[dict], wild: dict, template: dict, can_capture: bool) -> dict:
@@ -85,8 +91,8 @@ def start_state(members: list[dict], wild: dict, template: dict, can_capture: bo
                 "level": member["level"],
                 "attack": member["attack"],
                 "defence": member["defence"],
-                "hp": scaled(member["hp"], member["level"]),
-                "max_hp": scaled(member["hp"], member["level"]),
+                "hp": member["hp"],
+                "max_hp": member["hp"],
             }
             for member in members
         ],
@@ -124,7 +130,7 @@ def capture_chance(state: dict) -> float:
 def wild_strike(state: dict, rng) -> dict:
     """The wild monster hits the first standing member; returns what happened."""
     target = alive(state)[0]
-    factor = 1 + (state["template"]["difficulty"] - 1) * WILD_ATTACK_STEP
+    factor = wild_scale(state["template"]["difficulty"])[1]
     raw = state["wild"]["attack"] * factor * rng.uniform(*ROLL_RANGE)
     damage = max(1, round(raw - target["defence"] / 2))
     target["hp"] = max(0, target["hp"] - damage)
