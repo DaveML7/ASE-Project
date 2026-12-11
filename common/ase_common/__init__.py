@@ -11,7 +11,7 @@ from .key_store import KeyError_, clear_cache, jwt_public_key, service_private_k
 from .monster_serializer import collection_entry, monster_public
 from .rate_limiter import RateLimiter
 from .request_context import REQUEST_ID_HEADER
-from .request_parsing import json_object, parse_limit, require_string
+from .request_parsing import json_object, parse_limit
 from .resilience import CircuitBreaker, CircuitOpen, guarded_request
 from .revocation import RevocationList, RevocationUnavailable, shared_revocations, use_revocations
 from .secret_files import SecretError, read_secret
@@ -59,7 +59,6 @@ __all__ = [
     "require_jwt",
     "retry_on_conflict",
     "require_service",
-    "require_string",
     "run_concurrently",
     "service_private_key",
     "service_token",

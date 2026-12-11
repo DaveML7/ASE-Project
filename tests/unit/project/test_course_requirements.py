@@ -212,6 +212,15 @@ def test_compose_uses_no_feature_of_recent_docker_releases_only():
             assert feature not in text, f"{name} uses `{feature}`"
 
 
+def test_every_healthcheck_verifies_the_certificate():
+    """No TLS shortcut, not even in a probe: the healthchecks trust the project's own CA."""
+    for name, spec in compose()["services"].items():
+        probe = " ".join(spec.get("healthcheck", {}).get("test", []))
+        if "https://" in probe:
+            assert "_create_unverified_context" not in probe, name
+            assert "cafile='/run/app-config/ca.crt'" in probe, name
+
+
 def test_every_service_mounts_only_its_own_configuration_volume():
     """Least privilege without `subpath`: one read-only volume per service, written by `init`,
     shared with nobody else; the master copies are mounted by `init` only."""

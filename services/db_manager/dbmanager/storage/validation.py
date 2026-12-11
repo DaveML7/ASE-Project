@@ -7,7 +7,6 @@ from flask import abort
 
 from dbmanager.access_policy import Table
 
-MAX_INCREMENT = 10_000
 MAX_IN_VALUES = 200
 MAX_LIMIT = 500
 FILTER_OPS = {"eq", "gt", "in"}
@@ -130,12 +129,3 @@ def parse_query(table_name: str, spec: Table, params) -> Query:
     return Query(
         parse_filters(table_name, spec, params), order_column, order_by.startswith("-"), limit
     )
-
-
-def increment_args(table_name: str, spec: Table, column, by):
-    """The (column, amount) of an increment after checking the column and the size of the amount."""
-    if not isinstance(column, str) or column not in spec.incrementable:
-        abort(400, f"'{table_name}.{column}' cannot be incremented")
-    if not isinstance(by, int) or isinstance(by, bool) or abs(by) > MAX_INCREMENT:
-        abort(400, f"'by' must be an integer between -{MAX_INCREMENT} and {MAX_INCREMENT}")
-    return column, by

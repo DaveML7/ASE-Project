@@ -1,3 +1,4 @@
+# Build context of the database image: only the schema, the grants and the scripts are needed.
 .git
 .env
 *.bundle

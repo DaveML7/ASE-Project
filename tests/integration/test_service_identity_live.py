@@ -272,18 +272,22 @@ def test_encounters_cannot_write_player_data_except_through_the_resolution(http)
     """The encounters service has no write path to the players' tables of its own."""
     player_id, owner = register(http)
     headers = {"X-Service-Token": service_token("encounters", "db-manager")}
-    for operation in (
-        {"op": "increment", "table": "players", "id": player_id, "column": "xp", "by": 9999},
-        {
-            "op": "insert",
-            "table": "player_monsters",
-            "values": {"player_id": player_id, "monster_id": 1, "source": "reward"},
-        },
+    for operation, status in (
+        # no generic route increments anything: only the resolution changes the experience
+        ({"op": "increment", "table": "players", "id": player_id, "column": "xp", "by": 9999}, 400),
+        (
+            {
+                "op": "insert",
+                "table": "player_monsters",
+                "values": {"player_id": player_id, "monster_id": 1, "source": "reward"},
+            },
+            403,
+        ),
     ):
         denied = http.post(
             f"{DB_MANAGER}/db/batch", headers=headers, json={"operations": [operation]}
         )
-        assert denied.status_code == 403, denied.text
+        assert denied.status_code == status, denied.text
     resolution = f"{DB_MANAGER}/db/encounters/resolution"
     encounter = {
         "player_id": player_id,

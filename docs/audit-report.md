@@ -74,6 +74,9 @@ log), RFC 6749 section 5.1 (token answers carry `Cache-Control: no-store` and `P
 | 13 | Only login, registration and encounters were rate limited (API4) | baseline on every route: 300/min per player, 1200/min per anonymous address; verified with Locust (100 players from one address, 60 s, 3380 requests, 0 failures) |
 | 14 | Token answers lacked `Pragma: no-cache` (RFC 6749 5.1) and the gateway would have dropped it | added in auth, forwarded by the gateway, checked by `contract_audit.py` |
 | 15 | A local Trivy scan found libzstd1 (CVE-2026-124851) next to zlib1g: the Dockerfiles upgraded one package by name | `apt-get upgrade` of every installed package in the service and init images |
+| 16 | History: older entries were unreachable (no cursor), entries with the same timestamp had no stable order, and one malformed snapshot could break the whole page | cursor paging (`before`, `Link: rel="next"`) ordered by `created_at DESC, id DESC`; the summary tolerates malformed snapshots; the detail is looked up by id **and** player |
+| 17 | Using another player's team id to start an encounter, a battle or a duel answered 403, which told a stranger that the team existed | 404 like a missing team; `tests/integration/test_account_isolation_live.py` tries every route with a second account's token |
+| 18 | Every win was worth 20 XP: repeating the easiest encounter was the fastest way to level up (game balance) | a win is worth 10 XP plus 10 per difficulty point, read by the db-manager from the template |
 
 Battery run on a stack rebuilt from scratch: Ruff, bandit and pip-audit clean; 996 pytest (891 without the stack); 13 Newman
 runs with 0 failed assertions; contract audit 77/77; gateway fuzz (1128 requests) and db-manager

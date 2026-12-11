@@ -7,4 +7,8 @@ __pycache__/
 .DS_Store
 *.egg-info/
 common/build/
-docs/requirements
+.coverage*
+.vscode/
+.idea/
+*.bundle
+node_modules/

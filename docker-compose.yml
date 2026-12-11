@@ -1,62 +1,91 @@
-# Monster Tamers backend: API gateway + microservices + db-manager + postgres.
-# Only the gateway is published on the host; everything else stays on the
-# internal `backend` network.  Usage: docker compose up
+# Monster Tamers backend: API gateway, six domain services, db-manager and five PostgreSQL servers.
+#   docker compose up          (no .env and no configuration needed)
+# Only the gateway is published on the host (https://localhost:8443); everything else stays on the
+# internal `backend` network. docker-compose.test.yml adds the ports the tests need.
 
 name: monster-tamers
 
-# Secrets and TLS certificates are generated at first start by the `init` job into
-# one volume per service (`config_<service>`). Every container mounts ONLY its own
-# volume at /run/app-config, read-only: it can see its own TLS key and the secrets it
-# needs, nothing else. (Plain named volumes, not volume subpaths, so any Docker Compose
-# v2 and Docker Engine 20.10+ can run the stack.) No default password or key exists
-# anywhere in this file, in the images or in the repository. Service identities are
-# Ed25519 key pairs: a service holds its own private key and only the PUBLIC keys of
-# the services allowed to call it.
-# Every service listens on $PORT and answers /health; one probe for all of them.
+# ------------------------------------------------------------------------------------ shared blocks
+
+# Every service answers GET $HEALTH_PATH (default /health) over TLS on $PORT, only to itself.
+# The probe verifies the certificate like any other call (`localhost` is one of its names).
 x-service-health: &service_health
-  test: ["CMD", "python", "-c", "import os,ssl,urllib.request;urllib.request.urlopen('https://localhost:' + os.environ['PORT'] + os.getenv('HEALTH_PATH', '/health'), context=ssl._create_unverified_context())"]
+  test: ["CMD", "python", "-c", "import os,ssl,urllib.request;urllib.request.urlopen('https://localhost:' + os.environ['PORT'] + os.getenv('HEALTH_PATH', '/health'), context=ssl.create_default_context(cafile='/run/app-config/ca.crt'))"]
   interval: 10s
   timeout: 5s
   retries: 6
 
+# Log rotation, so a noisy container cannot fill the disk.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+# What every Python microservice shares. Each one has its own image (services/<name>/Dockerfile,
+# build context: the repository root) and runs as a non-root user.
 x-app: &app
-  # every microservice has its own Dockerfile in services/<name>/ (build context: the repo root)
   restart: unless-stopped
   networks: [backend]
-  # Hardening on top of the non-root user: no capabilities, no privilege gain,
-  # immutable root filesystem (gunicorn only needs a tmpfs /tmp).
+  cap_drop: [ALL]                             # no Linux capabilities
+  security_opt: ["no-new-privileges:true"]    # no privilege gain (setuid)
+  read_only: true                             # immutable root filesystem...
+  tmpfs: [/tmp]                               # ...gunicorn only writes to /tmp
+  mem_limit: 256m                             # a leak or a fork bomb stays in its container
+  memswap_limit: 256m
+  pids_limit: 256
+  logging: *logging
+  depends_on:
+    init: {condition: service_completed_successfully}
+    db-manager: {condition: service_healthy}
+
+# One PostgreSQL server per service that owns data. The same image runs all five; DB_OWNER picks
+# the schema (db/schema/<owner>.sql) loaded on the first start.
+x-database: &database
+  build: {context: ./db}
+  image: monster-tamers-db
+  restart: unless-stopped
+  user: postgres                              # uid 70, not root
+  networks: [backend]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true
-  tmpfs: [/tmp]
-  # Resource limits: a leak or a fork bomb in one service cannot take the host down.
+  tmpfs: [/tmp, /var/run/postgresql]          # the server's socket and lock files
   mem_limit: 256m
   memswap_limit: 256m
   pids_limit: 256
-  logging: &logging
-    driver: json-file
-    options: {max-size: "10m", max-file: "3"}
+  logging: *logging
   depends_on:
-    init:
-      condition: service_completed_successfully
-    db-manager:
-      condition: service_healthy
+    init: {condition: service_completed_successfully}
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U monster_tamers_app -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+
+x-database-env: &database_env
+  POSTGRES_DB: ${POSTGRES_DB:-monster_tamers}
+  POSTGRES_USER: ${POSTGRES_USER:-monster}
+  POSTGRES_PASSWORD_FILE: /run/app-config/postgres_password
 
 services:
+  # ------------------------------------------------------------------------- first-start secrets
+
+  # One-shot job: generates every secret, key pair and TLS certificate into one volume per
+  # service, then exits. Later starts keep what exists. It needs no network at all.
+  # Each container mounts only ITS OWN volume at /run/app-config (read-only), so it sees its own
+  # keys and the public keys of the services allowed to call it, nothing else.
   init:
     build: {context: ./init}
     restart: "no"
     network_mode: none
-    mem_limit: 128m
-    pids_limit: 64
-    logging: *logging
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
     tmpfs: [/tmp]
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *logging
     volumes:
-      # one volume per service directory, plus the master copies that no service mounts
-      - config_master:/runtime/.master
+      - config_master:/runtime/.master        # master copies, mounted by no service
       - config_gateway:/runtime/gateway
       - config_auth:/runtime/auth
       - config_players:/runtime/players
@@ -71,190 +100,139 @@ services:
       - config_db_teams:/runtime/db-teams
       - config_db_encounters:/runtime/db-encounters
 
-  # One PostgreSQL server per service that owns data (auth, players, monsters, teams,
-  # encounters): the data of a service is on its own server, with its own passwords, certificate
-  # and volume. The same image runs all of them; DB_OWNER selects the schema it loads.
-  db-auth: &database
-    build: {context: ./db}
-    image: monster-tamers-db
-    restart: unless-stopped
-    # Run the database as the unprivileged postgres user (uid 70), not root.
-    user: postgres
-    networks: [backend]
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [ALL]
-    read_only: true
-    mem_limit: 256m
-    memswap_limit: 256m
-    pids_limit: 256
-    logging: *logging
-    tmpfs: [/tmp, /var/run/postgresql]
-    environment: &database_env
-      POSTGRES_DB: ${POSTGRES_DB:-monster_tamers}
-      POSTGRES_USER: ${POSTGRES_USER:-monster}
-      POSTGRES_PASSWORD_FILE: /run/app-config/postgres_password
-      DB_OWNER: auth
+  # ----------------------------------------------------------------------------------- databases
+
+  db-auth:
+    <<: *database
+    environment: {<<: *database_env, DB_OWNER: auth}
     volumes:
       - db_auth_data:/var/lib/postgresql/data
       - config_db_auth:/run/app-config:ro
-    depends_on:
-      init:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U monster_tamers_app -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
   db-players:
     <<: *database
     environment:
       <<: *database_env
       DB_OWNER: players
-      MAX_PREPARED_TRANSACTIONS: "20"
+      MAX_PREPARED_TRANSACTIONS: "20"         # the two-phase commit of an encounter's result
     volumes:
       - db_players_data:/var/lib/postgresql/data
       - config_db_players:/run/app-config:ro
 
   db-monsters:
     <<: *database
-    environment:
-      <<: *database_env
-      DB_OWNER: monsters
+    environment: {<<: *database_env, DB_OWNER: monsters}
     volumes:
       - db_monsters_data:/var/lib/postgresql/data
       - config_db_monsters:/run/app-config:ro
 
   db-teams:
     <<: *database
-    environment:
-      <<: *database_env
-      DB_OWNER: teams
+    environment: {<<: *database_env, DB_OWNER: teams}
     volumes:
       - db_teams_data:/var/lib/postgresql/data
       - config_db_teams:/run/app-config:ro
 
   db-encounters:
     <<: *database
-    environment:
-      <<: *database_env
-      DB_OWNER: encounters
+    environment: {<<: *database_env, DB_OWNER: encounters}
     volumes:
       - db_encounters_data:/var/lib/postgresql/data
       - config_db_encounters:/run/app-config:ro
 
+  # The only component that speaks SQL: it runs each query with the PostgreSQL role of the
+  # calling service, on the server that holds the table.
   db-manager:
     <<: *app
-    volumes:
-      - config_db_manager:/run/app-config:ro
     build: {context: ., dockerfile: services/db_manager/Dockerfile}
     environment:
       SERVICE_NAME: db-manager
       PORT: 5010
-      HEALTH_PATH: /ready
+      HEALTH_PATH: /ready                     # healthy only when all five servers answer
       DATA_ENCRYPTION_KEY_FILE: /run/app-config/data_encryption_key
-      # one server per data-owning service: host db-<service>, password db_app_password_<service>
       DB_APP_PASSWORD_AUTH_FILE: /run/app-config/db_app_password_auth
       DB_APP_PASSWORD_PLAYERS_FILE: /run/app-config/db_app_password_players
       DB_APP_PASSWORD_MONSTERS_FILE: /run/app-config/db_app_password_monsters
       DB_APP_PASSWORD_TEAMS_FILE: /run/app-config/db_app_password_teams
       DB_APP_PASSWORD_ENCOUNTERS_FILE: /run/app-config/db_app_password_encounters
-      PGPORT: 5432
+      PGPORT: 5432                            # the host is db-<owner>, chosen per table
       PGDATABASE: ${POSTGRES_DB:-monster_tamers}
       PGUSER: monster_tamers_app
+    volumes:
+      - config_db_manager:/run/app-config:ro
+    healthcheck: *service_health
     depends_on:
-      init:
-        condition: service_completed_successfully
+      init: {condition: service_completed_successfully}
       db-auth: {condition: service_healthy}
       db-players: {condition: service_healthy}
       db-monsters: {condition: service_healthy}
       db-teams: {condition: service_healthy}
       db-encounters: {condition: service_healthy}
-    healthcheck: *service_health
+
+  # ---------------------------------------------------------------------------- domain services
 
   auth:
     <<: *app
-    volumes:
-      - config_auth:/run/app-config:ro
     build: {context: ., dockerfile: services/auth/Dockerfile}
-    environment: &svc_env
-      SERVICE_NAME: auth
-      PORT: 5001
+    environment: {SERVICE_NAME: auth, PORT: 5001}
+    volumes: [config_auth:/run/app-config:ro]
     healthcheck: *service_health
 
   players:
     <<: *app
-    volumes:
-      - config_players:/run/app-config:ro
     build: {context: ., dockerfile: services/players/Dockerfile}
-    environment:
-      <<: *svc_env
-      SERVICE_NAME: players
-      PORT: 5002
+    environment: {SERVICE_NAME: players, PORT: 5002}
+    volumes: [config_players:/run/app-config:ro]
     healthcheck: *service_health
 
   monsters:
     <<: *app
-    volumes:
-      - config_monsters:/run/app-config:ro
     build: {context: ., dockerfile: services/monsters/Dockerfile}
-    environment:
-      <<: *svc_env
-      SERVICE_NAME: monsters
-      PORT: 5003
+    environment: {SERVICE_NAME: monsters, PORT: 5003}
+    volumes: [config_monsters:/run/app-config:ro]
     healthcheck: *service_health
 
   teams:
     <<: *app
-    volumes:
-      - config_teams:/run/app-config:ro
     build: {context: ., dockerfile: services/teams/Dockerfile}
-    environment:
-      <<: *svc_env
-      SERVICE_NAME: teams
-      PORT: 5004
+    environment: {SERVICE_NAME: teams, PORT: 5004}
+    volumes: [config_teams:/run/app-config:ro]
     healthcheck: *service_health
 
   encounters:
     <<: *app
-    volumes:
-      - config_encounters:/run/app-config:ro
     build: {context: ., dockerfile: services/encounters/Dockerfile}
-    environment:
-      <<: *svc_env
-      SERVICE_NAME: encounters
-      PORT: 5005
+    environment: {SERVICE_NAME: encounters, PORT: 5005}
+    volumes: [config_encounters:/run/app-config:ro]
     healthcheck: *service_health
 
   history:
     <<: *app
-    volumes:
-      - config_history:/run/app-config:ro
     build: {context: ., dockerfile: services/history/Dockerfile}
-    environment:
-      <<: *svc_env
-      SERVICE_NAME: history
-      PORT: 5006
+    environment: {SERVICE_NAME: history, PORT: 5006}
+    volumes: [config_history:/run/app-config:ro]
     healthcheck: *service_health
 
+  # ------------------------------------------------------------------------------- entry point
+
+  # The only published port. It verifies user tokens with the auth PUBLIC key, holds no secret
+  # and has no database access.
   gateway:
     <<: *app
-    volumes:
-      - config_gateway:/run/app-config:ro
     build: {context: ., dockerfile: services/gateway/Dockerfile}
     environment:
-      # The gateway verifies user tokens with the PUBLIC key and may only ask the auth
-      # service for the revocation list; it has no secret and no database access.
       SERVICE_NAME: gateway
       PORT: 8443
-      # ONE process with many threads: the rate-limit counters live in process
-      # memory, so they are exact (several workers would each count separately).
+      # ONE process with many threads: the rate-limit counters live in process memory, so they
+      # are exact (several workers would each count separately).
       WORKERS: "1"
       THREADS: "16"
-      MAX_REQUESTS: "0"
-      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8000}
+      MAX_REQUESTS: "0"                       # never recycle the process (it would reset them)
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8000}   # the page allowed by CORS
     ports:
       - "8443:8443"
+    volumes: [config_gateway:/run/app-config:ro]
+    healthcheck: *service_health
     depends_on:
       init: {condition: service_completed_successfully}
       auth: {condition: service_healthy}
@@ -263,19 +241,19 @@ services:
       teams: {condition: service_healthy}
       encounters: {condition: service_healthy}
       history: {condition: service_healthy}
-    healthcheck: *service_health
 
 networks:
   backend:
     driver: bridge
 
 volumes:
+  # database files, one volume per server (deleted only by `docker compose down -v`)
   db_auth_data:
   db_players_data:
   db_monsters_data:
   db_teams_data:
   db_encounters_data:
-  # secrets, keys and certificates written by `init`: one volume per service (see the top)
+  # secrets, keys and certificates written by `init`, one volume per container
   config_master:
   config_gateway:
   config_auth:

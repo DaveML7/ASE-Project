@@ -41,7 +41,7 @@ def batch():
     with transaction(g.caller, servers.pop()) as cursor:
         for name, table, args in plan:
             result = HANDLERS[name](cursor, table, *args)
-            if result is None or result is False:  # update/increment: None; delete: False
+            if result is None or result is False:  # update: None; delete: False
                 abort(404, f"no row {args[0]} in {table}")
             results.append(result)
     return jsonify(results), 201
@@ -50,7 +50,6 @@ def batch():
 HANDLERS = {
     "insert": repository.insert,
     "update": repository.update,
-    "increment": repository.increment,
     "delete": repository.delete,
     "select": repository.select,
 }
@@ -67,9 +66,5 @@ def _arguments(name: str, table: str, operation: dict) -> tuple:
     if name == "update":
         return args + (
             validation.write_values(table, spec, operation.get("values"), spec.updatable),
-        )
-    if name == "increment":
-        return args + validation.increment_args(
-            table, spec, operation.get("column"), operation.get("by")
         )
     return args

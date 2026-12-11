@@ -1,3 +1,4 @@
+# Build context of the init image: the job and its provisioning modules, nothing else.
 .git
 __pycache__
 *.pyc

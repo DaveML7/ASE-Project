@@ -173,7 +173,6 @@ Reading and validating what a client sent: the same rules and the same answers e
 | function | `reject_nul_bytes()` | PostgreSQL text cannot hold a NUL character: refuse it at the edge of every service (raw byte, JSON \u0000 escape or %00 in the query) so it is a 400, never a 500. |
 | function | `json_object()` | The request body as a dict. A missing body is {}; anything that is not a JSON object (array, string, number) is a client error, never a server crash. |
 | function | `parse_limit(default, maximum, name)` | Read the `limit` query parameter: an integer from 1 to `maximum` (larger values are capped). Anything else is a 400, the same answer in every service. |
-| function | `require_string(value, field, min_length, max_length)` | A string field of bounded length, or a 400 naming the field. |
 
 #### `common/ase_common/resilience.py`
 

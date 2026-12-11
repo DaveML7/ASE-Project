@@ -94,13 +94,6 @@ def test_only_declared_columns_can_be_written_or_updated(flask_context):
     )
 
 
-def test_increments_are_limited_to_declared_columns_and_amounts(flask_context):
-    assert v.increment_args("players", spec("players"), "xp", 20) == ("xp", 20)
-    for column, by in (("level", 1), ("xp", 10**9), ("xp", True), ("xp", "5"), (None, 1)):
-        with pytest.raises(BadRequest):
-            v.increment_args("players", spec("players"), column, by)
-
-
 # ----------------------------------------------------------------------------- SQL building
 def test_user_values_only_ever_travel_as_parameters():
     attack = "1; DROP TABLE monsters_data.monsters; --"

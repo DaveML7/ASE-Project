@@ -207,10 +207,14 @@ encounters service can record an encounter for any player, worth 20 or 5 XP).
 | Code quality | No copied block of 6+ lines, a docstring on every module, class and function, size limits, pure rule modules, no SQL outside the db-manager | `tests/unit/project/test_code_quality.py` | `python -m pytest -q` |
 | Frontend | The page logic with a fake DOM | `tests/frontend/*.test.cjs` | `node --test` |
 | Component | One valid and one invalid request per endpoint, on each service | `docs/postman/` | Newman |
-| Integration | The same requests through the gateway, the acceptance collection, concurrency, persistence, database isolation, query plans, request cost | `tests/integration/` | pytest with the stack up |
+| Integration | The same requests through the gateway, the acceptance collection, account isolation (every route with a second account's token), malformed requests to the internal routes, concurrency, persistence, database isolation, query plans, request cost | `tests/integration/` | pytest with the stack up |
 | Complexity | Cost per operation does not grow with the data | `tests/performance/` | pytest |
 | Load | Core loop through the gateway | `tests/locust/` | Locust |
 | Audit | Black-box attacks, fuzzers (gateway and db-manager), race conditions, business-logic abuse, contract audit | `tools/pentest/` | scripts, see [audit-report.md](audit-report.md) |
+
+Measured line coverage of the product code (services, `ase_common`, `init`): 85% from the unit tests
+alone, 96% with the live tests, Newman and the audit scripts (measured inside the running containers).
+What is left are mostly branches for a database or a peer that fails at one precise moment.
 
 CI (`.github/workflows/ci.yml`) runs all of it and also regenerates every generated file and fails on any
 difference, so documentation, grants, images, collections and the module reference cannot drift.

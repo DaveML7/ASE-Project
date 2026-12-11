@@ -505,6 +505,10 @@ L'ultima verifica completa (su uno stack ricostruito da zero) ha dato: Ruff, ban
 996 test Python (891 senza stack); 11 test Node; contract audit 77/77; 13 esecuzioni Newman con 0 asserzioni
 fallite; fuzzing del gateway (1128 richieste) e del db-manager (11179 richieste) con 0 errori 5xx; 158 prove black box superate; prove di concorrenza coerenti.
 
+**Copertura misurata** del codice del prodotto (servizi, `ase_common`, `init`): 85% con i soli test unitari,
+96% aggiungendo i test sul sistema avviato, Newman e gli script di audit (misurata dentro i container). Restano
+soprattutto rami per un database o un servizio che si guasta in un istante preciso.
+
 ## 23. Limiti noti e cosa manca
 
 * **Relazione finale in PDF**: non c'è ancora; serve il template del corso (questo documento ne è il materiale).
