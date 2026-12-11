@@ -2,7 +2,7 @@
 # to read files from the host (bind mounts fail when the repo lives in a home directory the
 # postgres user cannot traverse). One image, one container per data-owning service: the
 # environment variable DB_OWNER selects which service's schema and grants a container loads.
-FROM postgres:16.16-alpine3.24
+FROM postgres:18.6-alpine3.24
 COPY schema/ /usr/local/share/schema/
 COPY access/ /usr/local/share/access/
 COPY load-schema.sh /docker-entrypoint-initdb.d/00-load-schema.sh
