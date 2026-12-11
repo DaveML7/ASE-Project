@@ -4,7 +4,7 @@
 #
 # nginx comes from Alpine's own package repository (not from a prebuilt nginx image), so
 # every Alpine security release of nginx is picked up by `apk upgrade` at build time.
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN apk upgrade --no-cache && apk add --no-cache nginx
 
