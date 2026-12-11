@@ -214,7 +214,7 @@ integration and acceptance collections, concurrency test).
 
 - Given a valid team, When the encounter starts, Then the server alone computes the result with the rules in docs/game-rules.md and both win and loss are possible.
 - Given an encounter, When I win, Then I get 10 XP plus 10 per difficulty point (20 to 60); When I lose, Then +5 XP; and the level is derived from the XP.
-- Given the three starter monsters, When they face difficulty 1 or 2, Then they win; When they face difficulty 3 or more untrained, Then they lose: harder templates need training or better monsters.
+- Given the three starter monsters, When they face difficulty 1 or 2, Then they win; When they face difficulty 3 or more at level 1, Then they lose: harder templates need stronger monsters, which grow by fighting.
 - Given the teams or players service is down, When I start an encounter, Then I get 502 or 503 and nothing is persisted.
 
 - **Dependencies:** US-18
@@ -318,12 +318,12 @@ integration and acceptance collections, concurrency test).
 *Optional (green)* - **Done**
 
 - Given a monster of mine, When I PATCH its nickname with 1-30 printable characters, Then it is stored and shown in my collection; another player's monster gives 404.
-- Given training points (player level - 1 minus the levels my monsters have gained), When I POST /players/me/monsters/{id}/train, Then the monster gains one level and one point is spent.
-- Given no training points left or a monster at the maximum level, When I train, Then I get 409 and nothing changes; two parallel trainings cannot spend the same point.
+- Given a team of monsters, When an encounter ends, Then every monster of the team earns the same XP as the player, a monster at the bench earns nothing, and the result lists the new level of each monster.
+- Given a monster's XP, When it reaches the next 100, Then its level rises by itself (derived by the database); no request can set an XP or a level, and parallel encounters never lose an XP.
 
 - **Dependencies:** US-05
-- **Implemented by:** players: PATCH and POST train on /players/me/monsters/{id}; db-manager: monster_training.py
-- **Verified by:** Postman players 'monster - nickname/train *'; unit test_player_monsters_service; live test_monster_training_live
+- **Implemented by:** players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team
+- **Verified by:** Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live
 
 ### US-21 - Leave or escape an encounter
 

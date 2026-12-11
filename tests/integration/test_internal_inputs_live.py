@@ -23,6 +23,16 @@ pytestmark = [
 ]
 UNKNOWN = str(uuid.uuid4())
 TEAM = {"player_id": UNKNOWN, "name": "t", "member_ids": [1]}
+RESULT = {
+    "encounter": {
+        "player_id": UNKNOWN,
+        "team_id": 1,
+        "template_id": 1,
+        "wild_monster_id": 7,
+        "outcome": "loss",
+        "details": {},
+    }
+}
 BATTLE = {"player_id": UNKNOWN, "team_id": 1, "template_id": 1, "wild_monster_id": 1, "state": {}}
 
 
@@ -114,8 +124,17 @@ MALFORMED = [
     ("teams", "POST", "/db/teams/with-slots", {"json": {**TEAM, "member_ids": [1, 1]}}, 400),
     ("teams", "POST", "/db/teams/with-slots", {"json": {**TEAM, "name": ""}}, 400),
     ("teams", "PUT", "/db/teams/1/slots", {"json": {"member_ids": [1], "name": "x" * 41}}, 400),
-    # training needs an existing player
-    ("players", "POST", "/db/player_monsters/1/train", {"json": {"player_id": UNKNOWN}}, 404),
+    # the monsters that fought in an encounter: a list of 1-3 distinct ids
+    *[
+        (
+            "encounters",
+            "POST",
+            "/db/encounters/resolution",
+            {"json": {**RESULT, "member_ids": ids}},
+            400,
+        )
+        for ids in ([], [1, 1], [1, 2, 3, 4], "1", [0], ["1"], [True])
+    ],
 ]
 
 
@@ -128,20 +147,28 @@ def test_the_db_manager_refuses_malformed_internal_requests(
     assert set(answer.json()) >= {"error", "message"}
 
 
-def test_a_monster_of_another_player_cannot_be_trained(http):
-    owner, owner_headers = register(http)
-    stranger, _ = register(http)
-    monster = http.get(
-        "https://localhost:8443/api/v1/players/me/monsters", headers=owner_headers
-    ).json()[0]["player_monster_id"]
+def test_an_encounter_gives_xp_only_to_the_monsters_of_its_own_player(http):
+    """A peer that names another player's monster among the fighters changes nothing of it."""
+    player, _ = register(http)
+    stranger, stranger_headers = register(http)
+    gateway = "https://localhost:8443/api/v1/players/me/monsters"
+    strangers_monster = http.get(gateway, headers=stranger_headers).json()[0]["player_monster_id"]
     answer = ask(
         http,
-        "players",
+        "encounters",
         "POST",
-        f"/db/player_monsters/{monster}/train",
-        json={"player_id": stranger},
+        "/db/encounters/resolution",
+        json={
+            "encounter": {**RESULT["encounter"], "player_id": player},
+            "member_ids": [strangers_monster],
+        },
     )
-    assert answer.status_code == 404, answer.text
+    assert answer.status_code == 201, answer.text
+    assert answer.json()["player"]["monsters"] == [], "no row of the stranger was matched"
+    after = {
+        m["player_monster_id"]: m["xp"] for m in http.get(gateway, headers=stranger_headers).json()
+    }
+    assert after[strangers_monster] == 0
 
 
 def provision(http, body):

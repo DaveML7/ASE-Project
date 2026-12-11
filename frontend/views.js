@@ -41,8 +41,8 @@ function statBars(monster) {
 }
 
 // A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars.
-// In the player's collection `train` adds the training action (`points` left to spend).
-function renderMonster(monster, train) {
+// A monster of the player's collection also shows its experience (it levels up by fighting).
+function renderMonster(monster) {
   const card = el("div", "card");
   card.dataset.element = monster.element;
   card.dataset.rarity = monster.rarity || "common";
@@ -60,24 +60,27 @@ function renderMonster(monster, train) {
   if (monster.nickname) tags.append(el("span", "tag", monster.name));
   text.append(title, tags, statBars(monster));
   card.append(img, text);
-  if (train) card.append(trainButton(monster, train));
+  if (monster.xp !== undefined) card.append(monsterXp(monster));
   return card;
 }
 
-// "Train" raises a monster by one level and spends a training point: without points it says how
-// to earn one instead of just greying out.
-function trainButton(monster, { points, onTrain }) {
+// The experience of a monster of the collection: a bar to its next level, filled by the fights
+// it takes part in (the server says where the level starts and ends).
+function monsterXp(monster) {
   const foot = el("div", "card-foot");
-  const button = el("button", "small", `Train to level ${(monster.level ?? 1) + 1}`);
-  button.type = "button";
-  button.disabled = points < 1;
-  button.addEventListener("click", () => onTrain(monster, button));
-  foot.append(button);
-  if (points < 1) foot.append(el("span", "hint-inline", "Each player level gives one training point."));
+  const start = monster.level_start_xp ?? 0;
+  const next = monster.next_level_xp ?? monster.xp + 1;
+  const bar = el("div", "xp-bar grow");
+  bar.setAttribute?.("role", "img");
+  bar.setAttribute?.("aria-label", `${next - monster.xp} XP to level ${(monster.level ?? 1) + 1}`);
+  const fill = el("span");
+  fill.style.width = `${Math.round(((monster.xp - start) / Math.max(1, next - start)) * 100)}%`;
+  bar.append(fill);
+  foot.append(bar, el("span", "hint-inline", `${monster.xp - start}/${next - start} XP to level ${(monster.level ?? 1) + 1}`));
   return foot;
 }
 
-// The player's card: name, level, progress to the next level and unspent training points.
+// The player's card: name, level and progress to the next level.
 function renderProfile(profile) {
   const name = el("div", "name", profile.username);
   const meta = el("p", "meta");
@@ -96,15 +99,8 @@ function renderProfile(profile) {
   const fill = el("span");
   fill.style.width = `${Math.round(((profile.xp - start) / Math.max(1, next - start)) * 100)}%`;
   progress.append(fill);
-  const points = profile.training_points ?? 0;
-  const training = el(
-    "p",
-    points ? "training ready" : "training",
-    points
-      ? `${points} training point${points === 1 ? "" : "s"} to spend: pick a monster in "Your monsters".`
-      : `${toNext} XP to level ${profile.level + 1} and a training point.`,
-  );
-  return [name, meta, progress, training];
+  const note = el("p", "xp-note", `${toNext} XP to level ${profile.level + 1}.`);
+  return [name, meta, progress, note];
 }
 
 // A team with the names of its members (the collection is already on the page) and, when
@@ -223,6 +219,14 @@ function renderHistoryEntry(entry, onDetails) {
   return row;
 }
 
+// One line for each monster of the team that gained a level in this fight.
+function levelUps(monsters, team) {
+  const names = new Map(team.map((member) => [member.player_monster_id, member.name]));
+  return monsters
+    .filter((m) => m.level > m.level_before)
+    .map((m) => el("p", "ticket-levelup", `${names.get(m.player_monster_id) ?? "A monster"} reached level ${m.level}.`));
+}
+
 // The battle report: your team's score against what the wild monster demands.
 function renderResult(encounter) {
   const { outcome, details, progress } = encounter;
@@ -257,12 +261,13 @@ function renderResult(encounter) {
 
   const reward = details.reward ? `New monster: ${details.reward.name}.` : "No new monster this time.";
   const foot = el("p", "ticket-foot", `+${progress.xp_gained} XP, now level ${progress.level}. ${reward}`);
+  const grown = levelUps(progress.monsters || [], details.team || []);
   const advantage = Math.round((details.resolution.element_advantage ?? 0) * 100);
   const who = el("p", "ticket-team", `${teamLine(details.team || [])} Team power ${teamPower}, element advantage ${advantage}%.`);
   const advice = won
     ? []
-    : [el("p", "ticket-advice", "To raise your score, train your monsters, put stronger ones in the team or pick an easier opponent.")];
-  $("encounter-result").replaceChildren(head, bars, who, foot, ...advice);
+    : [el("p", "ticket-advice", "To raise your score, put three monsters in the team (every member adds its attack), use stronger ones or pick an easier opponent. Your monsters grow with every fight.")];
+  $("encounter-result").replaceChildren(head, bars, who, foot, ...grown, ...advice);
   $("result-section").className = won ? "win" : "loss";
   $("result-section").hidden = false;
   // The bars grow from zero once the report is on screen (no animation if motion is reduced,

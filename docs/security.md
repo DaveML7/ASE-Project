@@ -72,7 +72,7 @@ permitted callers and the user-token public key. A compromised service can:
 * sign as itself only (it cannot impersonate another service or mint user tokens);
 * call only the endpoints whose owner granted its public key;
 * touch only the db tables and operations of its role (e.g. `monsters` reads the
-  catalogue; only `auth` reaches credentials; XP changes only inside the resolution of an encounter, with the players role; history cannot be erased);
+  catalogue; only `auth` reaches credentials; XP (of the player and of the monsters that fought) changes only inside the resolution of an encounter, with the players role; history cannot be erased);
 * reach a player's data on an internal endpoint only while holding that player's own token.
 
 `/health` of every service answers only to the container's own loopback healthcheck (404
@@ -91,7 +91,8 @@ refused by PostgreSQL itself, not only by application code. See `docs/architectu
 ## Atomic progress (US-25)
 
 XP changes use `UPDATE … SET xp = xp + n` inside the same transaction that stores the
-encounter and the reward; the level is a generated column. A unique constraint on
+encounter and the reward; a monster's XP is matched on its owner too (`id = ANY(…) AND player_id = …`),
+so an id that is not the player's changes nothing; the levels are generated columns. A unique constraint on
 `(player_id, monster_id)` makes a duplicate reward impossible and the loser of a race
 retries. Proven by `tests/integration/test_progress_integrity.py` (12 simultaneous
 encounters) and by the unit tests of the encounters service.

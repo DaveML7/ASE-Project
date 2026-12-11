@@ -143,18 +143,15 @@ function drawOpponent() {
   $("opponent").replaceChildren(...(chosen ? renderOpponent(chosen) : []));
 }
 
-// Fetch and show the profile: level, experience, collection size, training points.
+// Fetch and show the profile: level, experience and collection size.
 async function loadProfile() {
   cache.profile = await api("/players/me");
   $("profile").replaceChildren(...renderProfile(cache.profile));
 }
 
-// Draw the player's own monsters, each with its training action.
+// Draw the player's own monsters, each with its experience.
 function drawCollection() {
-  const points = cache.profile?.training_points ?? 0;
-  $("collection").replaceChildren(
-    ...cache.collection.map((entry) => renderMonster(entry, { points, onTrain: trainMonster })),
-  );
+  $("collection").replaceChildren(...cache.collection.map((entry) => renderMonster(entry)));
 }
 
 // Fetch and show the player's own monsters.
@@ -222,7 +219,10 @@ function openTeamForm(team = null) {
     drawTeams();
   }
   teamDraft.id = team?.id ?? null;
-  teamDraft.members = new Set(team?.member_ids ?? []);
+  // A new team starts with the first monsters selected: a team of one is too weak to win.
+  teamDraft.members = new Set(
+    team ? team.member_ids : cache.collection.slice(0, TEAM_MAX).map((m) => m.player_monster_id),
+  );
   $("team-name").value = team?.name ?? "";
   $("team-form-title").textContent = team ? `Edit ${team.name}` : "New team";
   $("save-team").textContent = team ? "Save changes" : "Create team";
@@ -297,21 +297,6 @@ async function deleteTeam(team) {
   }
 }
 
-// ---- training: spend a training point to raise one monster by a level
-async function trainMonster(monster, button) {
-  if (button) button.disabled = true;
-  try {
-    const trained = await api(`/players/me/monsters/${monster.player_monster_id}/train`, { method: "POST" });
-    const name = monster.nickname || monster.name;
-    status(`${name} trained to level ${trained?.level ?? (monster.level ?? 1) + 1}.`, false);
-    await refresh({ profile: true, collection: true });
-    drawTeams(); // the team list shows the members' levels
-  } catch (error) {
-    status(error.status === 409 ? `${error.message} Win encounters to reach the next player level.` : error.message);
-    if (button) button.disabled = false;
-  }
-}
-
 // Reload only what an action can have changed (a request costs time, bandwidth and server work).
 async function refresh({ profile = false, collection = false, teams = false, history = false } = {}) {
   try {
@@ -321,7 +306,7 @@ async function refresh({ profile = false, collection = false, teams = false, his
       teams && loadTeams(),
       history && loadHistory(),
     ]);
-    if (profile && !collection) drawCollection(); // the training buttons follow the points
+    if (collection && teams) drawTeams(); // the teams show their members' levels, just reloaded
   } catch (error) {
     status(error.message);
   }
@@ -331,8 +316,7 @@ async function refresh({ profile = false, collection = false, teams = false, his
 async function loadPlayer() {
   if (!state.token) return;
   try {
-    // Teams show their members' names and the collection the training points: draw them once
-    // both are known.
+    // Teams show their members' names: draw them once the collection is known.
     await Promise.all([loadStatic(), loadProfile(), loadCollection().then(loadTeams), loadHistory()]);
     drawCollection();
     showSections(true);
@@ -357,8 +341,9 @@ async function startEncounter() {
       body: { team_id: teamId, template_id: templateId },
     });
     renderResult(encounter);
-    // Teams and the catalogue did not change: refresh the rest, the collection only after a reward.
-    await refresh({ profile: true, history: true, collection: Boolean(encounter.details.reward) });
+    // The catalogue did not change. The monsters of the team earned experience (and the teams
+    // show their levels): reload the profile, the collection, the teams and the history.
+    await refresh({ profile: true, history: true, collection: true, teams: true });
   } catch (error) {
     status(error.message);
   }

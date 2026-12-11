@@ -214,7 +214,7 @@ def test_the_winning_blow_saves_the_result_and_closes_the_battle_together(servic
             "outcome": "win",
             "details": {"xp_gained": 20},
         },
-        "player": {"id": ALICE, "xp": 20, "level": 1},
+        "player": {"id": ALICE, "xp": 20, "level": 1, "monsters": []},
     }
     response = service.client.post(
         "/encounters/battles/4/actions", json={"action": "attack"}, headers=header()
@@ -222,7 +222,12 @@ def test_the_winning_blow_saves_the_result_and_closes_the_battle_together(servic
     assert response.status_code == 200
     assert response.json["status"] == "finished" and response.json["encounter_id"] == 9
     assert response.json["available_actions"] == []
-    assert response.json["result"]["progress"] == {"xp_gained": 20, "xp": 20, "level": 1}
+    assert response.json["result"]["progress"] == {
+        "xp_gained": 20,
+        "xp": 20,
+        "level": 1,
+        "monsters": [],
+    }
     service.db_mock.advance_battle.assert_not_called()
     encounter, reward_id = service.db_mock.record_encounter.call_args.args
     battle = service.db_mock.record_encounter.call_args.kwargs["battle"]

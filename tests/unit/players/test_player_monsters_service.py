@@ -1,11 +1,11 @@
-"""US-13: nicknames and training of the caller's own monsters."""
+"""US-13: nicknames of the caller's own monsters, and the experience their collection entry shows."""
 
 import importlib.util
 import pathlib
 from unittest.mock import Mock
 
 import pytest
-from ase_common import DbError, issue_token
+from ase_common import issue_token
 
 SERVICE = pathlib.Path(__file__).parents[3] / "services" / "players" / "app.py"
 ALICE, BOB = "aaaaaaaa-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000002"
@@ -63,45 +63,24 @@ def test_an_invalid_customization_is_a_400_and_writes_nothing(players, body):
     players.db_mock.update.assert_not_called()
 
 
-def test_another_players_monster_is_a_404_for_both_actions(players):
-    assert (
-        players.client.patch(
-            "/players/me/monsters/5", headers=header(BOB), json={"nickname": "x"}
-        ).status_code
-        == 404
+def test_another_players_monster_is_a_404(players):
+    answer = players.client.patch(
+        "/players/me/monsters/5", headers=header(BOB), json={"nickname": "x"}
     )
-    assert (
-        players.client.post("/players/me/monsters/5/train", headers=header(BOB)).status_code == 404
-    )
-    assert (
-        players.client.post("/players/me/monsters/999/train", headers=header()).status_code == 404
-    )
-    players.db_mock.train_monster.assert_not_called()
+    assert answer.status_code == 404
 
 
-def test_both_actions_need_a_token(players):
+def test_the_nickname_needs_a_token(players):
     assert players.client.patch("/players/me/monsters/5", json={"nickname": "x"}).status_code == 401
-    assert players.client.post("/players/me/monsters/5/train").status_code == 401
 
 
-def test_training_reports_the_new_level_and_the_points_left(players):
-    players.db_mock.train_monster.return_value = {
-        "player_monster_id": 5,
-        "level": 2,
-        "training_points": 0,
-    }
-    done = players.client.post("/players/me/monsters/5/train", headers=header())
-    assert done.status_code == 200 and done.json["level"] == 2
-    players.db_mock.train_monster.assert_called_with(ALICE, 5)
-
-
-def test_training_without_points_is_a_409(players):
-    players.db_mock.train_monster.side_effect = DbError("no points", status_code=409)
+def test_a_monster_can_no_longer_be_trained_by_hand(players):
+    """Monsters level up by fighting: the manual training route is gone."""
     answer = players.client.post("/players/me/monsters/5/train", headers=header())
-    assert answer.status_code == 409 and "training points" in answer.json["message"]
+    assert answer.status_code in (404, 405)
 
 
-def test_the_profile_counts_the_unspent_training_points(players):
+def test_the_profile_has_no_training_points(players):
     players.db_mock.get.side_effect = lambda table, row_id: {
         "id": ALICE,
         "username": "ash",
@@ -112,8 +91,37 @@ def test_the_profile_counts_the_unspent_training_points(players):
     }
     players.db_mock.select.return_value = [{"level": 2}, {"level": 1}, {"level": 1}]
     me = players.client.get("/players/me", headers=header()).json
-    assert me["training_points"] == 4 - 1 - 1 and me["monsters_owned"] == 3
+    assert "training_points" not in me and me["monsters_owned"] == 3
     assert (me["level_start_xp"], me["next_level_xp"]) == (300, 400)  # level 4: from 300 to 400
+
+
+def test_the_collection_shows_where_a_monsters_next_level_starts(players):
+    players.db_mock.select.return_value = [
+        {"id": 5, "monster_id": 1, "nickname": None, "level": 2, "xp": 120}
+    ]
+    players.db_mock.catalogue_by_id.return_value = {
+        1: {
+            "id": 1,
+            "name": "Cinderpup",
+            "element": "fire",
+            "hp": 10,
+            "attack": 10,
+            "defence": 10,
+            "rarity": "common",
+            "description": "d",
+        }
+    }
+    entry = players.client.get("/players/me/monsters", headers=header()).json[0]
+    assert (entry["level"], entry["xp"]) == (2, 120)
+    assert (entry["level_start_xp"], entry["next_level_xp"]) == (100, 200)
+
+
+def test_the_monster_level_rule_is_the_one_the_database_applies():
+    """MONSTER_XP_PER_LEVEL must follow the generated column, never drift from it."""
+    from ase_common import MONSTER_XP_PER_LEVEL
+
+    schema = (SERVICE.parents[2] / "db" / "schema" / "players.sql").read_text()
+    assert f"level      integer GENERATED ALWAYS AS (1 + xp / {MONSTER_XP_PER_LEVEL})" in schema
 
 
 def test_the_next_level_rule_is_the_one_the_database_applies(players):

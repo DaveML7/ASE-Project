@@ -17,6 +17,26 @@ MEMBER_FIELDS = (
 )
 
 
+def progress_view(encounter: dict, player: dict, members: list[dict]) -> dict:
+    """What a saved result gave: the player's XP and level, and each fighting monster's new XP
+    and level (`level_before` lets a client show a level-up)."""
+    levels = {member["player_monster_id"]: member["level"] for member in members}
+    return {
+        "xp_gained": encounter["details"]["xp_gained"],
+        "xp": player["xp"],
+        "level": player["level"],
+        "monsters": [
+            {
+                "player_monster_id": monster["id"],
+                "level_before": levels.get(monster["id"], monster["level"]),
+                "level": monster["level"],
+                "xp": monster["xp"],
+            }
+            for monster in player.get("monsters", [])
+        ],
+    }
+
+
 def member_snapshot(members: list[dict]) -> list[dict]:
     """The members of a team as stored with a result: the fields a fight uses, nothing else."""
     return [{key: member[key] for key in MEMBER_FIELDS} for member in members]

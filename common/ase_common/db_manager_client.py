@@ -144,16 +144,23 @@ class DB:
         return self._call("DELETE", "/db/revoked_tokens/expired")["deleted"]
 
     def record_encounter(
-        self, encounter: dict, reward_monster_id: int | None, battle: dict | None = None
+        self,
+        encounter: dict,
+        reward_monster_id: int | None,
+        battle: dict | None = None,
+        member_ids: list[int] | None = None,
     ) -> dict:
         """Save an encounter and apply its result to the player in one transaction.
 
         `battle` (`{"id", "turn", "state"}`) is the interactive battle this result ends: it is
-        closed in the same transaction. Returns `{"encounter": row, "player": {"id", "xp", "level"}}`.
+        closed in the same transaction. `member_ids` are the player's monsters that fought: they earn the
+        same XP as the player. Returns `{"encounter": row, "player": {"id", "xp", "level", "monsters"}}`.
         """
         body = {"encounter": encounter, "reward_monster_id": reward_monster_id}
         if battle is not None:
             body["battle"] = battle
+        if member_ids is not None:
+            body["member_ids"] = member_ids
         return self._call("POST", "/db/encounters/resolution", json=body)
 
     def open_battle(self, battle: dict) -> dict:
@@ -186,12 +193,6 @@ class DB:
                 "winner_id": winner_id,
                 "details": details,
             },
-        )
-
-    def train_monster(self, player_id: str, player_monster_id: int) -> dict:
-        """Spend one of the player's training points to raise a monster by one level."""
-        return self._call(
-            "POST", f"/db/player_monsters/{player_monster_id}/train", json={"player_id": player_id}
         )
 
     def friendships_of(self, player_id: str) -> list[dict]:

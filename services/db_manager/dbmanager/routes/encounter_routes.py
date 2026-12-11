@@ -12,6 +12,7 @@ from dbmanager.operations import (
     encounter_history,
     encounter_results,
 )
+from dbmanager.operations.team_operations import MAX_TEAM_SIZE
 from dbmanager.storage import validation
 from dbmanager.storage.connections import transaction
 
@@ -52,7 +53,20 @@ def record_encounter():
     battle = body.get("battle")
     if battle is not None:
         battle = _battle_ref(battle)
-    return jsonify(encounter_results.record_encounter(values, reward, battle)), 201
+    members = _member_ids(body.get("member_ids"))
+    return jsonify(encounter_results.record_encounter(values, reward, battle, members)), 201
+
+
+def _member_ids(value) -> list[int]:
+    """The ids of the player's monsters that fought: one to three distinct, valid ids."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_TEAM_SIZE:
+        abort(400, f"member_ids must contain one to {MAX_TEAM_SIZE} ids")
+    if not all(isinstance(member, int) and not isinstance(member, bool) for member in value):
+        abort(400, "member_ids must be integers")
+    ids = [validation.row_id("player_monsters", member) for member in value]
+    if len(set(ids)) != len(ids):
+        abort(400, "member_ids must be distinct")
+    return ids
 
 
 def _battle_ref(battle) -> dict:

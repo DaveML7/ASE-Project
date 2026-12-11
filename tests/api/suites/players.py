@@ -136,7 +136,7 @@ def players_collection():
         ),
         no_token("collection - missing token", "GET", "players", "/players/me/monsters"),
         request(
-            "profile - a new player has no training point",
+            "profile - a new player has no training points and starts at level 1",
             "GET",
             "players",
             "/players/me",
@@ -144,7 +144,8 @@ def players_collection():
             tests=[
                 status(200),
                 body_check(
-                    "level 1: nothing to spend", "pm.expect(b.training_points).to.equal(0);"
+                    "no manual training: monsters level up by fighting",
+                    "pm.expect(b).to.not.have.property('training_points'); pm.expect(b.level).to.equal(1);",
                 ),
             ],
         ),
@@ -215,67 +216,55 @@ def players_collection():
             body={"nickname": "x"},
         ),
         request(
-            "train - no training point at level 1 is a 409",
+            "train - the manual route no longer exists",
             "POST",
             "players",
             "/players/me/monsters/{{monsterA}}/train",
             token="tokenA",
-            tests=[status(409)],
-        ),
-        request(
-            "train - another player's monster is a 404",
-            "POST",
-            "players",
-            "/players/me/monsters/{{monsterA}}/train",
-            token="tokenB",
             tests=[status(404)],
         ),
-        request(
-            "train - unknown monster is a 404",
-            "POST",
-            "players",
-            "/players/me/monsters/999999999/train",
-            token="tokenA",
-            tests=[status(404)],
-        ),
-        no_token("train - missing token", "POST", "players", "/players/me/monsters/1/train"),
         read_collection("A", "tokenA", "pmA"),
         create_team("A", "tokenA", "pmA", "teamA"),
         request(
-            "train - setup: play an encounter",
+            "monster xp - a new monster starts at level 1 with 0 XP",
+            "GET",
+            "players",
+            "/players/me/monsters",
+            token="tokenA",
+            tests=[
+                status(200),
+                body_check(
+                    "xp, level and the next level threshold",
+                    "b.forEach(m => { pm.expect(m.xp).to.equal(0); pm.expect(m.level).to.equal(1); pm.expect(m.next_level_xp).to.equal(100); });",
+                ),
+            ],
+        ),
+        request(
+            "monster xp - play an encounter",
             "POST",
             "encounters",
             "/encounters",
             token="tokenA",
             body='{"team_id":{{teamA}},"template_id":1}',
-            tests=[status(201)],
-        ),
-        request(
-            "train - setup: play again until the player has a training point",
-            "GET",
-            "players",
-            "/players/me",
-            token="tokenA",
             tests=[
-                status(200),
-                # a win on template 1 gives 20 XP and a loss 5, level 2 needs 100: at most 20 encounters
-                "const rounds = Number(pm.collectionVariables.get('trainRounds') || 0) + 1;"
-                " pm.collectionVariables.set('trainRounds', rounds);"
-                " if (pm.response.json().training_points < 1 && rounds < 25)"
-                " { postman.setNextRequest('train - setup: play an encounter'); }",
+                status(201),
+                body_check(
+                    "the result says what each monster of the team earned",
+                    "pm.expect(b.progress.monsters).to.have.lengthOf(3); b.progress.monsters.forEach(m => pm.expect(m.xp).to.equal(b.progress.xp_gained));",
+                ),
             ],
         ),
         request(
-            "train - spend a point (US-13)",
-            "POST",
+            "monster xp - the collection shows the experience the fight gave",
+            "GET",
             "players",
-            "/players/me/monsters/{{pmA1}}/train",
+            "/players/me/monsters",
             token="tokenA",
             tests=[
                 status(200),
                 body_check(
-                    "the monster gained a level and the point is spent",
-                    "pm.expect(b.level).to.equal(2); pm.expect(b.training_points).to.be.at.least(0);",
+                    "the three monsters of the team have XP",
+                    "pm.expect(b.filter(m => m.xp > 0)).to.have.lengthOf(3);",
                 ),
             ],
         ),

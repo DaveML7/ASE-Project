@@ -431,7 +431,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: Conflict
-            message: no training points left, or the monster is at the maximum level
+            message: you already have an open battle
     Forbidden:
       description: The service token is missing, invalid, expired, or from a caller that is not allowed
         here; or the owner's user token belongs to another player.
@@ -864,11 +864,13 @@ components:
           example: /monsters/7/image
     Progress:
       type: object
-      description: The player's progress after the encounter.
+      description: 'The progress after the encounter: the player''s, and the monsters of the team, which
+        earn the same experience as the player.'
       required:
       - xp_gained
       - xp
       - level
+      - monsters
       properties:
         xp_gained:
           type: integer
@@ -878,6 +880,30 @@ components:
           description: Total experience.
         level:
           type: integer
+        monsters:
+          type: array
+          items:
+            type: object
+            required:
+            - player_monster_id
+            - level_before
+            - level
+            - xp
+            properties:
+              player_monster_id:
+                type: integer
+                example: 1128
+              level_before:
+                type: integer
+                example: 1
+              level:
+                type: integer
+                description: Greater than level_before when the monster levelled up.
+                example: 1
+              xp:
+                type: integer
+                description: The monster's total experience.
+                example: 20
     Resolution:
       type: object
       description: How the result was computed. The player wins when `score >= threshold`.

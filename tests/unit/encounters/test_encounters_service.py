@@ -100,7 +100,7 @@ class FakeDb:
     def catalogue_by_id(self):
         return {m["id"]: m for m in self.monsters}
 
-    def record_encounter(self, encounter, reward_monster_id):
+    def record_encounter(self, encounter, reward_monster_id, member_ids=None):
         self.saved.append((encounter, reward_monster_id))
         if self.batch_errors:
             raise self.batch_errors.pop(0)
@@ -114,7 +114,14 @@ class FakeDb:
                 "outcome": encounter["outcome"],
                 "details": {**encounter["details"], "xp_gained": xp},
             },
-            "player": {"id": PLAYER, "xp": xp, "level": 1},
+            "player": {
+                "id": PLAYER,
+                "xp": xp,
+                "level": 1,
+                "monsters": [
+                    {"id": member, "xp": xp, "level": 50 + xp // 20} for member in member_ids or []
+                ],
+            },
         }
 
 
@@ -153,7 +160,13 @@ def test_win_is_saved_in_one_call_and_the_player_part_is_left_to_the_db_manager(
     response = client.post("/encounters", json={"team_id": 5, "template_id": 1}, headers=headers)
     assert response.status_code == 201
     assert response.json["outcome"] == "win"
-    assert response.json["progress"] == {"xp_gained": 20, "xp": 20, "level": 1}
+    assert response.json["progress"] == {
+        "xp_gained": 20,
+        "xp": 20,
+        "level": 1,
+        # the team's only monster earned the XP too and went from level 50 to 51
+        "monsters": [{"player_monster_id": 1, "level_before": 50, "level": 51, "xp": 20}],
+    }
 
     assert len(db.saved) == 1, "encounter, reward and xp must share one transaction"
     encounter, _ = db.saved[0]

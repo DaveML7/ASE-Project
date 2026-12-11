@@ -56,8 +56,7 @@ Il server calcola:
 
 Il punteggio (78,33) supera la soglia (39,5): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
 e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 3, soglia
-99,9) invece si perde quasi sempre: servono un allenamento (ogni livello del giocatore dà un punto per far
-salire di livello un mostro) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
+99,9) invece si perde quasi sempre: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
 sia il fallimento sono quindi possibili, e il risultato dipende da squadra e mostro. Il risultato resta nello
 storico e i PE restano nel profilo.
 
@@ -104,7 +103,7 @@ storico e i PE restano nel profilo.
 | --- | --- | --- |
 | **gateway** | È l'unico punto d'ingresso pubblico (porta 8443). Inoltra solo le rotte previste, controlla il token e applica i limiti di richieste. | Un solo punto da proteggere; i servizi interni non sono raggiungibili da fuori. |
 | **auth** | Registrazione, login, logout, cifratura delle password, emissione dei token. | Isola il materiale più delicato (credenziali, chiave di firma). |
-| **players** | Profilo, livello, esperienza, collezione, mostri iniziali (e la scelta del primo), soprannomi, allenamento, amici. | È il proprietario dei dati del giocatore. |
+| **players** | Profilo, livello, esperienza, collezione, mostri iniziali (e la scelta del primo), soprannomi, esperienza dei mostri, amici. | È il proprietario dei dati del giocatore. |
 | **monsters** | Catalogo pubblico e immagini (SVG generate al volo). | Dati di sola lettura, molto richiesti: si possono mettere in cache. |
 | **teams** | Creare, modificare, eliminare e validare squadre. | Le regole delle squadre cambiano indipendentemente dal resto. |
 | **encounters** | Elenco degli incontri, calcolo dell'esito, battaglie interattive e duelli fra amici. | Contiene le regole di gioco. |
@@ -155,10 +154,11 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
   livello ed esperienza non possono divergere.
 * **Mostro iniziale (US-07)**: alla registrazione si può indicare `first_monster_id` fra i mostri comuni; gli
   altri due sono quelli predefiniti.
-* **Soprannomi e allenamento (US-13)**: un mostro può avere un soprannome (1-30 caratteri). L'allenamento
-  alza di un livello un mostro (massimo 100) e costa un punto: `punti = livello giocatore − 1 − Σ(livello
-  mostro − 1)`. I punti si calcolano dai dati, non si memorizzano, e la riga del giocatore è bloccata durante il
-  controllo, quindi due allenamenti paralleli non spendono lo stesso punto.
+* **Soprannomi ed esperienza dei mostri (US-13)**: un mostro può avere un soprannome (1-30 caratteri). I mostri
+  salgono di livello da soli: ogni mostro della squadra che ha combattuto guadagna gli stessi PE del giocatore
+  (vittoria 10 + 10 per difficoltà, sconfitta 5) e il livello è `1 + PE / 100`, calcolato dal database (nessun
+  servizio può scriverlo). I PE dei mostri sono applicati nella stessa transazione a due fasi dei PE del
+  giocatore, solo ai mostri del giocatore stesso. Collezione e risultato dell'incontro mostrano PE e livello.
 * **Battaglie interattive (US-21, US-22)**: `POST /encounters/battles` apre una battaglia che si gioca azione
   per azione (`attack`, `capture`, `flee`). L'attacco infligge danno al mostro selvatico, che poi risponde
   colpendo il primo mostro ancora in piedi; la difficoltà rende il selvatico più resistente (+100% di vita per
@@ -276,10 +276,10 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-20 Dettagli del risultato | `GET /encounters/{id}` | `services/encounters/` |
 | US-23, 24 Storico | `GET /history` (paginato a cursore) e `GET /history/{id}` | `services/history/` |
 | US-25 Protezione da manomissione e perdita | una transazione per risultato+premio+PE; incremento atomico; limiti nel database | `encounter_results.py`, `db/schema/*.sql` |
-| US-28 Interfaccia semplice | pagina statica: accesso e registrazione (con scelta del primo mostro e errori sotto i campi), collezione con allenamento, squadre da creare, modificare, verificare rispetto alle regole ed eliminare, avversari con il mostro selvatico, incontri con resoconto e squadra, storico a pagine da 5 o 10 con il dettaglio di ogni incontro | `frontend/` |
+| US-28 Interfaccia semplice | pagina statica: accesso e registrazione (con scelta del primo mostro e errori sotto i campi), collezione con l'esperienza di ogni mostro, squadre da creare, modificare, verificare rispetto alle regole ed eliminare, avversari con il mostro selvatico, incontri con resoconto e squadra, storico a pagine da 5 o 10 con il dettaglio di ogni incontro | `frontend/` |
 | US-04, US-08 (facoltative) | Avatar e fazione con `PATCH /players/me` | `services/players/` |
 | US-07 (facoltativa) Scegliere il primo mostro | `first_monster_id` alla registrazione, fra i mostri comuni | `player_creation.py` (`choose_starters`), `account_registration.py` |
-| US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome) e `POST .../train` (un livello per un punto) | `services/players/app.py`, `monster_training.py` |
+| US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome); i mostri salgono di livello da soli combattendo (PE e livello in collezione e in `progress.monsters`) | `services/players/app.py`, `monster_training.py` |
 | US-21, US-22 (facoltative) Lasciare un incontro, scegliere le azioni | Battaglia interattiva: `attack`, `capture`, `flee` | `battle_rules.py`, `battle_flow.py`, `battle_operations.py` |
 | US-26 (facoltativa) Amici | `/players/me/friends`: chiedere, accettare, rimuovere | `friend_list.py`, `friend_operations.py` |
 | US-27 (facoltativa) Sfidare un amico | `/encounters/duels`: sfida, accetta, rifiuta; nessuna PE | `duel_rules.py`, `duel_flow.py`, `duel_operations.py` |

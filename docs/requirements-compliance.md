@@ -43,7 +43,7 @@ Red and yellow (mandatory): US-01, 02, 03, 05, 06, 09, 10, 11, 12, 14, 15, 16, 1
 in `docs/backlog.md`.
 
 Green (optional): US-04 (avatar and faction; the username is the login identifier and is immutable)
-and US-08 (faction, stored; no gameplay effect) are implemented, and so are US-07 (choose the first monster), US-13 (nicknames and training), US-21 and US-22 (interactive battles: attack, capture, flee), US-26 (friends) and US-27 (friendly duels): every story of the backlog is done.
+and US-08 (faction, stored; no gameplay effect) are implemented, and so are US-07 (choose the first monster), US-13 (nicknames; monsters level up by fighting), US-21 and US-22 (interactive battles: attack, capture, flee), US-26 (friends) and US-27 (friendly duels): every story of the backlog is done.
 
 ## Where the design departs from the lab slides, and why
 

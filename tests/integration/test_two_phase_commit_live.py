@@ -101,7 +101,7 @@ def test_an_encounter_leaves_no_prepared_transaction_behind(http):
     done = http.post(
         f"{DB_MANAGER}/db/encounters/resolution",
         headers=as_service("encounters"),
-        json={"encounter": encounter, "reward_monster_id": 7},
+        json={"encounter": encounter, "reward_monster_id": 7, "member_ids": [1]},
     )
     assert done.status_code == 201, done.text
     assert player_xp(player_id) == 20

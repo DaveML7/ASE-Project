@@ -1,5 +1,5 @@
-"""players: profile, saved progress, the personal collection, the starter choice, monster training
-and friends (US-03, US-06, US-07, US-09, US-13, US-26)."""
+"""players: profile, saved progress, the personal collection (monsters level up on their own by
+fighting), the starter choice and friends (US-03, US-06, US-07, US-09, US-13, US-26)."""
 
 from uuid import UUID
 
@@ -28,14 +28,8 @@ MAX_NICKNAME = 30
 XP_PER_LEVEL = 100
 
 
-def _training_points(player: dict, owned: list[dict]) -> int:
-    """Unspent training points: one per player level above 1, one spent per monster level above 1
-    (the db-manager applies the same rule when it trains a monster, under a lock)."""
-    return player["level"] - 1 - sum(entry["level"] - 1 for entry in owned)
-
-
 def _profile_view(player: dict) -> dict:
-    """The profile as every route returns it: identity, appearance, progress and training points."""
+    """The profile as every route returns it: identity, appearance and progress."""
     owned = db.select("player_monsters", player_id=player["id"], order_by="id", limit=500)
     return {
         "player_id": player["id"],
@@ -45,7 +39,6 @@ def _profile_view(player: dict) -> dict:
         "level": player["level"],
         "xp": player["xp"],
         "monsters_owned": len(owned),
-        "training_points": _training_points(player, owned),
         "level_start_xp": (player["level"] - 1) * XP_PER_LEVEL,
         "next_level_xp": player["level"] * XP_PER_LEVEL,
     }
@@ -167,19 +160,6 @@ def customize_monster(body, monster):
         nickname = nickname.strip()
     updated = db.update("player_monsters", monster["id"], {"nickname": nickname})
     return jsonify(player_monster_id=updated["id"], nickname=updated["nickname"])
-
-
-@app.post("/players/me/monsters/<id:monster_id>/train")
-@require_jwt
-@my_monster
-def train_monster(monster):
-    """POST /players/me/monsters/<id>/train: spend a training point to raise the monster's level."""
-    try:
-        return jsonify(db.train_monster(g.player_id, monster["id"]))
-    except DbError as exc:
-        if exc.status_code == 409:
-            return error(409, "no training points left, or the monster is at the maximum level")
-        raise
 
 
 @app.get("/players/me/friends")

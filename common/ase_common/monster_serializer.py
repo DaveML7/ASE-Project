@@ -1,6 +1,8 @@
 """Single definition of how a monster is exposed by every service."""
 
 IMAGE_PATH = "/monsters/{id}/image"
+# The database derives a monster's level as 1 + xp / MONSTER_XP_PER_LEVEL (db/schema/players.sql).
+MONSTER_XP_PER_LEVEL = 100
 
 
 def monster_public(monster: dict) -> dict:
@@ -28,4 +30,7 @@ def collection_entry(owned: dict, monster: dict) -> dict:
         **entry,
         "nickname": owned["nickname"],
         "level": owned["level"],
+        "xp": owned["xp"],
+        "level_start_xp": (owned["level"] - 1) * MONSTER_XP_PER_LEVEL,
+        "next_level_xp": owned["level"] * MONSTER_XP_PER_LEVEL,
     }

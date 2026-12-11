@@ -82,6 +82,13 @@ def increment(table: str, column: str, returned) -> sql.Composable:
     )
 
 
+def increment_owned(table: str, column: str, returned) -> sql.Composable:
+    """UPDATE col = col + %s for the rows with the given ids that belong to one player."""
+    return sql.SQL(
+        "UPDATE {t} SET {c} = {c} + %s WHERE id = ANY(%s) AND player_id = %s RETURNING {r}"
+    ).format(t=table_ref(table), c=sql.Identifier(column), r=_columns(returned))
+
+
 def delete(table: str) -> sql.Composable:
     """DELETE one row by id."""
     return sql.SQL("DELETE FROM {} WHERE id = %s").format(table_ref(table))

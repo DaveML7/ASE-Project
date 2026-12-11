@@ -91,11 +91,10 @@ Client for the db-manager: the only way a service reaches the database.
 | method | `DB.team_with_members(team_id)` | A team row plus its `member_ids` (one database query), or None if it does not exist. |
 | method | `DB.create_team(player_id, name, member_ids)` | Create a team with its members atomically (limit enforced by the database). |
 | method | `DB.purge_expired_revocations()` | Remove revoked-token entries that have expired (auth service only). |
-| method | `DB.record_encounter(encounter, reward_monster_id, battle)` | Save an encounter and apply its result to the player in one transaction. |
+| method | `DB.record_encounter(encounter, reward_monster_id, battle, member_ids)` | Save an encounter and apply its result to the player in one transaction. |
 | method | `DB.open_battle(battle)` | Open an interactive battle (409 if the player already has one open). |
 | method | `DB.advance_battle(battle_id, player_id, turn, state)` | Save the state after an action, if the battle is still at `turn` (else a 409). |
 | method | `DB.settle_duel(duel_id, actor_id, status, winner_id, details)` | Resolve or decline a pending duel (a duel that is not pending is a 409). |
-| method | `DB.train_monster(player_id, player_monster_id)` | Spend one of the player's training points to raise a monster by one level. |
 | method | `DB.friendships_of(player_id)` | A player's friendships (pending and accepted) with the other player's name and level. |
 | method | `DB.batch(operations)` | Run several operations in a single database transaction. |
 
@@ -368,12 +367,11 @@ Password hashing with a bounded memory cost.
 
 #### `services/players/app.py`
 
-players: profile, saved progress, the personal collection, the starter choice, monster training and friends (US-03, US-06, US-07, US-09, US-13, US-26).
+players: profile, saved progress, the personal collection (monsters level up on their own by fighting), the starter choice and friends (US-03, US-06, US-07, US-09, US-13, US-26).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_training_points(player, owned)` | Unspent training points: one per player level above 1, one spent per monster level above 1 (the db-manager applies the same rule when it trains a monster, under a lock). |
-| function | `_profile_view(player)` | The profile as every route returns it: identity, appearance, progress and training points. |
+| function | `_profile_view(player)` | The profile as every route returns it: identity, appearance and progress. |
 | function | `_collection(player_id)` | Player monsters joined with the (cached) catalogue. |
 | route | `POST /internal/players` | POST /internal/players (auth only): create the player and the starter monsters. |
 | route | `GET /internal/starter-candidates` | GET /internal/starter-candidates (auth only): the monsters a new player may pick first. |
@@ -382,7 +380,6 @@ players: profile, saved progress, the personal collection, the starter choice, m
 | route | `PATCH /players/me` | PATCH /players/me: change the avatar and the faction. |
 | route | `GET /players/me/monsters` | GET /players/me/monsters: the caller's collection with each monster's characteristics. |
 | route | `PATCH /players/me/monsters/<id:monster_id>` | PATCH /players/me/monsters/&lt;id>: give one of the caller's monsters a nickname (US-13). |
-| route | `POST /players/me/monsters/<id:monster_id>/train` | POST /players/me/monsters/&lt;id>/train: spend a training point to raise the monster's level. |
 | route | `GET /players/me/friends` | GET /players/me/friends: friends, requests I sent and requests I received (US-26). |
 | route | `GET /internal/players/<player_id>/friends` | GET /internal/players/&lt;id>/friends: the accepted friends, read by the encounters service (owner token: a service cannot read anyone else's friends). |
 | route | `POST /players/me/friends` | POST /players/me/friends: ask a player, by username, to be a friend. If that player already asked me, the two requests meet and we are friends at once. |
@@ -556,6 +553,7 @@ What every way of fighting needs first: the player's team, the template with its
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `progress_view(encounter, player, members)` | What a saved result gave: the player's XP and level, and each fighting monster's new XP and level (`level_before` lets a client show a level-up). |
 | function | `member_snapshot(members)` | The members of a team as stored with a result: the fields a fight uses, nothing else. |
 | function | `load_team(call_service, token, player_id, team_id)` | The caller's team (read from the teams service with the caller's own token). Another player's team is a 404 like a missing one, so a team id does not tell whether it exists. |
 | function | `load_template(db, template_id)` | `(template, wild monster)` of an encounter template. |
@@ -866,8 +864,8 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `loadCatalogue()` | Fetch the public catalogue and draw it (works when signed out). The common monsters are the ones a new player may choose as the first. |
 | function | `loadStatic()` | Fetch the encounter templates once: they do not change while playing. |
 | function | `drawOpponent()` | Show the chosen opponent: what the encounter is and the wild monster's characteristics. |
-| function | `loadProfile()` | Fetch and show the profile: level, experience, collection size, training points. |
-| function | `drawCollection()` | Draw the player's own monsters, each with its training action. |
+| function | `loadProfile()` | Fetch and show the profile: level, experience and collection size. |
+| function | `drawCollection()` | Draw the player's own monsters, each with its experience. |
 | function | `loadCollection()` | Fetch and show the player's own monsters. |
 | function | `drawTeams()` | Draw the team list and the team choice of the encounter console (keeping the chosen team). |
 | function | `loadTeams()` | Fetch and show the teams with the names of their members. |
@@ -878,7 +876,6 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `saveTeam()` | Create the team, or save the changes to the one being edited. |
 | function | `checkTeam(team)` | Ask the server whether a team follows the game rules (US-16) and show the answer under it. |
 | function | `deleteTeam(team)` | Delete a team: the first click asks for confirmation on the same button, the second deletes. |
-| function | `trainMonster(monster, button)` | ---- training: spend a training point to raise one monster by a level |
 | function | `refresh({ profile = false, collection = false, teams = false, history = false } = {})` | Reload only what an action can have changed (a request costs time, bandwidth and server work). |
 | function | `loadPlayer()` | Load everything a signed-in player sees, in parallel. |
 | function | `startEncounter()` | Ask the server to resolve an encounter, then show the battle report and refresh the progress. |
@@ -905,15 +902,16 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `showSections(signedIn)` | Show or hide the sections that need a signed-in player. |
 | function | `setStatMaxima(monsters)` | Remember the catalogue's largest value of each characteristic. |
 | function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. |
-| function | `renderMonster(monster, train)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. In the player's collection `train` adds the training action (`points` left to spend). |
-| function | `trainButton(monster, { points, onTrain })` | "Train" raises a monster by one level and spends a training point: without points it says how to earn one instead of just greying out. |
-| function | `renderProfile(profile)` | The player's card: name, level, progress to the next level and unspent training points. |
+| function | `renderMonster(monster)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. A monster of the player's collection also shows its experience (it levels up by fighting). |
+| function | `monsterXp(monster)` | The experience of a monster of the collection: a bar to its next level, filled by the fights it takes part in (the server says where the level starts and ends). |
+| function | `renderProfile(profile)` | The player's card: name, level and progress to the next level. |
 | function | `renderTeam(team, collection, actions)` | A team with the names of its members (the collection is already on the page) and, when `actions` is given, its Edit and Delete buttons. Delete asks once more on the same button. |
 | function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |
 | function | `renderOpponent(template)` | The chosen opponent: the template's story and difficulty, and the wild monster's plate. |
 | function | `teamLine(team)` | Who fought: the team members as they were in the encounter (a snapshot, kept even if the team changed later). |
 | function | `renderHistoryDetail(entry)` | The full record of a past encounter (US-24): team, opponent, figures, experience and reward. |
 | function | `renderHistoryEntry(entry, onDetails)` | One past encounter: number, outcome, opponent, when, team and reward; `onDetails` adds the button that opens its full record. |
+| function | `levelUps(monsters, team)` | One line for each monster of the team that gained a level in this fight. |
 | function | `renderResult(encounter)` | The battle report: your team's score against what the wild monster demands. |
 
 ## Other files

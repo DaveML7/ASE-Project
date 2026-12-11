@@ -18,15 +18,18 @@ in the matching pure functions, then in the unit tests.
 Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an image at
 `/monsters/{id}/image`. Element is one of fire, water, nature, air, earth.
 
-## Nicknames and training (US-13)
+## Nicknames and monster experience (US-13)
 
 * A monster can have a nickname of 1-30 printable characters (`PATCH /players/me/monsters/{id}`; `null`
   removes it). Nothing else of a monster can be edited.
-* Training raises a monster by one level (`POST /players/me/monsters/{id}/train`, maximum level 100). Each
-  player level above 1 gives one training point and each monster level above 1 spends one:
-  `points = player level - 1 - sum(monster level - 1)`. The points are counted from the data, never stored,
-  and the db-manager locks the player's row while it checks them, so parallel trainings cannot spend the
-  same point. No points left, or a monster at the maximum level, is a 409.
+* Monsters level up by themselves; there is nothing to spend or to press. Every monster of the team that
+  fought in an encounter earns the same XP as the player (a win 10 + 10 per difficulty point, a loss 5),
+  and a monster's level is `1 + xp / 100`, derived by the database like the player's level, so no service
+  can write it. A monster at the bench earns nothing. The collection shows `xp`, `level_start_xp` and
+  `next_level_xp` of every monster, and the encounter result lists, for each monster of the team, its
+  `level_before`, its new `level` and its `xp`. The XP is applied in the same two-phase transaction as the
+  player's XP and the reward, to the player's own monsters only, so a lost connection never leaves a fight
+  half counted. The level counts in the team's power (`attack x level`): a team grows by fighting.
 
 ## Teams
 
@@ -45,9 +48,10 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
 3. Resolution:
    * `team_power = sum(attack * level)` over the team members.
    * `threshold = (wild.defence * 3 + wild.hp) * (0.5 + (difficulty - 1) * 0.2)`: x0.5 at difficulty 1,
-     x0.7, x0.9, x1.1 and x1.3 at difficulty 5. The starter monsters win the first two templates;
-     Ashfall Ridge needs about one training point, Skyline Duel a team trained to level 2 or rarer
-     monsters, Deep Trench strong monsters at level 3.
+     x0.7, x0.9, x1.1 and x1.3 at difficulty 5. A team of the three starter monsters
+     wins the first two templates; Ashfall Ridge needs them at level 2 (about 100 XP each), Skyline Duel
+     level 2-3, Deep Trench level 4 or stronger monsters. A team of one monster is too weak for any of
+     them (the web page selects three monsters when a team is created).
    * Element advantage: the share of team members whose element beats the wild
      element (fire beats nature, nature beats water, water beats fire; air and earth beat each other) gives
      `+15%` score per full share.

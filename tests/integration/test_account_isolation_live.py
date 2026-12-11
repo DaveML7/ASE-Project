@@ -105,7 +105,6 @@ def attempts(a: dict, c: dict) -> list[tuple[str, str, dict | None]]:
         ("POST", f"/encounters/duels/{a['duel']}/accept", {"team_id": c["team"]}),
         ("POST", f"/encounters/duels/{a['duel']}/decline", None),
         ("PATCH", f"/players/me/monsters/{a['monster']}", {"nickname": "stolen"}),
-        ("POST", f"/players/me/monsters/{a['monster']}/train", None),
         ("POST", f"/players/me/friends/{a['friendship']}/accept", None),
         ("DELETE", f"/players/me/friends/{a['friendship']}", None),
     ]

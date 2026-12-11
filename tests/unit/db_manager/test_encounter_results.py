@@ -85,11 +85,16 @@ def steps(monkeypatch):
         events.append(("increment", table, by))
         return {"id": row_id, "xp": by, "level": 1}
 
+    def increment_owned(cursor, table, row_ids, owner_id, column, by):
+        events.append(("increment_owned", table, list(row_ids), by))
+        return [{"id": row_id, "xp": by, "level": 1} for row_id in row_ids]
+
     monkeypatch.setattr(encounter_results, "checkout", checkout)
     monkeypatch.setattr(encounter_results, "transaction", transaction)
     monkeypatch.setattr(encounter_results, "act_as", lambda cursor, service: events.append(service))
     monkeypatch.setattr(encounter_results.repository, "insert", insert)
     monkeypatch.setattr(encounter_results.repository, "increment", increment)
+    monkeypatch.setattr(encounter_results.repository, "increment_owned", increment_owned)
     monkeypatch.setattr(
         encounter_results.references, "check_references", lambda table, values: None
     )
@@ -108,6 +113,7 @@ def test_the_two_phases_run_in_order_and_the_encounter_row_is_the_decision(steps
         "players",  # the player's part runs as the players role
         ("insert", "player_monsters"),
         "increment",
+        "increment_owned",  # the monsters that fought earn the same XP
         "sql",  # RESET ROLE: the prepared transaction must belong to the login role
         "prepare",  # phase 1: the players' server promised to commit
         "encounters transaction",
@@ -118,6 +124,12 @@ def test_the_two_phases_run_in_order_and_the_encounter_row_is_the_decision(steps
     assert ("insert", "encounters", True) in steps, "the row carries the transaction id"
     assert result["player"]["xp"] == 20 and result["encounter"]["details"]["xp_gained"] == 20
     assert steps[0][1].startswith(encounter_results.GID_PREFIX)
+
+
+def test_the_monsters_that_fought_earn_the_xp_of_the_player(steps):
+    result = encounter_results.record_encounter(VALUES, None, member_ids=[3, 4])
+    assert ("increment_owned", "player_monsters", [3, 4], 20) in steps
+    assert [m["xp"] for m in result["player"]["monsters"]] == [20, 20]
 
 
 def test_the_experience_depends_on_the_outcome_only(steps):

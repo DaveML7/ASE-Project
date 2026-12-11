@@ -192,8 +192,8 @@ Without Docker any static file server works the same way, for example
 What the page offers: log in or create an account (choosing the first monster); build teams
 from your own monsters, edit or delete them and ask the server whether a team follows the rules;
 see each opponent's difficulty and wild monster before starting; start an encounter and read the
-battle report (team, score, threshold, XP, reward); spend training points (one per player level) to
-raise a monster's level; browse the history 5 or 10 encounters at a time with Newer/Older and open
+battle report (team, score, threshold, XP, reward); watch the monsters of the team gain experience and
+level up by themselves; browse the history 5 or 10 encounters at a time with Newer/Older and open
 the full record of any past encounter. The page holds no game rule: levels, thresholds and team
 validity all come from the API. Mistakes are explained where they happen: under
 the field (username rules, password length, a taken username), in the form (wrong credentials,
@@ -290,7 +290,7 @@ log in again - level, XP, collection and history are unchanged.
 
 * `gateway` – single HTTPS entry point; validates the JWT and forwards requests. No business logic.
 * `auth` – registration, login, logout/revocation, EdDSA JWT issuing (the only holder of the signing key), password hashing.
-* `players` – profile, level/XP, personal collection, starter monsters (US-07: the player may pick the first one), monster nicknames and training (US-13), friends (US-26).
+* `players` – profile, level/XP, personal collection, starter monsters (US-07: the player may pick the first one), monster nicknames and their experience (US-13), friends (US-26).
 * `monsters` – public catalogue and generated SVG artwork.
 * `teams` – team creation/modification and the team rules.
 * `encounters` – encounter templates, the one-request fight, interactive battles (attack, capture, flee: US-21/22) and friendly duels (US-27); it writes only its own data (the db-manager applies the reward and the XP to the player, with a two-phase commit across the two servers).
@@ -316,7 +316,6 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 | PATCH | `/players/me` | Update avatar/faction |
 | GET | `/players/me/monsters` | Personal collection |
 | PATCH | `/players/me/monsters/{id}` | Give a monster a nickname (US-13) |
-| POST | `/players/me/monsters/{id}/train` | Spend a training point to raise a monster one level (US-13) |
 | GET, POST | `/players/me/friends` | Friends and requests / ask a player by username (US-26) |
 | POST, DELETE | `/players/me/friends/{id}/accept`, `/players/me/friends/{id}` | Accept a request / remove, decline or cancel (US-26) |
 | GET | `/monsters`, `/monsters/{id}` | Catalogue and details (public) |

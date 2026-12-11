@@ -300,21 +300,30 @@ def test_encounters_cannot_write_player_data_except_through_the_resolution(http)
     # a loss cannot carry a reward, and the caller cannot pick the experience
     assert (
         http.post(
-            resolution, headers=headers, json={"encounter": encounter, "reward_monster_id": 2}
+            resolution,
+            headers=headers,
+            json={"encounter": encounter, "reward_monster_id": 2, "member_ids": [1]},
         ).status_code
         == 400
     )
     assert (
         http.post(
-            resolution, headers=headers, json={"encounter": {**encounter, "xp": 9999}}
+            resolution,
+            headers=headers,
+            json={"encounter": {**encounter, "xp": 9999}, "member_ids": [1]},
         ).status_code
         == 400
     )
     other = {"X-Service-Token": service_token("teams", "db-manager")}
-    assert http.post(resolution, headers=other, json={"encounter": encounter}).status_code == 403
+    assert (
+        http.post(
+            resolution, headers=other, json={"encounter": encounter, "member_ids": [1]}
+        ).status_code
+        == 403
+    )
     me = http.get(f"{GATEWAY}/players/me", headers=owner).json()
     assert me["xp"] == 0
-    done = http.post(resolution, headers=headers, json={"encounter": encounter})
+    done = http.post(resolution, headers=headers, json={"encounter": encounter, "member_ids": [1]})
     assert done.status_code == 201, done.text
     assert done.json()["player"]["xp"] == 5, "the amount comes from the players' side"
     assert http.get(f"{GATEWAY}/players/me", headers=owner).json()["xp"] == 5

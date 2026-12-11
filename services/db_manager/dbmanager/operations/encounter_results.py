@@ -17,8 +17,9 @@ looks the id up on the encounters' server: row there, commit; no row, roll back.
 happens, either both effects exist or neither.
 
 The rules about what a player gains are decided here, on the players' side, not sent by the
-caller: experience depends on the outcome and on the difficulty of the encounter template (read
-here from the encounters' server), and only a win can carry a reward.
+caller: the player and every monster of the team that fought earn the same experience, which
+depends on the outcome and on the difficulty of the encounter template (read here from the
+encounters' server), and only a win can carry a reward.
 """
 
 import logging
@@ -42,8 +43,12 @@ XP_PER_DIFFICULTY = 10  # a harder encounter is worth more, so farming the easie
 GID_PREFIX = "encounter:"  # marks the prepared transactions that belong to this module
 
 
-def _apply_to_player(connection, values: dict, reward_monster_id: int | None, xp: int) -> dict:
-    """Phase 1 work: the reward and the experience, as the players role, in the open transaction."""
+def _apply_to_player(
+    connection, values: dict, reward_monster_id: int | None, xp: int, member_ids: list[int]
+) -> dict:
+    """Phase 1 work: the reward and the experience of the player and of the monsters that fought,
+    as the players role, in the open transaction. The monsters are matched on the owner too, so
+    an id that is not the player's changes nothing."""
     with connection.cursor(cursor_factory=RealDictCursor) as cursor:
         act_as(cursor, "players")  # from here on the database applies the players' own rights
         if reward_monster_id is not None:
@@ -59,6 +64,9 @@ def _apply_to_player(connection, values: dict, reward_monster_id: int | None, xp
         player = repository.increment(cursor, "players", values["player_id"], "xp", xp)
         if player is None:
             abort(404, f"no row {values['player_id']} in players")
+        player["monsters"] = repository.increment_owned(
+            cursor, "player_monsters", member_ids, values["player_id"], "xp", xp
+        )
         # A prepared transaction belongs to the role that prepares it, and only that role (or a
         # superuser) may finish it: go back to the login role so recovery can.
         cursor.execute("RESET ROLE")
@@ -86,16 +94,20 @@ def template_difficulty(template_id: int) -> int:
 
 
 def record_encounter(
-    values: dict, reward_monster_id: int | None, battle: dict | None = None
+    values: dict,
+    reward_monster_id: int | None,
+    battle: dict | None = None,
+    member_ids: list[int] | None = None,
 ) -> dict:
     """Save an encounter and apply its consequences to the player; return both rows.
 
     :param values: the encounter row (player, team, template, wild monster, outcome, details)
     :param reward_monster_id: the monster won, only allowed when the outcome is a win
+    :param member_ids: the player's monsters that fought: each earns the same experience as the player
     :param battle: `{"id", "turn", "state"}` of the interactive battle this result ends (it is
         closed in the same transaction as the encounter row, so a battle that is not open or has
         moved on makes the whole result fail and nothing is applied)
-    :return: `{"encounter": row, "player": {"id", "xp", "level"}}`
+    :return: `{"encounter": row, "player": {"id", "xp", "level", "monsters": [{"id", "xp", "level"}]}}`
     """
     outcome = values["outcome"]
     if outcome not in XP_BY_OUTCOME:
@@ -111,7 +123,7 @@ def record_encounter(
     with checkout("players") as players:
         players.tpc_begin(players.xid(0, GID_PREFIX + resolution_id, "db-manager"))
         try:
-            player = _apply_to_player(players, values, reward_monster_id, xp)
+            player = _apply_to_player(players, values, reward_monster_id, xp, member_ids or [])
             players.tpc_prepare()  # phase 1: the players' server promises it can commit
         except BaseException:
             players.tpc_rollback()

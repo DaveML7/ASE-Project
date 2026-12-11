@@ -121,8 +121,10 @@
       #player-section .row { margin-top: 1rem; }
       .xp-bar { height: 0.45rem; margin-top: 0.8rem; border-radius: 999px; background: var(--ink); overflow: hidden; }
       .xp-bar > span { display: block; height: 100%; background: var(--bone); }
-      .training { margin-top: 0.55rem; color: var(--muted); font-size: 0.92rem; }
-      .training.ready { color: var(--win); font-weight: 600; }
+      .xp-note { margin-top: 0.55rem; color: var(--muted); font-size: 0.92rem; }
+      .card-foot .xp-bar { margin-top: 0; min-width: 6rem; }
+      .xp-bar.grow { flex: 1 1 6rem; }
+      .ticket-levelup { margin-top: 0.3rem; color: var(--win); font-weight: 600; }
 
       /* encounter console */
       .console-controls { display: grid; gap: 0.8rem; grid-template-columns: 1fr; }
@@ -260,11 +262,11 @@
           <h1>Raise a team. Win the wild.</h1>
           <p>
             Collect monsters of five elements, put up to three of them in a team and send it into an
-            encounter. Win to earn experience and, sometimes, a monster you do not have yet. Every player
-            level gives a training point to make one of your monsters stronger.
+            encounter. Win to earn experience and, sometimes, a monster you do not have yet. The monsters
+            of your team earn the experience too and grow stronger on their own with every fight.
           </p>
           <div class="loop" aria-label="How the game works">
-            <span>Build a team</span><span>Start an encounter</span><span>Train your monsters</span><span>Grow your collection</span>
+            <span>Build a team</span><span>Start an encounter</span><span>Watch them level up</span><span>Grow your collection</span>
           </div>
         </div>
         <form id="auth-form" class="panel" novalidate>

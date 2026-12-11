@@ -46,7 +46,7 @@ game logic. The client is optional: everything can be done with `curl` (see the 
 | --- | --- | --- |
 | `gateway` | Forwards only the routes of an explicit table; checks the token, the revocation list and the rate limits; no business logic | yes, port 8443 |
 | `auth` | Registration, login, logout, password hashing, issuing user tokens (the only holder of the signing key) | no |
-| `players` | Profile, level and experience, the personal collection, the starter monsters (and the choice of the first), nicknames, training, friends | no |
+| `players` | Profile, level and experience, the personal collection, the starter monsters (and the choice of the first), nicknames, monster experience, friends | no |
 | `monsters` | The public catalogue and generated SVG artwork | no |
 | `teams` | Creating, changing, deleting and validating teams | no |
 | `encounters` | Encounter templates, the resolution of a fight, interactive battles and friendly duels | no |
@@ -105,10 +105,10 @@ each are in [backlog.md](backlog.md).
 | US-20 Result details | The stored snapshot: team, wild monster, score against threshold, XP, reward | `GET /encounters/{id}` |
 | US-23, US-24 History | `GET /history` (keyset pages, newest first, `Link` header) and `GET /history/{id}` | `services/history/app.py`, `dbmanager/operations/encounter_history.py` |
 | US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/operations/encounter_results.py`, `db/schema/*.sql`; `tests/integration/`, `concurrency_races.py` |
-| US-28 Simple interface | A static page: sign in and registration (first monster choice, errors under the fields), collection with training, teams to create, edit, check against the rules and delete, opponents with their wild monster, encounters, battle report with the team, history in pages of 5 or 10 with the details of each encounter | `frontend/` |
+| US-28 Simple interface | A static page: sign in and registration (first monster choice, errors under the fields), collection with each monster's experience, teams to create, edit, check against the rules and delete, opponents with their wild monster, encounters, battle report with the team, history in pages of 5 or 10 with the details of each encounter | `frontend/` |
 | US-04, US-08 (optional) | Avatar and faction via `PATCH /players/me` (the username is the login identifier and is immutable) | `services/players/app.py` |
 | US-07 (optional) Choose the first monster | `first_monster_id` at registration, one of the common monsters; the two others are the default starters | `services/players/player_creation.py` (`choose_starters`), `services/auth/account_registration.py` |
-| US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname) and `POST .../train` (a level for a training point, counted from the data under a lock) | `services/players/app.py`, `dbmanager/operations/monster_training.py` |
+| US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname); monsters level up on their own: the monsters of the team earn the XP of every encounter (`xp`, `level` in the collection and in `progress.monsters`) | `services/players/app.py`, `dbmanager/operations/encounter_results.py` |
 | US-21, US-22 (optional) Leave an encounter, choose actions | `POST /encounters/battles`, then `POST /encounters/battles/{id}/actions` with `attack`, `capture` or `flee`; the state is saved after every action | `services/encounters/battle_rules.py` (rules), `battle_flow.py` (flow), `dbmanager/operations/battle_operations.py` |
 | US-26 (optional) Friends | `/players/me/friends`: ask by username, accept, remove, cancel; visible only to the two sides | `services/players/friend_list.py`, `dbmanager/operations/friend_operations.py` |
 | US-27 (optional) Challenge a friend | `POST /encounters/duels`, `accept`, `decline`; the challenger's team stays hidden until the answer; no XP | `services/encounters/duel_rules.py`, `duel_flow.py`, `dbmanager/operations/duel_operations.py` |
@@ -235,7 +235,7 @@ what they are for. The layers inside a service are the same everywhere:
 The db-manager package is split in four sub-packages next to `access_policy.py` (the one place where
 permissions live): `routes/` (one blueprint per caller: `table_routes.py` generic CRUD, `batch_routes.py`,
 `team_routes.py`, `player_routes.py`, `encounter_routes.py`, `auth_routes.py`, and the error handlers),
-`operations/` (multi-step work in one transaction: teams, friends, training, battles, duels, the two-phase
+`operations/` (multi-step work in one transaction: teams, friends, battles, duels, the two-phase
 encounter result and its recovery, history pages, revocation cleanup), `storage/` (connection pools, generic
 row access, SQL building, validation, references) and `crypto/` (the encrypted columns).
 

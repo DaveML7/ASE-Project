@@ -68,12 +68,12 @@ TABLES: dict[str, Table] = {
     ),
     "player_monsters": _t(
         "players_data",
-        {"player_id", "monster_id", "nickname", "level", "source"},
+        {"player_id", "monster_id", "nickname", "source"},
         updatable={"nickname"},
-        incrementable={"level"},
-        returned_on_increment=("id", "player_id", "level"),
-        extra_filters={"acquired_at"},
-        integer_filters={"id", "monster_id", "level"},
+        incrementable={"xp"},
+        returned_on_increment=("id", "player_id", "xp", "level"),
+        extra_filters={"acquired_at", "level", "xp"},
+        integer_filters={"id", "monster_id", "level", "xp"},
     ),
     "battles": _t(
         "encounters_data",
@@ -162,8 +162,8 @@ DEDICATED_RIGHTS: dict[str, dict[str, set[str]]] = {
     "teams": {"team_slots": {"insert", "delete"}, "player_monsters": {"select"}},
     # Applying an encounter's result (reward, experience): the encounters service has no right
     # on these tables; its request runs the player's part as the players role.
-    # `players` increments the experience when an encounter ends; `player_monsters` levels up
-    # only through the training route (monster_training.py), which checks the training points.
+    # `players` increments the experience when an encounter ends, and so do the player's monsters
+    # that fought in it (encounter_results.py): nothing else can change an experience.
     "players": {"players": {"increment"}, "player_monsters": {"increment"}},
     # Written only by the encounter routes: a battle is opened, advanced and closed there (the
     # turn check makes parallel actions safe), a duel is settled there; neither is a generic write.
