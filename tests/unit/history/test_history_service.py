@@ -46,6 +46,7 @@ def test_history_skips_invalid_summary_fields_without_losing_the_row(history):
         "wild_monster": None,
         "reward": None,
         "template": None,
+        "xp_gained": 0,
     }
     assert response.json[1]["summary"]["team"] == []
     assert "details" not in response.json[0]

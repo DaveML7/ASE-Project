@@ -592,6 +592,7 @@ history: read-only view of a player's past encounters (US-23, US-24).
 | --- | --- | --- |
 | function | `_object(value)` | The value if it is a dict, else an empty dict. |
 | function | `_text(value)` | The value if it is a string, else None. |
+| function | `_whole(value)` | The value if it is a non-negative integer, else 0. |
 | function | `_public(encounter, details)` | The list view of an encounter: ids, outcome and a short summary of its snapshot. |
 | function | `_cursor(value)` | The `before` query parameter as an encounter id, or None if it cannot be one. |
 | route | `GET /history` | GET /history: the player's encounters, newest first, paged by a `Link: rel="next"` header. |
@@ -870,6 +871,8 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `drawCollection()` | Draw the player's own monsters, each with its experience. |
 | function | `loadCollection()` | Fetch and show the player's own monsters. |
 | function | `drawTeams()` | Draw the team list and the team choice of the encounter console (keeping the chosen team). |
+| function | `drawTeamSummary()` | Under the team choice of Play: who is in the chosen team, and a way to change it. |
+| function | `useTeam(team)` | Pick a team for the next fight and go to Play. |
 | function | `loadTeams()` | Fetch and show the teams with the names of their members. |
 | function | `drawTeamPicker()` | Draw the member checkboxes and the count of the team being built. |
 | function | `toggleTeamMember(id)` | Add a monster to the team being built, or take it out. |
@@ -880,7 +883,22 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `deleteTeam(team)` | Delete a team: the first click asks for confirmation on the same button, the second deletes. |
 | function | `refresh({ profile = false, collection = false, teams = false, history = false } = {})` | Reload only what an action can have changed (a request costs time, bandwidth and server work). |
 | function | `loadPlayer()` | Load everything a signed-in player sees, in parallel. |
+| function | `drawBattle()` | Show the open battle in place of the fight choice, or the choice when no battle is open. |
+| function | `loadCurrentBattle()` | The player's open battle, if there is one (after a reload, or when another start was refused). |
+| function | `startBattle()` | Open a battle with the chosen team and opponent. |
+| function | `playBattleAction(action)` | Play one action (attack, capture or flee). The answer is the battle after it, and carries `result` when the action ended it. |
 | function | `startEncounter()` | Ask the server to resolve an encounter, then show the battle report and refresh the progress. |
+
+#### `frontend/battle.js`
+
+The interactive battle: the wild monster and your team with their hit points, the three actions
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `describeTurn(entry, wildName)` | One turn of the log as a sentence a player can follow: what you did, then what the wild monster did. |
+| function | `renderBattleLog(log, wildName)` | The log as a list, newest turn first. |
+| function | `renderFighter({ name, level, hp, max_hp: maxHp }, kind)` | One fighter: name, level and a hit point bar. |
+| function | `renderBattle(battle, onAction, busy = false)` | The battle panel: `onAction(action)` plays one move; `busy` greys the buttons while it runs. |
 
 #### `frontend/history.js`
 
@@ -910,6 +928,7 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `el(tag, className, text)` | Turning data into DOM nodes. Text only: nothing from the server is ever parsed as HTML. |
+| function | `showTab(tab)` | Show one screen of the game; the page CSS hides the sections of the others. |
 | function | `showSections(signedIn)` | Show or hide the sections that need a signed-in player. |
 | function | `setStatMaxima(monsters)` | Remember the catalogue's largest value of each characteristic. |
 | function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. |
@@ -920,10 +939,12 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |
 | function | `renderOpponent(template)` | The chosen opponent: the template's story and difficulty, and the wild monster's plate. |
 | function | `teamLine(team)` | Who fought: the team members as they were in the encounter (a snapshot, kept even if the team changed later). |
-| function | `renderHistoryDetail(entry)` | The full record of a past encounter (US-24): team, opponent, figures, experience and reward. |
+| function | `renderHistoryDetail(entry)` | The full record of a past encounter (US-24): team, opponent, how it went, experience and reward. |
 | function | `renderHistoryEntry(entry, onDetails)` | One past encounter: number, outcome, opponent, when, team and reward; `onDetails` adds the button that opens its full record. |
-| function | `levelUps(monsters, team)` | One line for each monster of the team that gained a level in this fight. |
-| function | `renderResult(encounter)` | The battle report: your team's score against what the wild monster demands. |
+| function | `xpLines(progress, team, gained)` | What the encounter gave: the player's XP, then one line for each monster of the team. |
+| function | `verdictOf(outcome, resolution)` | The headline word of an outcome. |
+| function | `whyLine(verdict, details, resolution)` | One sentence that says why it ended like this. |
+| function | `renderResult(encounter)` | The report of one encounter, from a quick fight or a battle: who you met, what happened, the moves used, the experience of the player and of every monster, and the reward. |
 
 ## Other files
 

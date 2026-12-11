@@ -134,17 +134,25 @@
       /* the player and the teams on the side, the encounter and its history in the middle,
          the monsters below at full width */
       .dashboard { display: grid; gap: 1.25rem; grid-template-columns: 1fr; margin-top: 0.5rem; }
-      .side, .main { display: grid; gap: 1.25rem; align-content: start; min-width: 0; }
-      @media (min-width: 64rem) {
-        .dashboard { grid-template-columns: 23rem 1fr; align-items: start; }
-        .wide { grid-column: 1 / -1; }
-      }
+      .dashboard > * { min-width: 0; }
+
+      /* the sections of the game, one at a time: the page has data-tab while a player is signed in */
+      .page[data-tab="play"] [data-view]:not([data-view="play"]),
+      .page[data-tab="team"] [data-view]:not([data-view="team"]),
+      .page[data-tab="monsters"] [data-view]:not([data-view="monsters"]),
+      .page[data-tab="history"] [data-view]:not([data-view="history"]),
+      .page[data-tab="bestiary"] [data-view]:not([data-view="bestiary"]) { display: none; }
+      .tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.3rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--ink); }
+      .tabs button { flex: 1 1 6rem; border-color: transparent; background: transparent; color: var(--muted); }
+      .tabs button[aria-pressed="true"] { background: var(--panel-2); border-color: var(--line); color: var(--bone); box-shadow: inset 0 -3px 0 var(--bone); }
+      .tabs button:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+      .player-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.8rem; }
+      #profile { flex: 1 1 18rem; }
 
       /* trainer card */
       #profile .name { font-family: var(--display); font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
       #profile .meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; margin-top: 0.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
       .level { padding: 0.05rem 0.6rem; border-radius: 999px; background: var(--bone); color: var(--ink); font-weight: 700; }
-      #player-section .row { margin-top: 1rem; }
       .xp-bar { height: 0.45rem; margin-top: 0.8rem; border-radius: 999px; background: var(--ink); overflow: hidden; }
       .xp-bar > span { display: block; height: 100%; background: var(--bone); }
       .xp-note { margin-top: 0.55rem; color: var(--muted); font-size: 0.92rem; }
@@ -153,9 +161,43 @@
       .ticket-levelup { margin-top: 0.3rem; color: var(--win); font-weight: 600; }
 
       /* encounter console */
-      .console-controls { display: grid; gap: 0.8rem; grid-template-columns: 1fr; }
+      .console-controls { display: grid; gap: 0.8rem 1.2rem; grid-template-columns: 1fr; }
       .console-controls select { width: 100%; }
-      @media (min-width: 40rem) { .console-controls { grid-template-columns: 1fr 1.4fr auto; align-items: end; } }
+      @media (min-width: 40rem) { .console-controls { grid-template-columns: 1fr 1.4fr; align-items: start; } }
+      .team-summary { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.88rem; }
+      .team-summary .warn { color: #f1c75b; }
+      .team-summary button.link { display: inline; margin: 0 0 0 0.3rem; min-height: 0; padding: 0; border: 0; background: none; color: var(--water); text-decoration: underline; font-weight: 600; }
+      .console-actions { display: grid; gap: 1rem; margin-top: 1.2rem; }
+      .console-actions .hint { margin-top: 0.4rem; }
+      @media (min-width: 40rem) { .console-actions { grid-template-columns: 1fr 1fr; } }
+      .console-actions button { width: 100%; }
+
+      /* interactive battle */
+      .battle-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 1rem; }
+      .battle-head p { margin: 0; color: var(--muted); }
+      .battle-field { display: grid; gap: 1rem; margin-top: 1rem; }
+      @media (min-width: 46rem) { .battle-field { grid-template-columns: 1fr 1fr; } }
+      .fighter-box { padding: 0.8rem 0.9rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--ink); }
+      .fighter-box h3 { margin: 0 0 0.5rem; font-family: var(--display); font-size: 1rem; color: var(--muted); font-weight: 600; }
+      .fighter { display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 0.6rem; align-items: baseline; margin-top: 0.55rem; }
+      .fighter .name { font-weight: 700; }
+      .fighter .name small { color: var(--muted); font-weight: 500; }
+      .fighter .hp-text { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+      .fighter .hp { grid-column: 1 / -1; height: 0.6rem; border-radius: 999px; background: #0b141b; overflow: hidden; }
+      .fighter .hp > span { display: block; height: 100%; background: var(--win); transition: width 0.4s; }
+      .fighter.low .hp > span { background: #f1c75b; }
+      .fighter.down { opacity: 0.55; }
+      .fighter.down .hp > span { background: var(--loss); }
+      .fighter.wild .hp > span { background: var(--loss); }
+      .battle-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.1rem; }
+      .battle-actions button { flex: 1 1 8rem; }
+      .battle-note { margin: 0.6rem 0 0; color: var(--muted); font-size: 0.88rem; }
+      .battle-log { list-style: none; margin: 0.9rem 0 1rem; padding: 0; display: grid; gap: 0.3rem; }
+      .battle-log li { padding: 0.45rem 0.7rem; border-left: 3px solid var(--line); border-radius: 0.3rem; background: var(--ink); font-size: 0.92rem; }
+      .battle-log li.good { border-left-color: var(--win); }
+      .battle-log li.bad { border-left-color: var(--loss); }
+      .battle-log .turn { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 0.4rem; }
+      .log-title { margin: 1rem 0 0; font-size: 0.85rem; color: var(--muted); }
 
       /* battle report: the answer to an encounter */
       #result-section { border-radius: 0.9rem; padding: 1.25rem 1.35rem; background: linear-gradient(135deg, #1b2f3d, #0f1a23); border: 1px solid var(--line); border-left-width: 6px; }
@@ -165,6 +207,14 @@
       .ticket-head .verdict { font-family: var(--display); font-size: 2.2rem; font-weight: 700; line-height: 1; }
       .ticket-head .verdict.win { color: var(--win); }
       .ticket-head .verdict.loss { color: var(--loss); }
+      .ticket-head .verdict.fled { color: var(--muted); }
+      .ticket-head .verdict.captured { color: var(--water); }
+      #result-section.fled { border-left-color: var(--muted); }
+      #result-section.captured { border-left-color: var(--water); }
+      .ticket-why { margin: 0.9rem 0 0.4rem; font-weight: 600; }
+      .xp-lines { list-style: none; margin: 0.4rem 0 0.6rem; padding: 0; display: grid; gap: 0.2rem; }
+      .xp-lines li { color: var(--bone); font-variant-numeric: tabular-nums; }
+      .xp-lines li.up { color: var(--win); font-weight: 600; }
       .ticket-head .vs { color: var(--muted); }
       .bars { display: grid; gap: 0.7rem; margin: 1.1rem 0 0.9rem; }
       .bar-label { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -280,7 +330,7 @@
       </div>
     </header>
 
-    <div class="page">
+    <div class="page" id="page">
       <div id="status" class="notice" role="status" aria-live="polite"></div>
 
       <section id="auth-section" class="welcome">
@@ -324,83 +374,111 @@
       </section>
 
       <div class="dashboard">
-        <div class="side">
-          <section id="player-section" class="panel" hidden>
+        <section id="player-section" class="panel" hidden>
+          <div class="player-bar">
             <div id="profile"></div>
-            <div class="row"><button id="logout" type="button">Log out</button></div>
-          </section>
+            <button id="logout" type="button">Log out</button>
+          </div>
+        </section>
 
-          <section id="team-section" class="panel" hidden>
-            <div class="section-head">
-              <h2>Your teams</h2>
-              <button id="new-team" type="button" class="small">New team</button>
-            </div>
-            <form id="team-form" class="team-form" novalidate hidden>
-              <h3 id="team-form-title">New team</h3>
-              <div class="field">
-                <label class="label" for="team-name">Name</label>
-                <input id="team-name" maxlength="40" placeholder="Team" />
-              </div>
-              <fieldset>
-                <legend>Members <span id="team-count" class="count">0 of 3 chosen</span></legend>
-                <div id="team-picker" class="picker"></div>
-              </fieldset>
-              <p id="team-error" class="form-error" role="alert"></p>
-              <div class="row">
-                <button type="submit" id="save-team" class="primary">Create team</button>
-                <button type="button" id="cancel-team">Cancel</button>
-              </div>
-            </form>
-            <ul id="teams" class="team-list"></ul>
-          </section>
-        </div>
+        <nav id="tabs" class="tabs" aria-label="Game sections" hidden>
+          <button type="button" id="tab-play" data-tab="play" aria-pressed="true">Play</button>
+          <button type="button" id="tab-team" data-tab="team" aria-pressed="false">Teams</button>
+          <button type="button" id="tab-monsters" data-tab="monsters" aria-pressed="false">My monsters</button>
+          <button type="button" id="tab-history" data-tab="history" aria-pressed="false">History</button>
+          <button type="button" id="tab-bestiary" data-tab="bestiary" aria-pressed="false">All monsters</button>
+        </nav>
 
-        <div class="main">
-          <section id="encounter-section" class="panel" hidden>
-            <h2>Start an encounter</h2>
+        <section id="encounter-section" class="panel" data-view="play" hidden>
+          <div id="console">
+            <h2>Choose your fight</h2>
             <div class="console-controls">
               <div>
                 <label class="label" for="team-select">Your team</label>
                 <select id="team-select"></select>
+                <p id="team-summary" class="team-summary" aria-live="polite"></p>
               </div>
               <div>
                 <label class="label" for="encounter-select">Opponent</label>
                 <select id="encounter-select"></select>
               </div>
-              <button id="start-encounter" type="button" class="primary big">Start encounter</button>
             </div>
             <div id="opponent" class="opponent" aria-live="polite"></div>
-          </section>
-          <section id="result-section" hidden aria-live="polite">
-            <div id="encounter-result"></div>
-          </section>
-
-          <section id="history-section" class="panel" hidden>
-            <div class="section-head">
-              <h2>Encounter history</h2>
-              <label class="inline-label">
-                Per page
-                <select id="history-size">
-                  <option value="5" selected>5</option>
-                  <option value="10">10</option>
-                </select>
-              </label>
+            <div class="console-actions">
+              <div>
+                <button id="start-battle" type="button" class="primary big">Start a battle</button>
+                <p class="hint">Turn by turn: attack, try to capture the wild monster, or flee.</p>
+              </div>
+              <div>
+                <button id="start-encounter" type="button" class="big">Quick fight</button>
+                <p class="hint">The whole fight is settled at once. No capture.</p>
+              </div>
             </div>
-            <ul id="history" class="history-list"></ul>
-            <nav class="pager" aria-label="Encounter history pages">
-              <button id="newer-history" type="button" class="small" disabled>Newer</button>
-              <span id="history-page" aria-live="polite">Page 1</span>
-              <button id="older-history" type="button" class="small" disabled>Older</button>
-            </nav>
-          </section>
-        </div>
+          </div>
+          <div id="battle" hidden aria-live="polite"></div>
+        </section>
+        <section id="result-section" data-view="play" hidden aria-live="polite">
+          <div id="encounter-result"></div>
+        </section>
 
-        <section id="collection-section" class="wide" hidden>
-          <div class="section-head"><h2>Your monsters</h2></div>
+        <section id="team-section" class="panel" data-view="team" hidden>
+          <div class="section-head">
+            <h2>Your teams</h2>
+            <button id="new-team" type="button" class="small">New team</button>
+          </div>
+          <p class="hint">
+            A team is up to three of your monsters and fights as one. You can keep several teams: pick the one to
+            use in <b>Play</b>, press <b>Use in Play</b> here, or <b>Edit</b> a team to swap its members.
+          </p>
+          <form id="team-form" class="team-form" novalidate hidden>
+            <h3 id="team-form-title">New team</h3>
+            <div class="field">
+              <label class="label" for="team-name">Name</label>
+              <input id="team-name" maxlength="40" placeholder="Team" />
+            </div>
+            <fieldset>
+              <legend>Members <span id="team-count" class="count">0 of 3 chosen</span></legend>
+              <div id="team-picker" class="picker"></div>
+            </fieldset>
+            <p id="team-error" class="form-error" role="alert"></p>
+            <div class="row">
+              <button type="submit" id="save-team" class="primary">Create team</button>
+              <button type="button" id="cancel-team">Cancel</button>
+            </div>
+          </form>
+          <ul id="teams" class="team-list"></ul>
+        </section>
+
+        <section id="collection-section" data-view="monsters" hidden>
+          <div class="section-head"><h2>My monsters</h2></div>
+          <p class="hint">
+            Every monster of the team that fights earns the same XP as you and levels up by itself: a monster
+            left out of the team earns nothing. To get a new monster, win an encounter (sometimes it joins you) or
+            <b>capture</b> a wild one in a battle.
+          </p>
           <div id="collection" class="grid"></div>
         </section>
 
-        <section id="catalogue-section" class="wide">
+        <section id="history-section" class="panel" data-view="history" hidden>
+          <div class="section-head">
+            <h2>Encounter history</h2>
+            <label class="inline-label">
+              Per page
+              <select id="history-size">
+                <option value="5" selected>5</option>
+                <option value="10">10</option>
+              </select>
+            </label>
+          </div>
+          <ul id="history" class="history-list"></ul>
+          <nav class="pager" aria-label="Encounter history pages">
+            <button id="newer-history" type="button" class="small" disabled>Newer</button>
+            <span id="history-page" aria-live="polite">Page 1</span>
+            <button id="older-history" type="button" class="small" disabled>Older</button>
+          </nav>
+        </section>
+
+        <section id="catalogue-section" data-view="bestiary">
           <div class="section-head">
             <h2 id="catalogue-title">Monsters you can meet</h2>
             <div id="catalogue-filters" class="chips" role="group" aria-label="Filter by element">
@@ -421,6 +499,7 @@
     <script src="views.js"></script>
     <script src="history.js"></script>
     <script src="select.js"></script>
+    <script src="battle.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

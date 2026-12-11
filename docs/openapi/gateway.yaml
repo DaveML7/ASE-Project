@@ -1904,8 +1904,12 @@ components:
     HistorySummary:
       type: object
       description: The short form shown in the list.
-      required: [template, wild_monster, team, reward]
+      required: [template, wild_monster, team, reward, xp_gained]
       properties:
+        xp_gained:
+          type: integer
+          description: The experience the player (and each monster of the team) earned.
+          example: 20
         template:
           type: string
           nullable: true

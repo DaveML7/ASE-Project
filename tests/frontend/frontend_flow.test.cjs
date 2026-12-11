@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 // The page loads these scripts in this order; the tests evaluate them as one program.
-const source = ["api.js", "views.js", "history.js", "select.js", "app.js"]
+const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "app.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
   .join("\n");
 
@@ -78,7 +78,7 @@ const routes = (reward) => ({
 test("the first load fetches everything once and shows the game", async () => {
   const { element, requests, ready } = browser(routes(false));
   await ready();
-  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /history?limit=5", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
+  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /encounters/battles/current", "GET /history?limit=5", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
   assert.equal(element("auth-section").hidden, true);
   assert.equal(element("collection-section").hidden, false);
   assert.match(element("profile").textContent, /ash/);
@@ -176,7 +176,7 @@ test("deleting a team asks once more on the same button", async () => {
   const { context, element, requests, ready } = browser(data);
   await ready();
   requests.length = 0;
-  const deleteButton = () => element("teams").children[0].children[3].children[2];
+  const deleteButton = () => element("teams").children[0].children[3].children[3];
   assert.equal(deleteButton().textContent, "Delete");
   await deleteButton().handlers.click();
   assert.equal(requests.length, 0, "the first click only asks");
@@ -304,7 +304,7 @@ test("checking a team asks the server and shows its answer under the team", asyn
   const { element, requests, ready } = browser(data);
   await ready();
   requests.length = 0;
-  const check = element("teams").children[0].children[3].children[1];
+  const check = element("teams").children[0].children[3].children[2];
   assert.equal(check.textContent, "Check rules");
   await check.handlers.click();
   assert.deepEqual(requests, ["POST /teams/4/validate"]);
@@ -377,4 +377,103 @@ test("a 401 with a token sends the player back to the sign-in screen", async () 
   assert.equal(element("player-section").hidden, true, "the game screens are gone");
   assert.equal(element("auth-section").hidden, false, "the sign-in form is back");
   assert.match(element("status").textContent, /session has ended/);
+});
+
+// ---- the tabs, the interactive battle and the clear report
+
+const wild = { monster_id: 3, name: "Sproutle", element: "nature", rarity: "common", hp: 30, max_hp: 55, image_url: "/monsters/3/image" };
+const battle = (extra = {}) => ({
+  id: 8, status: "open", turn: 0, template: { id: 1, name: "Forest Ambush", difficulty: 1 }, wild_monster: wild,
+  team: [{ player_monster_id: 1, name: "M1", level: 1, hp: 30, max_hp: 45 }],
+  available_actions: ["attack", "capture", "flee"], log: [], encounter_id: null, ...extra,
+});
+const finished = (outcome, captured, log) => ({
+  ...battle({ status: "finished", available_actions: [] }),
+  result: {
+    id: 12, outcome,
+    details: { template: "Forest Ambush", difficulty: 1, wild_monster: wild, team: [{ player_monster_id: 1, name: "M1", level: 1 }], resolution: { mode: "battle", turns: 2, captured, log }, ...(captured ? { reward: { name: "Sproutle" } } : {}) },
+    progress: { xp_gained: outcome === "fled" ? 0 : 20, xp: 20, level: 1, monsters: [{ player_monster_id: 1, level_before: 1, level: 2, xp: 100 }] },
+  },
+});
+
+test("the page shows one screen at a time and the tabs switch between them", async () => {
+  const { context, element, ready } = browser(routes(false));
+  await ready();
+  assert.equal(element("page").dataset.tab, "play");
+  assert.equal(element("tabs").hidden, false);
+  await element("tab-team").handlers.click();
+  assert.equal(element("page").dataset.tab, "team");
+  assert.equal(element("tab-team").attributes["aria-pressed"], "true");
+  assert.equal(element("tab-play").attributes["aria-pressed"], "false");
+});
+
+test("the team summary names the members and warns about a team that is not full", async () => {
+  const data = { ...routes(false), "/teams": [{ id: 4, name: "A", member_ids: [1, 2, 3], max_size: 3 }, { id: 5, name: "Solo", member_ids: [1], max_size: 3 }] };
+  const { context, element, ready } = browser(data);
+  await ready();
+  element("team-select").value = "5";
+  vm.runInContext("drawTeamSummary()", context);
+  assert.match(element("team-summary").textContent, /Fighting with M1 \(level 1\)\./);
+  assert.match(element("team-summary").textContent, /Only 1 of 3 places filled/);
+  vm.runInContext("useTeam(cache.teams[0])", context);
+  assert.equal(element("team-select").value, "4");
+  assert.equal(element("page").dataset.tab, "play");
+});
+
+test("a battle opens with the chosen team and shows the actions and the hit points", async () => {
+  const data = { ...routes(false), "POST /encounters/battles": battle() };
+  const { context, element, bodies, ready } = browser(data);
+  await ready();
+  element("team-select").value = "4";
+  element("encounter-select").value = "1";
+  await vm.runInContext("startBattle()", context);
+  assert.deepEqual(bodies["POST /encounters/battles"], { team_id: 4, template_id: 1 });
+  assert.equal(element("battle").hidden, false);
+  assert.equal(element("console").hidden, true, "the fight choice gives way to the battle");
+  assert.match(element("battle").textContent, /Try to capture/);
+  assert.match(element("battle").textContent, /30\/55 HP/);
+});
+
+test("an action that ends the battle shows who you faced, the moves and the XP of each monster", async () => {
+  const log = [{ turn: 1, action: "attack", damage: 12, wild_strike: { target: "M1", damage: 7, fainted: false } }, { turn: 2, action: "capture", chance: 0.4, success: true }];
+  const data = { ...routes(false), "/encounters/battles/current": battle(), "POST /encounters/battles/8/actions": finished("win", true, log) };
+  const { context, element, bodies, requests, ready } = browser(data);
+  await ready();
+  assert.equal(element("battle").hidden, false, "an open battle is resumed after a reload");
+  requests.length = 0;
+  await vm.runInContext("playBattleAction('capture')", context);
+  assert.deepEqual(bodies["POST /encounters/battles/8/actions"], { action: "capture" });
+  const text = element("encounter-result").textContent;
+  assert.match(text, /Captured/);
+  assert.match(text, /against Sproutle/);
+  assert.match(text, /Your team attacked Sproutle for 12 damage\. Sproutle hit M1 for 7/);
+  assert.match(text, /You captured Sproutle \(40% chance\)/);
+  assert.match(text, /M1: \+20 XP \(100 in total\), reached level 2/);
+  assert.match(text, /Sproutle joined your collection/);
+  assert.equal(element("battle").hidden, true);
+  assert.ok(requests.includes("GET /players/me/monsters") && requests.includes("GET /history?limit=5"));
+});
+
+test("a battle that cannot capture says why, and fleeing reports no XP", async () => {
+  const data = { ...routes(false), "/encounters/battles/current": battle({ available_actions: ["attack", "flee"] }), "POST /encounters/battles/8/actions": finished("fled", false, [{ turn: 1, action: "flee", success: true }]) };
+  const { context, element, ready } = browser(data);
+  await ready();
+  assert.match(element("battle").textContent, /already own Sproutle/);
+  assert.doesNotMatch(element("battle").textContent, /Try to capture/);
+  await vm.runInContext("playBattleAction('flee')", context);
+  assert.match(element("encounter-result").textContent, /Escaped/);
+  assert.match(element("encounter-result").textContent, /No XP/);
+});
+
+test("a lost quick fight says against whom and why", async () => {
+  const lost = { ...encounter(false), outcome: "loss", details: { ...encounter(false).details, template: "Forest", difficulty: 1, wild_monster: { name: "Sproutle", element: "nature" }, team: [{ player_monster_id: 1, name: "M1" }], resolution: { score: 15.87, threshold: 39.5, team_power: 14, element_advantage: 0 } }, progress: { xp_gained: 5, xp: 5, level: 1, monsters: [{ player_monster_id: 1, level_before: 1, level: 1, xp: 5 }] } };
+  const { context, element, ready } = browser({ ...routes(false), "POST /encounters": lost });
+  await ready();
+  element("team-select").value = "4";
+  await vm.runInContext("startEncounter()", context);
+  const text = element("encounter-result").textContent;
+  assert.match(text, /Defeat/);
+  assert.match(text, /against Sproutle/);
+  assert.match(text, /score 15\.87 was below the 39\.5 needed/);
+  assert.match(text, /M1: \+5 XP/);
 });

@@ -189,12 +189,12 @@ Stop it with `docker rm -f monster-tamers-frontend`.
 Without Docker any static file server works the same way, for example
 `python3 -m http.server 8000 -d frontend` (the gateway already allows the origin `http://localhost:8000`).
 
-What the page offers: log in or create an account (choosing the first monster); build teams
-from your own monsters, edit or delete them and ask the server whether a team follows the rules;
-see each opponent's difficulty and wild monster before starting; start an encounter and read the
-battle report (team, score, threshold, XP, reward); watch the monsters of the team gain experience and
-level up by themselves; browse the history 5 or 10 encounters at a time with Newer/Older and open
-the full record of any past encounter. The drop-down menus are drawn by `frontend/select.js` over the native `<select>` (keyboard, screen readers and forms keep working). The page holds no game rule: levels, thresholds and team
+What the page offers, in five tabs after signing in (account creation lets you choose the first monster):
+**Play** (pick a team and an opponent, then a *battle* played turn by turn with Attack, Try to capture and Flee,
+or a *quick fight* settled at once; the report says against whom, why you won or lost, the moves used, the XP of
+you and of each monster, level-ups and the reward), **Teams** (create, edit, delete, check against the rules,
+*Use in Play*), **My monsters** (level and XP bar of each), **History** (5 or 10 encounters per page with the
+full record, moves included) and **All monsters** (the catalogue). An open battle is resumed after a reload. The drop-down menus are drawn by `frontend/select.js` over the native `<select>` (keyboard, screen readers and forms keep working). The page holds no game rule: levels, thresholds and team
 validity all come from the API. Mistakes are explained where they happen: under
 the field (username rules, password length, a taken username), in the form (wrong credentials,
 a team the rules refuse) or in the notice at the top (no connection, too many requests).

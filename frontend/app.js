@@ -1,5 +1,5 @@
 // Minimal Monster Tamers client. No game logic here: every rule lives in the backend.
-// Scripts, in loading order: api.js, views.js, history.js, app.js.
+// Scripts, in loading order: api.js, views.js, history.js, select.js, battle.js, app.js.
 
 // ---- signing in: the same rules as the auth service, checked here first to answer at once
 const USERNAME_RULE = /^[A-Za-z0-9_]{3,20}$/;
@@ -85,6 +85,8 @@ async function logout() {
   }
   state.token = "";
   sessionStorage.removeItem("token");
+  currentBattle = null;
+  drawBattle();
   clearHistory();
   closeTeamForm();
   showSections(false);
@@ -97,6 +99,8 @@ async function logout() {
 // A request answered 401 with a token: the login is over. Leave the game screens at once, so
 // nobody keeps playing on a page that can no longer save anything.
 function onSessionEnded() {
+  currentBattle = null;
+  drawBattle();
   clearHistory();
   closeTeamForm();
   showSections(false);
@@ -199,6 +203,7 @@ const teamChecks = new Map(); // team id -> the server's answer to "does it foll
 // Draw the team list and the team choice of the encounter console (keeping the chosen team).
 function drawTeams() {
   const actions = (team) => ({
+    onUse: useTeam,
     onEdit: openTeamForm,
     onDelete: deleteTeam,
     onCheck: checkTeam,
@@ -217,6 +222,39 @@ function drawTeams() {
       : [new Option("No team yet: create one first", "")]),
   );
   if (cache.teams.some((team) => String(team.id) === chosen)) $("team-select").value = chosen;
+  drawTeamSummary();
+}
+
+// Under the team choice of Play: who is in the chosen team, and a way to change it.
+function drawTeamSummary() {
+  const team = cache.teams.find((t) => String(t.id) === $("team-select").value);
+  const box = $("team-summary");
+  const change = el("button", "link", team ? "Change team" : "Create a team");
+  change.type = "button";
+  change.addEventListener("click", () => {
+    showTab("team");
+    if (!team) openTeamForm();
+  });
+  if (!team) {
+    box.replaceChildren("You need a team to fight.", change);
+    return;
+  }
+  const names = new Map(cache.collection.map((m) => [m.player_monster_id, `${m.nickname || m.name} (level ${m.level ?? 1})`]));
+  const members = team.member_ids.map((id) => names.get(id) || `#${id}`).join(", ");
+  const warning =
+    team.member_ids.length < TEAM_MAX
+      ? el("span", "warn", ` Only ${team.member_ids.length} of ${TEAM_MAX} places filled: a full team is much stronger.`)
+      : "";
+  box.replaceChildren(`Fighting with ${members}.`, warning, change);
+}
+
+// Pick a team for the next fight and go to Play.
+function useTeam(team) {
+  $("team-select").value = String(team.id);
+  $("team-select").dispatchEvent?.(new Event("change"));
+  drawTeamSummary();
+  status(`${team.name} will fight your next encounter.`, false);
+  showTab("play");
 }
 
 // Fetch and show the teams with the names of their members.
@@ -347,12 +385,79 @@ async function loadPlayer() {
   if (!state.token) return;
   try {
     // Teams show their members' names: draw them once the collection is known.
-    await Promise.all([loadStatic(), loadProfile(), loadCollection().then(loadTeams), loadHistory()]);
+    await Promise.all([loadStatic(), loadProfile(), loadCollection().then(loadTeams), loadHistory(), loadCurrentBattle()]);
     drawCollection();
     showSections(true);
   } catch (error) {
     status(error.message);
     if (!state.token) logout();
+  }
+}
+
+// ---- interactive battle: open one, play it action by action, resume it after a reload
+let currentBattle = null;
+let battleBusy = false;
+
+// Show the open battle in place of the fight choice, or the choice when no battle is open.
+function drawBattle() {
+  const open = Boolean(currentBattle && currentBattle.status === "open");
+  $("console").hidden = open;
+  $("battle").hidden = !open;
+  if (open) $("battle").replaceChildren(...renderBattle(currentBattle, playBattleAction, battleBusy));
+  else $("battle").replaceChildren();
+}
+
+// The player's open battle, if there is one (after a reload, or when another start was refused).
+async function loadCurrentBattle() {
+  try {
+    const battle = await api("/encounters/battles/current");
+    currentBattle = battle && battle.status === "open" ? battle : null;
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    currentBattle = null;
+  }
+  drawBattle();
+}
+
+// Open a battle with the chosen team and opponent.
+async function startBattle() {
+  try {
+    const teamId = Number($("team-select").value);
+    const templateId = Number($("encounter-select").value);
+    if (!teamId) {
+      status("A battle needs a team. Create one in \"Teams\", then start again.");
+      return;
+    }
+    notify("");
+    $("result-section").hidden = true;
+    currentBattle = await api("/encounters/battles", { method: "POST", body: { team_id: teamId, template_id: templateId } });
+    drawBattle();
+  } catch (error) {
+    status(error.message);
+    if (error.status === 409) await loadCurrentBattle().catch(() => {});
+  }
+}
+
+// Play one action (attack, capture or flee). The answer is the battle after it, and carries
+// `result` when the action ended it.
+async function playBattleAction(action) {
+  if (!currentBattle || battleBusy) return;
+  battleBusy = true;
+  drawBattle();
+  try {
+    const done = await api(`/encounters/battles/${currentBattle.id}/actions`, { method: "POST", body: { action } });
+    currentBattle = done;
+    battleBusy = false;
+    drawBattle();
+    if (done.status !== "open" && done.result) {
+      renderResult(done.result);
+      await refresh({ profile: true, history: true, collection: true, teams: true });
+    }
+  } catch (error) {
+    battleBusy = false;
+    status(error.message);
+    if (error.status === 409) await loadCurrentBattle().catch(() => {}); // the battle moved on: reload it
+    else drawBattle();
   }
 }
 
@@ -403,6 +508,9 @@ $("team-form").addEventListener("submit", (event) => {
   once("save-team", saveTeam)();
 });
 $("start-encounter").addEventListener("click", once("start-encounter", startEncounter));
+$("start-battle").addEventListener("click", once("start-battle", startBattle));
+$("team-select").addEventListener("change", drawTeamSummary);
+for (const name of TABS) $(`tab-${name}`).addEventListener("click", () => showTab(name));
 $("encounter-select").addEventListener("change", drawOpponent);
 $("history-size").addEventListener("change", (event) => {
   once("history-size", () => setHistoryLimit(Number(event.target.value)))();

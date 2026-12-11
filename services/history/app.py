@@ -17,6 +17,11 @@ def _text(value):
     return value if isinstance(value, str) else None
 
 
+def _whole(value):
+    """The value if it is a non-negative integer, else 0."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
 def _public(encounter: dict, details: dict) -> dict:
     """The list view of an encounter: ids, outcome and a short summary of its snapshot."""
     team = details.get("team")
@@ -33,6 +38,7 @@ def _public(encounter: dict, details: dict) -> dict:
             "wild_monster": _text(_object(details.get("wild_monster")).get("name")),
             "team": [name for name in names if name is not None],
             "reward": _text(_object(details.get("reward")).get("name")),
+            "xp_gained": _whole(details.get("xp_gained")),
         },
         "created_at": encounter["created_at"],
     }

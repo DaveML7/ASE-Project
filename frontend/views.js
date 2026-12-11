@@ -8,11 +8,25 @@ function el(tag, className, text) {
 
 // The catalogue is public: it stays on the page when nobody is signed in.
 const PLAYER_SECTIONS = ["player", "team", "encounter", "collection", "history"];
+// The screens a signed-in player moves between (the tab buttons are `tab-<name>`).
+const TABS = ["play", "team", "monsters", "history", "bestiary"];
+let currentTab = "play";
+
+// Show one screen of the game; the page CSS hides the sections of the others.
+function showTab(tab) {
+  currentTab = TABS.includes(tab) ? tab : "play";
+  $("page").dataset.tab = currentTab;
+  for (const name of TABS) $(`tab-${name}`).setAttribute?.("aria-pressed", String(name === currentTab));
+}
+
 // Show or hide the sections that need a signed-in player.
 const showSections = (signedIn) => {
   for (const id of PLAYER_SECTIONS) $(`${id}-section`).hidden = !signedIn;
   $("auth-section").hidden = signedIn;
   $("catalogue-section").hidden = false;
+  $("tabs").hidden = !signedIn;
+  if (signedIn) showTab(currentTab);
+  else delete $("page").dataset.tab; // signed out: the pitch and the bestiary, no tabs
   $("catalogue-title").textContent = signedIn ? "Every monster in the game" : "Monsters you can meet";
 };
 
@@ -117,6 +131,9 @@ function renderTeam(team, collection, actions) {
   );
   if (actions) {
     const buttons = el("div", "team-actions");
+    const use = el("button", "small primary", "Use in Play");
+    use.type = "button";
+    use.addEventListener("click", () => actions.onUse(team));
     const edit = el("button", "small", "Edit");
     edit.type = "button";
     edit.addEventListener("click", () => actions.onEdit(team));
@@ -126,7 +143,7 @@ function renderTeam(team, collection, actions) {
     const remove = el("button", "small danger", actions.confirming ? "Confirm delete" : "Delete");
     remove.type = "button";
     remove.addEventListener("click", () => actions.onDelete(team, remove));
-    buttons.append(edit, check, remove);
+    buttons.append(use, edit, check, remove);
     row.append(buttons);
     if (actions.check) {
       const { valid, violations } = actions.check;
@@ -179,18 +196,28 @@ function teamLine(team) {
   return `Your team: ${members || "none"}.`;
 }
 
-// The full record of a past encounter (US-24): team, opponent, figures, experience and reward.
+// The full record of a past encounter (US-24): team, opponent, how it went, experience and reward.
 function renderHistoryDetail(entry) {
   const { details } = entry;
   const wild = details.wild_monster;
-  const { score, threshold, team_power: power, element_advantage: advantage } = details.resolution;
+  const resolution = details.resolution || {};
   const box = el("div", "history-more");
   box.append(
     el("p", "", `${details.template}, difficulty ${details.difficulty}, against ${wild.name} (${wild.element}, hp ${wild.hp}, defence ${wild.defence}).`),
     el("p", "", teamLine(details.team)),
-    el("p", "", `Team power ${power}, element advantage ${Math.round((advantage ?? 0) * 100)}%: score ${score} against ${threshold} needed.`),
-    el("p", "", `+${details.xp_gained ?? 0} XP. Reward: ${details.reward?.name ?? "none"}.`),
   );
+  if (resolution.mode === "battle") {
+    box.append(
+      el("p", "", `A battle of ${resolution.turns} turn${resolution.turns === 1 ? "" : "s"}${resolution.captured ? `: you captured ${wild.name}` : ""}.`),
+      renderBattleLog(resolution.log || [], wild.name),
+    );
+  } else {
+    const { score, threshold, team_power: power, element_advantage: advantage } = resolution;
+    box.append(
+      el("p", "", `Team power ${power}, element advantage ${Math.round((advantage ?? 0) * 100)}%: score ${score} against ${threshold} needed.`),
+    );
+  }
+  box.append(el("p", "", `+${details.xp_gained ?? 0} XP for you and for each monster of the team. Reward: ${details.reward?.name ?? "none"}.`));
   return box;
 }
 
@@ -207,7 +234,7 @@ function renderHistoryEntry(entry, onDetails) {
     el("span", "outcome", OUTCOME_WORDS[entry.outcome] || entry.outcome),
     el("span", "opponent", ` against ${wild || "an unknown monster"}`),
     el("span", "history-when", when && !Number.isNaN(when.getTime()) ? when.toLocaleString() : ""),
-    el("span", "history-detail", `Team: ${team.join(", ") || "none"}. Reward: ${reward || "none"}.`),
+    el("span", "history-detail", `Team: ${team.join(", ") || "none"}. +${entry.summary.xp_gained ?? 0} XP. Reward: ${reward || "none"}.`),
   );
   if (onDetails) {
     const more = el("button", "small link", "Details");
@@ -219,56 +246,111 @@ function renderHistoryEntry(entry, onDetails) {
   return row;
 }
 
-// One line for each monster of the team that gained a level in this fight.
-function levelUps(monsters, team) {
+// What the encounter gave: the player's XP, then one line for each monster of the team.
+function xpLines(progress, team, gained) {
   const names = new Map(team.map((member) => [member.player_monster_id, member.name]));
-  return monsters
-    .filter((m) => m.level > m.level_before)
-    .map((m) => el("p", "ticket-levelup", `${names.get(m.player_monster_id) ?? "A monster"} reached level ${m.level}.`));
+  const lines = [
+    el("p", "ticket-foot", gained ? `You earned ${gained} XP and are now level ${progress.level}.` : "No XP for this one."),
+  ];
+  if (!gained) return lines;
+  const list = el("ul", "xp-lines");
+  for (const m of progress.monsters || []) {
+    const up = m.level > m.level_before;
+    const name = names.get(m.player_monster_id) ?? "A monster";
+    list.append(el("li", up ? "up" : "", `${name}: +${gained} XP (${m.xp} in total)${up ? `, reached level ${m.level}!` : ""}`));
+  }
+  lines.push(list);
+  return lines;
 }
 
-// The battle report: your team's score against what the wild monster demands.
+// The headline word of an outcome.
+function verdictOf(outcome, resolution) {
+  if (outcome === "win") return resolution.captured ? "captured" : "win";
+  return outcome; // loss or fled
+}
+const VERDICT_WORDS = { win: "Victory", captured: "Captured", loss: "Defeat", fled: "Escaped" };
+
+// One sentence that says why it ended like this.
+function whyLine(verdict, details, resolution) {
+  const wild = details.wild_monster.name;
+  if (resolution.mode === "battle") {
+    const turns = `${resolution.turns} turn${resolution.turns === 1 ? "" : "s"}`;
+    if (verdict === "captured") return `You captured ${wild} in ${turns}.`;
+    if (verdict === "win") return `You wore ${wild} down in ${turns}.`;
+    if (verdict === "fled") return `You fled from ${wild} after ${turns}.`;
+    return `${wild} knocked out all your monsters in ${turns}.`;
+  }
+  const { score, threshold } = resolution;
+  return verdict === "win"
+    ? `Your score ${score} beat the ${threshold} needed.`
+    : `Your score ${score} was below the ${threshold} needed to beat ${wild}.`;
+}
+
+// The report of one encounter, from a quick fight or a battle: who you met, what happened,
+// the moves used, the experience of the player and of every monster, and the reward.
 function renderResult(encounter) {
   const { outcome, details, progress } = encounter;
-  const { score, threshold, team_power: teamPower } = details.resolution;
-  const peak = Math.max(score, threshold, teamPower, 1);
-  const won = outcome === "win";
+  const resolution = details.resolution;
+  const verdict = verdictOf(outcome, resolution);
+  const battle = resolution.mode === "battle";
 
   const head = el("div", "ticket-head");
   head.append(
-    el("span", `verdict ${outcome}`, won ? "Victory" : "Defeat"),
-    el("span", "vs", `against ${details.wild_monster.name}`),
+    el("span", `verdict ${verdict}`, VERDICT_WORDS[verdict] ?? outcome),
+    el("span", "vs", `against ${details.wild_monster.name} (${details.wild_monster.element}), ${details.template}, difficulty ${details.difficulty}`),
   );
+  const parts = [head, el("p", "ticket-why", whyLine(verdict, details, resolution))];
 
   const fills = [];
-  const bar = (label, value, className) => {
-    const line = el("div", "bar-label");
-    line.append(el("span", "", label), el("span", "", String(value)));
-    const track = el("div", `bar ${className}`);
-    const fill = el("span");
-    fill.style.width = "0%";
-    fills.push([fill, `${Math.round((value / peak) * 100)}%`]);
-    track.append(fill);
-    const wrap = el("div");
-    wrap.append(line, track);
-    return wrap;
-  };
-  const bars = el("div", "bars");
-  bars.append(
-    bar("Your score", score, won ? "score" : "score lost"),
-    bar("Needed to win", threshold, "threshold"),
-  );
+  if (!battle) {
+    const { score, threshold, team_power: teamPower } = resolution;
+    const peak = Math.max(score, threshold, teamPower, 1);
+    const bar = (label, value, className) => {
+      const line = el("div", "bar-label");
+      line.append(el("span", "", label), el("span", "", String(value)));
+      const track = el("div", `bar ${className}`);
+      const fill = el("span");
+      fill.style.width = "0%";
+      fills.push([fill, `${Math.round((value / peak) * 100)}%`]);
+      track.append(fill);
+      const wrap = el("div");
+      wrap.append(line, track);
+      return wrap;
+    };
+    const bars = el("div", "bars");
+    bars.append(bar("Your score", score, verdict === "win" ? "score" : "score lost"), bar("Needed to win", threshold, "threshold"));
+    const advantage = Math.round((resolution.element_advantage ?? 0) * 100);
+    parts.push(bars, el("p", "ticket-team", `${teamLine(details.team || [])} Team power ${teamPower}, element advantage ${advantage}%.`));
+  } else {
+    parts.push(el("p", "ticket-team", teamLine(details.team || [])));
+    if ((resolution.log || []).length) {
+      parts.push(el("p", "log-title", "Moves"), renderBattleLog(resolution.log, details.wild_monster.name));
+    }
+  }
 
-  const reward = details.reward ? `New monster: ${details.reward.name}.` : "No new monster this time.";
-  const foot = el("p", "ticket-foot", `+${progress.xp_gained} XP, now level ${progress.level}. ${reward}`);
-  const grown = levelUps(progress.monsters || [], details.team || []);
-  const advantage = Math.round((details.resolution.element_advantage ?? 0) * 100);
-  const who = el("p", "ticket-team", `${teamLine(details.team || [])} Team power ${teamPower}, element advantage ${advantage}%.`);
-  const advice = won
-    ? []
-    : [el("p", "ticket-advice", "To raise your score, put three monsters in the team (every member adds its attack), use stronger ones or pick an easier opponent. Your monsters grow with every fight.")];
-  $("encounter-result").replaceChildren(head, bars, who, foot, ...grown, ...advice);
-  $("result-section").className = won ? "win" : "loss";
+  parts.push(...xpLines(progress, details.team || [], progress.xp_gained));
+  parts.push(
+    el(
+      "p",
+      "ticket-foot",
+      details.reward
+        ? verdict === "captured" ? `${details.reward.name} joined your collection.` : `New monster: ${details.reward.name}.`
+        : "No new monster this time.",
+    ),
+  );
+  if (verdict === "loss") {
+    parts.push(
+      el(
+        "p",
+        "ticket-advice",
+        battle
+          ? "Next time: put three monsters in the team, capture or flee before they all faint, or pick an easier opponent."
+          : "To raise your score, put three monsters in the team (every member adds its attack), use stronger ones or pick an easier opponent. Your monsters grow with every fight.",
+      ),
+    );
+  }
+  $("encounter-result").replaceChildren(...parts);
+  $("result-section").className = verdict;
   $("result-section").hidden = false;
   // The bars grow from zero once the report is on screen (no animation if motion is reduced,
   // see the CSS); without a browser frame clock the final width is set at once.
