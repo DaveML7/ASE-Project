@@ -189,7 +189,7 @@ function renderTeamPicker(collection, chosen, max, onToggle) {
 // The chosen opponent: the template's story and difficulty, and the wild monster's plate.
 function renderOpponent(template) {
   const intro = el("p", "opponent-intro");
-  intro.append(el("b", "", `${template.name}, difficulty ${template.difficulty} of 10. `), template.description || "");
+  intro.append(el("b", "", `${template.name}, difficulty ${template.difficulty} of ${MAX_DIFFICULTY}. `), template.description || "");
   return template.wild_monster ? [intro, renderMonster(template.wild_monster)] : [intro];
 }
 

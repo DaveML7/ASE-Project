@@ -1,6 +1,9 @@
 // Talking to the API gateway: the one place that knows the base URL, the token and the timeouts.
 const API_BASE = "https://localhost:8443/api/v1";
-const state = { token: sessionStorage.getItem("token") || "" };
+// The game has ten difficulties (the encounters schema allows 1 to 10) and a login lasts 30 minutes
+// until the server says otherwise (`expires_in` of the login answer).
+const MAX_DIFFICULTY = 10;
+const state = { token: sessionStorage.getItem("token") || "", loginSeconds: 1800 };
 
 const $ = (id) => document.getElementById(id);
 
@@ -90,7 +93,7 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
 function explain(code, serverMessage, retryAfter) {
   const wait = Number(retryAfter) > 0 ? `${Number(retryAfter)} seconds` : "a moment";
   if (code === 429) return `Too many requests in a short time. Wait ${wait}, then try again.`;
-  if (code === 401) return "Your session has ended: a login lasts 30 minutes. Log in again to continue, your progress is saved.";
+  if (code === 401) return `Your session has ended: a login lasts ${Math.round(state.loginSeconds / 60)} minutes. Log in again to continue, your progress is saved.`;
   if (code === 503) return `Part of the game is restarting. Try again in ${wait}.`;
   if (code >= 500) return `The game server could not finish this (HTTP ${code}). Try again in ${wait}.`;
   if (!serverMessage) return `The request was refused (HTTP ${code}).`;

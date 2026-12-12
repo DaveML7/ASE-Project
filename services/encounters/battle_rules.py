@@ -12,11 +12,11 @@ and then the wild monster strikes back (unless the action ended the battle):
   player already owns that monster.
 * `flee`: succeeds with a 50% chance and ends the battle as `fled` (no experience, no reward).
 
-The wild monster hits the first member still standing: attack x (1 + 25% per difficulty step
-above 1) x a roll, minus half the member's defence, at least 1. A member at 0 hp is out; with
-every member out the battle is lost. Hit points: a member's catalogue value raised 10% per level;
-the wild monster's catalogue value raised 100% per difficulty step above 1 (x5 at difficulty 5),
-so the hard templates take several turns and a weak team is beaten before it wins.
+The wild monster hits the first member still standing: its attack (the catalogue value times
+the attack factor of WILD_SCALE) x a roll, minus half the member's defence, at least 1. A member at
+0 hp is out; with every member out the battle is lost. Hit points: the wild monster's catalogue
+value times the hit-point factor of WILD_SCALE for the difficulty (a table calibrated by simulation,
+so the hard templates take several turns and a weak team is beaten before it wins).
 
 Documented in docs/game-rules.md.
 """

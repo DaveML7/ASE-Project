@@ -59,6 +59,7 @@ async function login(register = authMode === "register") {
     clearHistory();
     state.token = data.access_token;
     sessionStorage.setItem("token", state.token);
+    state.loginSeconds = data.expires_in || state.loginSeconds;
     startSessionClock(data.expires_in);
     $("password").value = "";
     status(register ? `Account created. Welcome, ${username}.` : `Logged in as ${username}.`, false);
@@ -161,7 +162,7 @@ async function loadStatic() {
   $("encounter-select").replaceChildren(
     ...templates.map((e) =>
       withData(
-        new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of 10`, e.id),
+        new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of ${MAX_DIFFICULTY}`, e.id),
         {
           title: e.name,
           element: e.wild_monster?.element,

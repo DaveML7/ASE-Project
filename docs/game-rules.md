@@ -95,8 +95,8 @@ rates below (the three starters Cinderpup, Flameox and Pyrelisk, all fire, a tea
 | Battle, level 10 | 100% | 100% | 100% | 100% | 100% | 100% | 91% | 95% | 62% | 52% |
 
 Reading the table: each template asks for about one more level than the previous one, so the ladder is a
-real progression: the starters at level 1 win difficulty 1-3 and lose the hard ones; difficulty 5 is a coin
-flip at level 3, difficulty 8 at level 7, difficulty 10 still only 57% at the maximum level 10 with the
+real progression: the starters at level 1 win difficulty 1-3 and lose the hard ones; difficulty 7 is about
+42% at level 5, difficulty 8 about 53% at level 7, difficulty 10 still only 57% at the maximum level 10 with the
 starters (a better collection wins more). A single monster never wins alone at level 1. A battle of plain
 attacks lasts 4-7 turns, so capturing (and the choice between attacking, capturing and fleeing) is a real
 tactical decision. The two modes are calibrated on the same expected strength; in a battle the level raises

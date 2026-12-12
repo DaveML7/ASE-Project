@@ -55,8 +55,8 @@ function enhanceSelect(select) {
     if (level) {
       const pips = document.createElement("span");
       pips.className = "dropdown-pips";
-      pips.setAttribute("aria-label", `difficulty ${level} of 10`);
-      for (let i = 1; i <= 10; i += 1) {
+      pips.setAttribute("aria-label", `difficulty ${level} of ${MAX_DIFFICULTY}`);
+      for (let i = 1; i <= MAX_DIFFICULTY; i += 1) {
         const pip = document.createElement("b");
         if (i <= Number(level)) pip.className = "on";
         pips.append(pip);
