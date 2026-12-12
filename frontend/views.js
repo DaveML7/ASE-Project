@@ -98,15 +98,11 @@ function monsterXp(monster) {
   return foot;
 }
 
-// The player's card: name, level and progress to the next level.
+// The trainer chip of the top bar: initial, name, level and the progress to the next level.
 function renderProfile(profile) {
-  const name = el("div", "name", profile.username);
-  const meta = el("p", "meta");
-  meta.append(
-    el("span", "level", `Level ${profile.level}`),
-    el("span", "", `${profile.xp} XP`),
-    el("span", "", `${profile.monsters_owned} monsters`),
-  );
+  const avatar = el("span", "avatar", (profile.username || "?").charAt(0).toUpperCase());
+  const name = el("span", "name", profile.username);
+  const level = el("span", "level", `Lv ${profile.level}`);
   // The server says where the current level started and where the next one begins.
   const start = profile.level_start_xp ?? 0;
   const next = profile.next_level_xp ?? profile.xp + 1;
@@ -114,11 +110,15 @@ function renderProfile(profile) {
   const progress = el("div", "xp-bar");
   progress.setAttribute?.("role", "img");
   progress.setAttribute?.("aria-label", `${toNext} XP to level ${profile.level + 1}`);
+  progress.title = `${profile.xp} XP, ${toNext} to level ${profile.level + 1}`;
   const fill = el("span");
   fill.style.width = `${Math.round(((profile.xp - start) / Math.max(1, next - start)) * 100)}%`;
   progress.append(fill);
-  const note = el("p", "xp-note", `${toNext} XP to level ${profile.level + 1}.`);
-  return [name, meta, progress, note];
+  const who = el("div", "who");
+  const line = el("div", "who-line");
+  line.append(name, level);
+  who.append(line, progress, el("span", "sr-only", `${toNext} XP to level ${profile.level + 1}.`));
+  return [avatar, who];
 }
 
 // A team with the names of its members (the collection is already on the page) and, when

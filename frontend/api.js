@@ -62,6 +62,7 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
     // The login lapsed (or was revoked): forget it and send the player back to the sign-in form.
     state.token = "";
     sessionStorage.removeItem("token");
+    if (typeof stopSessionClock === "function") stopSessionClock();
     if (typeof onSessionEnded === "function") onSessionEnded();
   }
   const text = await response.text();
@@ -72,6 +73,10 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
     // an HTML error page from a proxy: fall back to the HTTP status below
   }
   if (!response.ok) {
+    const wait = Number(response.headers.get("Retry-After")) || 0;
+    if ((response.status === 429 || response.status === 503) && wait > 0 && typeof startCooldown === "function") {
+      startCooldown(wait, response.status === 429 ? "Too many requests in a short time." : "Part of the game is restarting.");
+    }
     throw new ApiError(explain(response.status, data?.message, response.headers.get("Retry-After")), {
       status: response.status,
       violations: data?.violations || [],
@@ -101,6 +106,11 @@ const busy = new Set();
 function once(name, action, { manageButton = false } = {}) {
   return async (...args) => {
     if (busy.has(name)) return;
+    const waiting = typeof cooldownRemaining === "function" ? cooldownRemaining() : 0;
+    if (waiting > 0 && name !== "logout") {
+      notify(`The server asked for a short pause. Try again in ${waiting} seconds.`, "error");
+      return;
+    }
     busy.add(name);
     const button = $(name);
     if (button && !manageButton) button.disabled = true;

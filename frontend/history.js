@@ -6,6 +6,7 @@ let historyLimit = 5;
 let historyCursors = [""]; // the `before` of each page seen so far: index 0 is the newest page
 let historyPage = 0;
 let historyBefore = ""; // the cursor of the next older page, "" on the oldest one
+let historyStale = true; // the list is fetched when the History tab opens, and again after a change
 
 // Show where the list is and which way it can move.
 function drawHistoryPager(busyNow = false) {
@@ -20,6 +21,7 @@ function clearHistory() {
   historyCursors = [""];
   historyPage = 0;
   historyBefore = "";
+  historyStale = true;
   $("history").replaceChildren();
   drawHistoryPager();
 }
@@ -35,6 +37,7 @@ async function loadHistory(page = 0) {
     const { data: history, headers } = await api(`/history${query}`, { withHeaders: true });
     if (current !== historyRequest || token !== state.token) return;
     historyPage = page;
+    historyStale = false;
     historyBefore = headers.get("Link")?.match(/[?&]before=([0-9]{1,19})(?:&|>)/)?.[1] || "";
     historyCursors = historyCursors.slice(0, page + 1);
     if (historyBefore) historyCursors.push(historyBefore);
@@ -53,6 +56,12 @@ async function loadHistory(page = 0) {
   } finally {
     if (current === historyRequest) drawHistoryPager();
   }
+}
+
+// The history changed (an encounter ended): reload it now if it is on screen, else when it opens.
+function markHistoryStale() {
+  historyStale = true;
+  return currentTab === "history" ? loadHistory(0) : undefined;
 }
 
 // Show 5 or 10 encounters per page, starting again from the newest.

@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 // The page loads these scripts in this order; the tests evaluate them as one program.
-const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "app.js"]
+const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "session.js", "app.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
   .join("\n");
 
@@ -78,20 +78,20 @@ const routes = (reward) => ({
 test("the first load fetches everything once and shows the game", async () => {
   const { element, requests, ready } = browser(routes(false));
   await ready();
-  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /encounters/battles/current", "GET /history?limit=5", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
+  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /encounters/battles/current", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
   assert.equal(element("auth-section").hidden, true);
   assert.equal(element("collection-section").hidden, false);
   assert.match(element("profile").textContent, /ash/);
 });
 
-test("after an encounter the profile, the collection, the teams and the history are reloaded", async () => {
+test("after an encounter the profile, the collection and the teams are reloaded, the history when it is opened", async () => {
   const { context, element, requests, ready } = browser(routes(false));
   await ready();
   requests.length = 0;
   element("team-select").value = "4";
   element("encounter-select").value = "1";
   await vm.runInContext("startEncounter()", context);
-  assert.deepEqual([...requests].sort(), ["GET /history?limit=5", "GET /players/me", "GET /players/me/monsters", "GET /teams", "POST /encounters"]);
+  assert.deepEqual([...requests].sort(), ["GET /players/me", "GET /players/me/monsters", "GET /teams", "POST /encounters"]);
   assert.equal(element("result-section").hidden, false);
   assert.match(element("encounter-result").textContent, /Victory/);
   assert.match(element("encounter-result").textContent, /\+20 XP/);
@@ -319,7 +319,7 @@ test("the chosen opponent shows its difficulty, story and wild monster", async (
   ];
   const { element, ready } = browser(data);
   await ready();
-  assert.match(element("opponent").textContent, /Forest, difficulty 1 of 5\. A sapling blocks the way\./);
+  assert.match(element("opponent").textContent, /Forest, difficulty 1 of 10\. A sapling blocks the way\./);
   element("encounter-select").value = "2";
   element("encounter-select").handlers.change();
   assert.match(element("opponent").textContent, /Deep, difficulty 5 of 10/);
@@ -349,6 +349,7 @@ test("a past encounter opens its full record once and closes again", async () =>
   };
   const { element, requests, ready } = browser(data);
   await ready();
+  await element("tab-history").handlers.click(); // the history is fetched when its tab opens
   requests.length = 0;
   const row = element("history").children[0];
   const button = row.children.find((child) => child.tag === "button");
@@ -451,7 +452,7 @@ test("an action that ends the battle shows who you faced, the moves and the XP o
   assert.match(text, /M1: \+20 XP \(100 in total\), reached level 2/);
   assert.match(text, /Sproutle joined your collection/);
   assert.equal(element("battle").hidden, true);
-  assert.ok(requests.includes("GET /players/me/monsters") && requests.includes("GET /history?limit=5"));
+  assert.ok(requests.includes("GET /players/me/monsters"));
 });
 
 test("a battle that cannot capture says why, and fleeing reports no XP", async () => {
@@ -476,4 +477,34 @@ test("a lost quick fight says against whom and why", async () => {
   assert.match(text, /against Sproutle/);
   assert.match(text, /score 15\.87 was below the 39\.5 needed/);
   assert.match(text, /M1: \+5 XP/);
+});
+
+test("the session clock counts the login down and warns two minutes before it ends", async () => {
+  const { context, element, ready } = browser(routes(false));
+  await ready();
+  vm.runInContext("startSessionClock(600)", context);
+  assert.equal(element("session").hidden, false);
+  assert.equal(element("session-warning").hidden, true);
+  assert.match(element("session-clock").textContent, /^(9:5\d|10:00)$/);
+  vm.runInContext("startSessionClock(90)", context);
+  assert.equal(element("session-warning").hidden, false, "under two minutes the warning appears");
+  assert.equal(element("session").dataset.low, "true");
+  assert.match(element("session-countdown").textContent, /^1:(2\d|30)$/);
+  vm.runInContext("stopSessionClock()", context);
+  assert.equal(element("session").hidden, true);
+  assert.equal(element("session-warning").hidden, true);
+});
+
+test("a 429 with Retry-After shows a countdown and the actions wait until it is over", async () => {
+  const data = { ...routes(false), "POST /encounters": { status: 429, error: "too_many_requests", message: "Slow down" } };
+  const { context, element, requests, ready } = browser(data);
+  await ready();
+  vm.runInContext("startCooldown(30, 'Too many requests.')", context);
+  assert.equal(element("cooldown").hidden, false);
+  assert.equal(element("cooldown-seconds").textContent, "30");
+  assert.equal(element("cooldown-reason").textContent, "Too many requests.");
+  assert.equal(vm.runInContext("cooldownRemaining() > 0", context), true);
+  requests.length = 0;
+  await element("start-encounter").handlers.click();
+  assert.deepEqual(requests, [], "no request is sent while the server asked to wait");
 });
