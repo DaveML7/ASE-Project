@@ -65,7 +65,7 @@ function renderBattle(battle, onAction, busy = false) {
   const head = el("div", "battle-head");
   head.append(
     el("h2", "", `Battle: ${battle.template.name}`),
-    el("p", "", `Difficulty ${battle.template.difficulty} of 5, turn ${battle.log.length + 1}`),
+    el("p", "", `Difficulty ${battle.template.difficulty} of 10, turn ${battle.log.length + 1}`),
   );
 
   const enemy = el("div", "fighter-box");

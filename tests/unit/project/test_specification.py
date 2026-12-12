@@ -112,7 +112,7 @@ class Network:
     def __call__(self, method, url, **kwargs):
         self.calls += 1
         path = url.split("?")[0].rstrip("/")
-        row = re.search(r"/([0-9]+|[0-9a-f-]{36})(/with-slots|/advance|/settle|/train)?$", path)
+        row = re.search(r"/([0-9]+|[0-9a-f-]{36})(/with-slots|/advance|/settle)?$", path)
         if self.mode == "down" or (method != "GET" and not row):
             raise requests.ConnectionError("connection refused")  # a write needs the database
         if path.endswith(("/internal/revoked", "/starter-candidates")):

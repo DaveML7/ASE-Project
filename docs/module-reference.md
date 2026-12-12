@@ -146,6 +146,7 @@ One log format for every service, so the output of the whole system reads as a s
 | method | `ServiceFormatter.format(record)` | The line for one record, with the traceback (if any) right under it. |
 | function | `logging_config(level)` | The `dictConfig` of the format above; gunicorn's own messages use it too. |
 | function | `configure_logging(service)` | Set the service name and the format on the root logger (idempotent). |
+| function | `_escape(match)` | A control character as `\x0a`, so it cannot end the log line. |
 | function | `_value(value)` | One `key=value` value: bare when it is a simple word, quoted otherwise. |
 | function | `log_event(logger, message, level, **fields)` | A business event: `message key=value key=value` (None values are left out). |
 | function | `start_request_timer()` | Remember when the request began (for the duration shown in its line). |

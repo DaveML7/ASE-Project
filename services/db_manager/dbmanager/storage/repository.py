@@ -59,6 +59,8 @@ def increment(cursor, table: str, row_id, column: str, by: int) -> dict | None:
 def increment_owned(cursor, table: str, row_ids, owner_id, column: str, by: int) -> list[dict]:
     """Atomically add `by` to a numeric column of the rows `row_ids` that belong to `owner_id`
     (ids of somebody else's rows match nothing); the allowed columns of every row changed."""
+    if column not in TABLES[table].incrementable:
+        raise ValueError(f"{table}.{column} cannot be incremented")
     returned = TABLES[table].returned_on_increment
     cursor.execute(q.increment_owned(table, column, returned), [by, list(row_ids), owner_id])
     return [dict(row) for row in cursor.fetchall()]

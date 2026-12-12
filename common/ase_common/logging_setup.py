@@ -26,6 +26,7 @@ LINE_FORMAT = (
     "%(asctime)s %(levelname)-5s %(service)-10s rid=%(request_id)-16s %(name)s: %(message)s"
 )
 QUIET_PATHS = {"/health", "/ready"}  # probes every few seconds: kept out of the INFO output
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 SAFE_VALUE = re.compile(r"[\w.:/@+<>-]+")
 
 _service = os.getenv("SERVICE_NAME", "-")
@@ -106,6 +107,11 @@ def configure_logging(service: str) -> None:
     logging.config.dictConfig(logging_config())
 
 
+def _escape(match: re.Match) -> str:
+    """A control character as `\\x0a`, so it cannot end the log line."""
+    return f"\\x{ord(match.group()):02x}"
+
+
 def _value(value) -> str:
     """One `key=value` value: bare when it is a simple word, quoted otherwise."""
     text = str(value)
@@ -133,7 +139,9 @@ def log_request(response):
     The probes (`/health`, `/ready`) are DEBUG: they run every few seconds.
     """
     path = request.path
-    target = request.full_path.rstrip("?")  # the query too, as the access log did
+    # The query too, as the access log did. The path is URL-decoded: control characters (a newline
+    # in it would start a fake log line) are written escaped.
+    target = CONTROL_CHARS.sub(_escape, request.full_path.rstrip("?"))
     started = getattr(g, "started_at", None)
     millis = (time.perf_counter() - started) * 1000 if started else 0.0
     if path in QUIET_PATHS:

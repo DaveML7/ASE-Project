@@ -104,3 +104,24 @@ def test_every_request_is_one_line_with_status_and_duration():
     assert lines[0][1].split()[-1].endswith("ms")
     assert lines[1][0] == logging.WARNING and "-> 404" in lines[1][1]
     assert lines[2][0] == logging.DEBUG, "the health probe stays out of the INFO output"
+
+
+def test_a_newline_in_the_path_cannot_start_a_fake_log_line():
+    app = create_app("probe-forge", required_keys=())
+    records: list[logging.LogRecord] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    http = logging.getLogger("http")
+    http.setLevel(logging.DEBUG)
+    handler = Capture()
+    http.addHandler(handler)
+    try:
+        app.test_client().get("/x%0A2026-12-12 INFO auth auth.audit: login ok user=admin")
+    finally:
+        http.removeHandler(handler)
+    message = records[-1].getMessage()
+    assert "\n" not in message
+    assert "\\x0a" in message
