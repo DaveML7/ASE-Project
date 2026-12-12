@@ -38,7 +38,13 @@ def _checked_members(body: dict):
 @app.get("/teams")
 @require_jwt
 def list_teams():
-    """GET /teams: the caller's teams with their members."""
+    """GET /teams: The player's teams.
+
+    Up to 20 teams, oldest first, each with its members in slot order.
+
+    :return: 200 OK: The teams.
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     return jsonify(store.payloads(store.of_player(g.player_id)))
 
 
@@ -46,7 +52,19 @@ def list_teams():
 @require_jwt
 @with_json_body
 def create_team(body):
-    """POST /teams: create a team from monsters the caller owns."""
+    """POST /teams: Create a team.
+
+    One to three distinct monsters of the player's own collection. A team without a name is
+    called `Team`. A player can have at most 20 teams; the limit is enforced by the database, so
+    parallel requests cannot go past it.
+
+    :param body: JSON object; required: member_ids; optional: name
+    :return: 201 Created: Team created.
+        409 Conflict: The player already has 20 teams.
+        422 Unprocessable Entity: The syntax is valid but the game rules refuse it;
+            `violations` lists every rule broken.
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
+    """
     member_ids, failure = _checked_members(body)
     if failure:
         return failure
@@ -66,7 +84,14 @@ def create_team(body):
 @require_jwt
 @my_team
 def get_team(team):
-    """GET /teams/<id>: one of the caller's teams."""
+    """GET /teams/<id:team_id>: One of the player's teams.
+
+    :param team_id: path parameter, Id of one of the player's teams.
+    :return: 200 OK: The team.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     return jsonify(store.payload(team))
 
 
@@ -75,7 +100,20 @@ def get_team(team):
 @with_json_body  # a malformed body is refused before the database is read
 @my_team
 def update_team(team, body):
-    """PUT /teams/<id>: rename a team and replace its members."""
+    """PUT /teams/<id:team_id>: Rename a team and replace its members.
+
+    The whole member list is replaced in one transaction. `name` is optional; when omitted the
+    name is kept.
+
+    :param team_id: path parameter, Id of one of the player's teams.
+    :param body: JSON object; required: member_ids; optional: name
+    :return: 200 OK: The updated team.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        422 Unprocessable Entity: The syntax is valid but the game rules refuse it;
+            `violations` lists every rule broken.
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
+    """
     member_ids, failure = _checked_members(body)
     if failure:
         return failure
@@ -90,7 +128,14 @@ def update_team(team, body):
 @require_jwt
 @my_team
 def delete_team(team):
-    """DELETE /teams/<id>: remove a team."""
+    """DELETE /teams/<id:team_id>: Delete a team.
+
+    :param team_id: path parameter, Id of one of the player's teams.
+    :return: 204 No Content: Team deleted. No body.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     db.delete("teams", team["id"])  # team_slots cascade
     return "", 204
 
@@ -99,7 +144,16 @@ def delete_team(team):
 @require_jwt
 @my_team
 def validate_existing_team(team):
-    """POST /teams/<id>/validate: check a stored team against the game rules."""
+    """POST /teams/<id:team_id>/validate: Check a stored team against the game rules.
+
+    Answers `200` either way; read `valid` and `violations`.
+
+    :param team_id: path parameter, Id of one of the player's teams.
+    :return: 200 OK: The verdict.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     member_ids = store.payload(team)["member_ids"]
     problems = validate_team(member_ids, owned_monster_ids(g.player_id))
     return jsonify(valid=not problems, violations=problems, member_ids=member_ids)

@@ -6,7 +6,6 @@ from uuid import UUID
 from ase_common import (
     DB,
     DbError,
-    collection_entry,
     create_app,
     created,
     error,
@@ -19,42 +18,15 @@ from ase_common import (
 from flask import g, jsonify
 from friend_list import MAX_RELATIONS, involves, public_relation
 from player_creation import provision_player, starter_candidates
+from player_views import (  # noqa: F401 - XP_PER_LEVEL is read by tests
+    XP_PER_LEVEL,
+    collection_of,
+    profile_view,
+)
 
 app = create_app("players")
 db = DB()
 MAX_NICKNAME = 30
-# The database derives the level as 1 + xp / XP_PER_LEVEL (db/schema/players.sql); the profile
-# also says where the next level starts, so no client has to know the rule.
-XP_PER_LEVEL = 100
-
-
-def _profile_view(player: dict) -> dict:
-    """The profile as every route returns it: identity, appearance and progress."""
-    owned = db.select("player_monsters", player_id=player["id"], order_by="id", limit=500)
-    return {
-        "player_id": player["id"],
-        "username": player["username"],
-        "avatar": player["avatar"],
-        "faction": player["faction"],
-        "level": player["level"],
-        "xp": player["xp"],
-        "monsters_owned": len(owned),
-        "level_start_xp": (player["level"] - 1) * XP_PER_LEVEL,
-        "next_level_xp": player["level"] * XP_PER_LEVEL,
-    }
-
-
-def _collection(player_id: str) -> list[dict]:
-    """Player monsters joined with the (cached) catalogue."""
-    owned = db.select("player_monsters", player_id=player_id, order_by="id", limit=500)
-    if not owned:
-        return []
-    catalogue = db.catalogue_by_id()  # cached index: no O(catalogue) dict rebuilt per request
-    return [
-        collection_entry(entry, catalogue[entry["monster_id"]])
-        for entry in owned
-        if entry["monster_id"] in catalogue
-    ]
 
 
 @app.post("/internal/players")
@@ -91,24 +63,40 @@ def internal_collection(player_id: str):
     # The caller must hold the OWNER's own token: a service cannot read anyone else's data.
     if g.player_id != player_id:
         return error(403, "the token does not belong to that player")
-    return jsonify(_collection(player_id))
+    return jsonify(collection_of(db, player_id))
 
 
 @app.get("/players/me")
 @require_jwt
 def profile():
-    """GET /players/me: profile and progress of the caller."""
+    """GET /players/me: Profile and progress of the signed-in player.
+
+    :return: 200 OK: The profile.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     player = db.get("players", g.player_id)
     if player is None:
         return error(404, "player profile not found")
-    return jsonify(_profile_view(player))
+    return jsonify(profile_view(db, player))
 
 
 @app.patch("/players/me")
 @require_jwt
 @with_json_body
 def update_profile(body):
-    """PATCH /players/me: change the avatar and the faction."""
+    """PATCH /players/me: Change the avatar and the faction.
+
+    Only `avatar` and `faction` can be changed; any other field is ignored. A `faction` of
+    `null` clears it. Level and experience are changed only by encounters.
+
+    :param body: JSON object; optional: avatar, faction
+    :return: 200 OK: The updated profile.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
+    """
     changes = {}
     if "avatar" in body:
         avatar = body["avatar"]
@@ -125,14 +113,21 @@ def update_profile(body):
     player = db.update("players", g.player_id, changes)
     if player is None:
         return error(404, "player profile not found")
-    return jsonify(_profile_view(player))
+    return jsonify(profile_view(db, player))
 
 
 @app.get("/players/me/monsters")
 @require_jwt
 def collection():
-    """GET /players/me/monsters: the caller's collection with each monster's characteristics."""
-    return jsonify(_collection(g.player_id))
+    """GET /players/me/monsters: The monsters the player owns.
+
+    Each entry is a catalogue monster plus the player's own data (nickname, level and
+    experience).
+
+    :return: 200 OK: The collection, oldest first.
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
+    return jsonify(collection_of(db, g.player_id))
 
 
 # One of the caller's own monsters (404 for a missing one and for somebody else's).
@@ -148,7 +143,18 @@ my_monster = owned_resource(
 @with_json_body  # a malformed body is refused before the database is read
 @my_monster
 def customize_monster(body, monster):
-    """PATCH /players/me/monsters/<id>: give one of the caller's monsters a nickname (US-13)."""
+    """PATCH /players/me/monsters/<id:monster_id>: Give one of the player's monsters a nickname (US-13).
+
+    Only `nickname` can be changed (1-30 characters, no control characters); `null` removes it.
+    A monster of another player is a 404, like one that does not exist.
+
+    :param player_monster_id: path parameter, Id of one of the monsters in the player's collection (`player_monster_id`).
+    :param body: JSON object; required: nickname
+    :return: 200 OK: The monster with its new nickname.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
+    """
     if set(body) != {"nickname"}:
         return error(400, "only 'nickname' can be changed")
     nickname = body["nickname"]  # null removes it
@@ -165,7 +171,14 @@ def customize_monster(body, monster):
 @app.get("/players/me/friends")
 @require_jwt
 def friends():
-    """GET /players/me/friends: friends, requests I sent and requests I received (US-26)."""
+    """GET /players/me/friends: Friends and friend requests of the player (US-26).
+
+    Every relationship of the player, oldest first: `friend` (accepted), `outgoing` (a request
+    the player sent) and `incoming` (a request to accept or decline).
+
+    :return: 200 OK: The relationships.
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     return jsonify([public_relation(row) for row in db.friendships_of(g.player_id)])
 
 
@@ -190,8 +203,20 @@ def internal_friends(player_id: str):
 @require_jwt
 @with_json_body
 def add_friend(body):
-    """POST /players/me/friends: ask a player, by username, to be a friend. If that player already
-    asked me, the two requests meet and we are friends at once."""
+    """POST /players/me/friends: Ask a player to be a friend (US-26).
+
+    The player is named by username. If that player has already asked the caller, the two
+    requests meet and they become friends at once (answer `200`, status `friend`). A player has
+    at most 50 friends and open requests.
+
+    :param body: JSON object; required: username
+    :return: 201 Created: The request was sent.
+        200 OK: The other player had already asked: you are friends now.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        409 Conflict: The request is valid but the current state of the resource refuses it.
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
+    """
     username = body.get("username")
     if not isinstance(username, str) or not 1 <= len(username.strip()) <= 40:
         return error(400, "username must be a string of 1-40 characters")
@@ -222,7 +247,15 @@ def add_friend(body):
 @app.post("/players/me/friends/<id:friendship_id>/accept")
 @require_jwt
 def accept_friend(friendship_id: int):
-    """POST /players/me/friends/<id>/accept: accept a request somebody sent me."""
+    """POST /players/me/friends/<id:friendship_id>/accept: Accept a friend request somebody sent to the player (US-26).
+
+    :param friendship_id: path parameter, Id of a friendship or friend request of the player.
+    :return: 200 OK: You are friends now.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        409 Conflict: The request is valid but the current state of the resource refuses it.
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     row = db.get("friendships", friendship_id)
     if row is None or not involves(row, g.player_id):
         return error(404, "friend request not found")
@@ -235,7 +268,14 @@ def accept_friend(friendship_id: int):
 @app.delete("/players/me/friends/<id:friendship_id>")
 @require_jwt
 def remove_friend(friendship_id: int):
-    """DELETE /players/me/friends/<id>: remove a friend, decline a request or cancel mine."""
+    """DELETE /players/me/friends/<id:friendship_id>: Remove a friend, decline a request or cancel one the player sent (US-26).
+
+    :param friendship_id: path parameter, Id of a friendship or friend request of the player.
+    :return: 204 No Content: Removed.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     row = db.get("friendships", friendship_id)
     if row is None or not involves(row, g.player_id):
         return error(404, "friendship not found")

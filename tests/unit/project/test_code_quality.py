@@ -43,13 +43,31 @@ def relative(path) -> str:
     return str(path.relative_to(ROOT))
 
 
+def docstring_lines(tree) -> set[int]:
+    """The line numbers taken by docstrings: prose, not code (an endpoint's list of answers is
+    allowed to look like another endpoint's)."""
+    lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            first = node.body[0] if node.body else None
+            if isinstance(first, ast.Expr) and isinstance(
+                getattr(first, "value", None), ast.Constant
+            ):
+                if isinstance(first.value.value, str):
+                    lines.update(range(first.lineno, first.end_lineno + 1))
+    return lines
+
+
 def meaningful_lines(path):
     """`(line number, normalised text)` of the lines that carry logic: no blanks, comments,
-    docstring quotes, imports or lone closing brackets."""
-    for number, line in enumerate(path.read_text().splitlines(), 1):
+    docstrings, imports or lone closing brackets."""
+    source = path.read_text()
+    prose = docstring_lines(ast.parse(source))
+    for number, line in enumerate(source.splitlines(), 1):
         text = line.strip()
         if (
-            not text
+            number in prose
+            or not text
             or text.startswith(("#", '"""', "'''", "import ", "from "))
             or text in {")", "]", "}", "),", "],", "},"}
         ):

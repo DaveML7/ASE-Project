@@ -82,7 +82,18 @@ def _client_address() -> str:
 
 @app.post("/auth/register")
 def register():
-    """POST /auth/register: validate the credentials and create the account."""
+    """POST /auth/register: Create an account.
+
+    Creates the account, the player profile and the three starter monsters in one step and signs
+    the player in. The username is lower-cased: `Ash` and `ash` are the same account.
+
+    :param body: JSON object; required: username, password; optional: first_monster_id
+    :return: 201 Created: Account created and signed in.
+        409 Conflict: The username is already taken.
+        503 Service Unavailable: A dependency is temporarily unavailable (circuit open);
+            retry after the delay.
+        400, 429 (the usual JSON error: bad input, no token, rate limit)
+    """
     body = _request_fields()
     username, password = _credentials_body(body)
     if not USERNAME_PATTERN.match(username):
@@ -115,11 +126,24 @@ def _oauth_error(status: int, code: str, message: str):
 
 @app.post("/auth/login")
 def login():
-    """POST /auth/login: the OAuth2 token endpoint (resource owner password credentials grant).
+    """POST /auth/login: Log in (OAuth2 token endpoint).
 
-    Takes the standard form (`grant_type=password&username=...&password=...`) or the same
-    fields as JSON, where `grant_type` may be left out. An unknown user gets the same answer,
-    and costs the same hash check, as a wrong password.
+    OAuth2 resource owner password credentials grant (RFC 6749 section 4.3): the standard form
+    `grant_type=password&username=...&password=...`, or the same fields as JSON (where
+    `grant_type` may be left out). The answer is a signed JWT bearer token (RFC 6749 section
+    5.1, RFC 6750). Errors carry the RFC 6749 code in `error` and `error_description`. A wrong
+    password and an unknown user get the same `401` answer and cost the same time, so usernames
+    cannot be discovered.
+
+    :param body: JSON object; required: username, password
+    :return: 200 OK: Signed in.
+        400 Bad Request: `invalid_request` (a field is missing or not a string, the body is
+            malformed) or `unsupported_grant_type` (a grant other than `password`), with
+            `error_description`. A body the gateway refuses before it reaches the auth
+            service (too large, too deeply nested) is the usual `Bad Request` error.
+        401 Unauthorized: Wrong credentials, `invalid_grant` (the same answer for every
+            reason).
+        429 (the usual JSON error: bad input, no token, rate limit)
     """
     try:
         body = _request_fields()
@@ -173,14 +197,24 @@ def login():
 @app.get("/auth/me")
 @require_jwt
 def me():
-    """GET /auth/me: who the presented token belongs to."""
+    """GET /auth/me: Who the presented token belongs to.
+
+    :return: 200 OK: The token's owner.
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     return jsonify(player_id=g.player_id, username=g.username)
 
 
 @app.post("/auth/logout")
 @require_jwt
 def logout():
-    """Revoke the presented token: it stops working at the gateway immediately."""
+    """POST /auth/logout: Revoke the presented token.
+
+    The token stops working immediately, on every request that follows.
+
+    :return: 204 No Content: Token revoked. No body.
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     expires = datetime.fromtimestamp(g.token_exp, tz=timezone.utc).isoformat()
     try:
         db.insert(
