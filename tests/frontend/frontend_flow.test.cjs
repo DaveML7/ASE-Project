@@ -479,19 +479,15 @@ test("a lost quick fight says against whom and why", async () => {
   assert.match(text, /M1: \+5 XP/);
 });
 
-test("the session clock counts the login down and warns two minutes before it ends", async () => {
+test("the session is silent until two minutes before it ends, then a banner counts down", async () => {
   const { context, element, ready } = browser(routes(false));
   await ready();
   vm.runInContext("startSessionClock(600)", context);
-  assert.equal(element("session").hidden, false);
-  assert.equal(element("session-warning").hidden, true);
-  assert.match(element("session-clock").textContent, /^(9:5\d|10:00)$/);
+  assert.equal(element("session-warning").hidden, true, "no clock while there is plenty of time");
   vm.runInContext("startSessionClock(90)", context);
   assert.equal(element("session-warning").hidden, false, "under two minutes the warning appears");
-  assert.equal(element("session").dataset.low, "true");
   assert.match(element("session-countdown").textContent, /^1:(2\d|30)$/);
   vm.runInContext("stopSessionClock()", context);
-  assert.equal(element("session").hidden, true);
   assert.equal(element("session-warning").hidden, true);
 });
 

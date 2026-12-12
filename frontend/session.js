@@ -1,6 +1,6 @@
 // How long the login lasts and how long the server asks the player to wait.
-// A login lasts a fixed time (the token's `expires_in`): a clock in the top bar counts it down and,
-// two minutes before the end, a banner says so and offers to log in again. When the server answers
+// A login lasts a fixed time (the token's `expires_in`): nothing is shown while there is time (as in a bank
+// or a mail site); two minutes before the end a banner with a countdown offers to log in again. When the server answers
 // "too many requests" (429) or "restarting" (503) with `Retry-After`, a banner counts the wait down
 // and the action buttons refuse to fire until it is over.
 
@@ -44,8 +44,6 @@ function tickSession() {
     }
     return;
   }
-  $("session-clock").textContent = clockText(left);
-  $("session").dataset.low = String(left <= SESSION_WARNING_SECONDS);
   $("session-warning").hidden = left > SESSION_WARNING_SECONDS;
   $("session-countdown").textContent = clockText(left);
   sessionTimer = everySecond(tickSession);
@@ -56,7 +54,6 @@ function startSessionClock(seconds, endsAt = Date.now() + seconds * 1000) {
   if (!Number.isFinite(endsAt) || endsAt <= Date.now()) return;
   sessionEndsAt = endsAt;
   sessionStorage.setItem("sessionEndsAt", String(endsAt));
-  $("session").hidden = false;
   tickSession();
 }
 
@@ -65,7 +62,6 @@ function stopSessionClock() {
   clearTimeout(sessionTimer);
   sessionEndsAt = 0;
   sessionStorage.removeItem("sessionEndsAt");
-  $("session").hidden = true;
   $("session-warning").hidden = true;
 }
 

@@ -67,10 +67,6 @@
       #profile .xp-bar { margin-top: 0.25rem; height: 0.3rem; }
       .level { padding: 0 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--bone) 14%, transparent); color: var(--bone); font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
       /* the countdown of the login: amber in the last two minutes */
-      .session { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.65rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-      .session::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--win); }
-      .session[data-low="true"] { color: #f1c75b; border-color: #f1c75b; }
-      .session[data-low="true"]::before { background: #f1c75b; }
       /* banners: the login is about to end, or the server asked for a pause */
       .banners { position: sticky; top: 3.6rem; z-index: 25; display: grid; gap: 0.5rem; max-width: 80rem; margin: 0 auto; padding: 0.5rem 1.25rem 0; }
       .banners:not(:has(.banner:not([hidden]))) { display: none; }
@@ -369,9 +365,6 @@
         </nav>
         <div id="player-section" class="player" hidden>
           <div id="profile"></div>
-          <div id="session" class="session" role="timer" aria-label="Time left in this login" hidden>
-            <span id="session-clock">30:00</span>
-          </div>
           <button id="logout" type="button" class="small">Log out</button>
         </div>
         <p class="tagline">Collect, team up, win.</p>
