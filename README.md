@@ -143,6 +143,24 @@ grows each time.
 
 A token expires after 30 minutes: log in again with `POST /auth/login`.
 
+### Reading the logs
+
+Every service writes one line per request in the same format, so the terminal reads like a story:
+
+```text
+2026-12-12 08:16:51.203 INFO  encounters rid=a15618a7437e4651 http: GET /encounters -> 200 3.9ms player=fec4aaac
+2026-12-12 08:16:52.480 INFO  auth       rid=0c1d9e0b52f94b11 auth.audit: login ok user=ash
+2026-12-12 08:16:53.010 WARNING gateway  rid=77aa31e0c0de4a02 http: POST /api/v1/encounters -> 429 0.4ms
+```
+
+Columns: time (UTC), level, service, request id, logger, message. 2xx/3xx are INFO, 4xx WARNING, 5xx ERROR;
+health probes are DEBUG. Security events (`auth.audit`) and game events (`encounters.audit`) use `key=value`
+pairs and values are quoted when unsafe, so a user cannot forge a log line. `LOG_LEVEL` and `LOG_FORMAT=json`
+change the verbosity and the format. A request body that is not JSON gets `415 Unsupported Media Type`.
+
+The page also shows the time: a clock in the top bar counts the login down and, in the last two minutes,
+a banner offers to log in again; after a `429` or `503` with `Retry-After` a banner counts the wait down.
+
 ### What happens inside one request
 
 Each request gets an id (`rid=...`) that every service writes to its log, so one action can be

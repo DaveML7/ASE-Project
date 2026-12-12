@@ -943,6 +943,7 @@ The encounter history panel: newest first, 5 or 10 per page, pages back and fort
 | function | `drawHistoryPager(busyNow = false)` | Show where the list is and which way it can move. |
 | function | `clearHistory()` | Empty the history list and forget its position. |
 | function | `loadHistory(page = 0)` | Fetch one page of the history (0 is the newest) and show it in place of the current one. |
+| function | `markHistoryStale()` | The history changed (an encounter ended): reload it now if it is on screen, else when it opens. |
 | function | `setHistoryLimit(limit)` | Show 5 or 10 encounters per page, starting again from the newest. |
 | function | `toggleHistoryDetail(entry, row, button)` | Open the full record of a past encounter under its row (fetched once), or hide it again. |
 
@@ -954,6 +955,23 @@ Drop-down menus. Every &lt;select> of the page stays in the DOM as the source of
 | --- | --- | --- |
 | function | `enhanceSelect(select)` | Turn one &lt;select> into a button that opens a listbox; `redraw` follows later changes. |
 | function | `enhanceSelects()` | Enhance every &lt;select> of the page (a browser without the needed APIs keeps the native ones). |
+
+#### `frontend/session.js`
+
+How long the login lasts and how long the server asks the player to wait.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `clockText(seconds)` | 125 seconds as "2:05". |
+| function | `everySecond(step)` | Run `step` again in a second; the timer never keeps a test process alive. |
+| function | `sessionSecondsLeft()` | Seconds left of the login (Infinity when the page does not know the end). |
+| function | `tickSession()` | Draw the clock and the warning for the seconds left, and schedule the next tick. |
+| function | `startSessionClock(seconds, endsAt = Date.now()` | Start counting a login that lasts `seconds` from now (or until `endsAt`, after a page reload). |
+| function | `stopSessionClock()` | Forget the clock (logout, or a login that ended). |
+| function | `resumeSessionClock()` | After a reload the token is still in the tab: pick the clock up where it was. |
+| function | `cooldownRemaining()` | Seconds the server asked the player to wait (0 when nothing is pending). |
+| function | `tickCooldown()` | Draw the wait banner and schedule the next tick. |
+| function | `startCooldown(seconds, reason = "Too many requests in a short time.")` | The server said "wait `seconds`" (429 or 503 with Retry-After): count it down in a banner. |
 
 #### `frontend/views.js`
 
@@ -968,7 +986,7 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. |
 | function | `renderMonster(monster)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. A monster of the player's collection also shows its experience (it levels up by fighting). |
 | function | `monsterXp(monster)` | The experience of a monster of the collection: a bar to its next level, filled by the fights it takes part in (the server says where the level starts and ends). |
-| function | `renderProfile(profile)` | The player's card: name, level and progress to the next level. |
+| function | `renderProfile(profile)` | The trainer chip of the top bar: initial, name, level and the progress to the next level. |
 | function | `renderTeam(team, collection, actions)` | A team with the names of its members (the collection is already on the page) and, when `actions` is given, its Edit and Delete buttons. Delete asks once more on the same button. |
 | function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |
 | function | `renderOpponent(template)` | The chosen opponent: the template's story and difficulty, and the wild monster's plate. |

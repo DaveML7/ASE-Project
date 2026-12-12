@@ -35,7 +35,7 @@ def encounters_collection():
                 status(200),
                 body_check(
                     "templates describe the wild monster and difficulty",
-                    "pm.expect(b.length).to.be.at.least(3); b.forEach(t => { pm.expect(t.difficulty).to.be.within(1, 5); pm.expect(t.wild_monster.name).to.be.a('string'); });",
+                    "pm.expect(b.length).to.be.at.least(3); b.forEach(t => { pm.expect(t.difficulty).to.be.within(1, 10); pm.expect(t.wild_monster.name).to.be.a('string'); });",
                 ),
             ],
         ),

@@ -137,6 +137,13 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
 6. La risposta torna indietro con esito, dettagli e nuovo progresso. L'identificativo di richiesta è nel log
    di ogni servizio attraversato: `grep rid=<id>` mostra l'intero percorso.
 
+   Ogni servizio scrive una riga per richiesta nello stesso formato (ora UTC, livello, servizio, `rid=`,
+   messaggio): 2xx/3xx sono INFO, 4xx WARNING, 5xx ERROR. Gli eventi di sicurezza e di gioco usano coppie
+   `chiave=valore` con i valori a rischio tra virgolette, così nessun utente può falsificare una riga.
+   Nella pagina un orologio in alto conta alla rovescia la sessione (30 minuti) e negli ultimi due minuti un
+   avviso propone di rientrare; dopo un `429` o `503` con `Retry-After` un avviso conta l'attesa e i pulsanti
+   non inviano richieste finché non finisce. Un corpo che non è JSON riceve `415`.
+
 ## 6. Le regole di gioco
 
 Il bilanciamento è misurato: con i tre mostri iniziali a livello 1 la lotta rapida si vince circa l'89%, 71%, 49%, 30% e 12% delle volte alle difficoltà 1..5, e quasi mai oltre la 6 (la battaglia a turni dà valori equivalenti, in 4-7 turni); ogni incontro richiede circa un livello in più del precedente e alla difficoltà 10 servono livello 10 e una buona collezione; un solo mostro non vince mai. Le percentuali sono verificate a ogni build da `tests/unit/encounters/test_balance.py`, tabella in `docs/game-rules.md`.
