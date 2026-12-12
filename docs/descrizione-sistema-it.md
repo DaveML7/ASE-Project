@@ -36,7 +36,7 @@ Il cuore del gioco è un ciclo: **preparare → incontro → risultato → progr
 1. **Registrarsi e accedere.** Il giocatore crea un account e riceve subito **3 mostri iniziali**.
 2. **Consultare il catalogo** (pubblico: 13 mostri, di 5 elementi e 4 rarità) e la **propria collezione**.
 3. **Preparare una squadra** da 1 a 3 mostri, scelti solo fra quelli posseduti.
-4. **Affrontare un incontro** (ce ne sono 5, di difficoltà crescente da 1 a 5) con una delle proprie squadre.
+4. **Affrontare un incontro** (ce ne sono 10, di difficoltà crescente da 1 a 10) con una delle proprie squadre.
 5. **Vedere il risultato**: il server calcola l'esito; se il giocatore vince guadagna esperienza e,
    con una certa probabilità, **un nuovo mostro**; se perde guadagna meno esperienza.
 6. **Rivedere lo storico** di tutti gli incontri, con i dettagli di ciascuno.
@@ -55,8 +55,8 @@ Il server calcola:
 * il **punteggio** = potenza × (1 + bonus elemento) × un fattore casuale fra 0,7 e 1,3 = **78,33**.
 
 Il punteggio (78,33) supera la soglia (57,7): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
-e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 3, soglia
-67,7) invece si vince solo una volta su due circa: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
+e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 4, soglia
+73,9) invece si vince una volta su tre circa: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
 sia il fallimento sono quindi possibili, e il risultato dipende da squadra e mostro. Il risultato resta nello
 storico e i PE restano nel profilo.
 
@@ -139,12 +139,12 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
 
 ## 6. Le regole di gioco
 
-Il bilanciamento è misurato: con i tre mostri iniziali a livello 1 la lotta rapida si vince circa il 90%, 71%, 47%, 20% e 5% delle volte alle difficoltà 1..5 (la battaglia a turni dà valori equivalenti, in 4-6 turni); un solo mostro non vince mai. Le percentuali sono verificate a ogni build da `tests/unit/encounters/test_balance.py`, tabella in `docs/game-rules.md`.
+Il bilanciamento è misurato: con i tre mostri iniziali a livello 1 la lotta rapida si vince circa l'89%, 71%, 49%, 30% e 12% delle volte alle difficoltà 1..5, e quasi mai oltre la 6 (la battaglia a turni dà valori equivalenti, in 4-7 turni); ogni incontro richiede circa un livello in più del precedente e alla difficoltà 10 servono livello 10 e una buona collezione; un solo mostro non vince mai. Le percentuali sono verificate a ogni build da `tests/unit/encounters/test_balance.py`, tabella in `docs/game-rules.md`.
 
 * **Squadra**: da 1 a 3 mostri, tutti del giocatore, senza ripetizioni; al massimo 20 squadre per giocatore.
 * **Potenza** = somma degli attacchi dei mostri della squadra, +10% per ogni livello sopra 1.
-* **Soglia** = (difesa × 3 + vita) del mostro selvatico × un fattore per difficoltà (0,73 / 0,75 / 0,61 / 0,71 / 0,51 alle difficoltà 1..5), tarato
-  con una simulazione sui cinque incontri predefiniti.
+* **Soglia** = (difesa × 3 + vita) del mostro selvatico × un fattore per difficoltà (tabella con dieci valori, difficoltà 1..10), tarato
+  con una simulazione sui dieci incontri predefiniti.
 * **Vantaggio di elemento**: fuoco batte natura, natura batte acqua, acqua batte fuoco; aria e terra si battono
   a vicenda. Dà fino a +15% in base alla quota di mostri avvantaggiati.
 * **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,7 e 1,3. Si vince se

@@ -40,14 +40,14 @@ def test_strong_team_wins_and_weak_team_loses():
 def test_every_difficulty_of_the_catalogue_has_a_threshold_factor():
     from encounter_rules import THRESHOLD_FACTOR
 
-    assert sorted(THRESHOLD_FACTOR) == [1, 2, 3, 4, 5]
+    assert sorted(THRESHOLD_FACTOR) == list(range(1, 11))
 
 
 def test_the_threshold_follows_the_documented_formula():
     wild = {"element": "fire", "hp": 78, "defence": 11}  # toughness 111
     assert resolve([member()], wild, difficulty=1, rng=FixedRandom())["threshold"] == 81.03
-    assert resolve([member()], wild, difficulty=3, rng=FixedRandom())["threshold"] == 67.71
-    assert resolve([member()], wild, difficulty=5, rng=FixedRandom())["threshold"] == 56.61
+    assert resolve([member()], wild, difficulty=3, rng=FixedRandom())["threshold"] == 45.18
+    assert resolve([member()], wild, difficulty=10, rng=FixedRandom())["threshold"] == 81.25
 
 
 def test_pick_reward_returns_none_for_empty_catalogue():

@@ -56,14 +56,14 @@ def new_state(members=None, can_capture=True):
 
 def test_a_battle_starts_at_full_health_with_an_empty_log():
     state = new_state()
-    assert state["wild"]["hp"] == state["wild"]["max_hp"] == 90  # 20 x 4.5
+    assert state["wild"]["hp"] == state["wild"]["max_hp"] == 110  # 20 x 5.5
     assert state["log"] == [] and state["turns"] == 0
 
 
 def test_attack_hurts_the_wild_monster_and_is_answered():
     state, ended = rules.perform(new_state(), "attack", Roll())
     assert ended is None
-    assert state["wild"]["hp"] < 90
+    assert state["wild"]["hp"] < 110
     assert state["team"][0]["hp"] < 30, "the wild monster strikes back"
     assert state["log"][-1]["action"] == "attack" and state["turns"] == 1
 
@@ -135,22 +135,22 @@ def test_actions_offered_depend_on_ownership_and_status():
 
 def test_the_wild_attack_follows_the_difficulty_table():
     hard = new_state()
-    hard["template"]["difficulty"] = 5
-    assert rules.wild_strike(hard, Roll())["damage"] == round(8 * 2.1 - 2)  # WILD_SCALE[5]
-    assert rules.wild_strike(new_state(), Roll())["damage"] == round(8 * 3.75 - 2)  # WILD_SCALE[1]
+    hard["template"]["difficulty"] = 10
+    assert rules.wild_strike(hard, Roll())["damage"] == round(8 * 1.75 - 2)  # WILD_SCALE[10]
+    assert rules.wild_strike(new_state(), Roll())["damage"] == round(8 * 3.25 - 2)  # WILD_SCALE[1]
 
 
-def test_the_wild_monster_has_more_hit_points_at_a_higher_difficulty():
-    hard = rules.start_state([member()], WILD, {**TEMPLATE, "difficulty": 5}, True)
-    assert hard["wild"]["hp"] == hard["wild"]["max_hp"] == 50  # 20 x 2.5 (WILD_SCALE[5])
-    assert new_state()["wild"]["hp"] == 90  # 20 x 4.5 (WILD_SCALE[1])
+def test_the_wild_hit_points_follow_the_difficulty_table():
+    hard = rules.start_state([member()], WILD, {**TEMPLATE, "difficulty": 10}, True)
+    assert hard["wild"]["hp"] == hard["wild"]["max_hp"] == 90  # 20 x 4.5 (WILD_SCALE[10])
+    assert new_state()["wild"]["hp"] == 110  # 20 x 5.5 (WILD_SCALE[1])
 
 
 def test_a_weak_team_loses_a_hard_battle_and_a_strong_one_wins_it():
     """Both outcomes are possible: the result depends on the team (always attacking, average rolls)."""
 
     def fight(team):
-        state = rules.start_state(team, WILD, {**TEMPLATE, "difficulty": 5}, False)
+        state = rules.start_state(team, WILD, {**TEMPLATE, "difficulty": 10}, False)
         while True:
             state, ended = rules.perform(state, "attack", Roll())
             if ended:

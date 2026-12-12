@@ -116,10 +116,10 @@ each are in [backlog.md](backlog.md).
 ### 4.2 The game rules ([game-rules.md](game-rules.md))
 
 * A team has 1-3 distinct monsters of the player. Power is `sum(attack x (1 + 0.10 x (level - 1)))`.
-* The threshold is `(defence x 3 + hp) x F[difficulty]`, with `F = 0.73, 0.75, 0.61, 0.71, 0.51` (calibrated).
+* The threshold is `(defence x 3 + hp) x F[difficulty]`, with `F` a calibrated table with ten entries (difficulty 1..10).
 * Element advantage (fire > nature > water > fire; air and earth beat each other) adds up to 15%.
 * `score = power x (1 + 0.15 x advantage) x uniform(0.7, 1.3)`; the player wins when `score >= threshold`.
-* A win gives 10 XP plus 10 per difficulty point (20 to 60, so farming the easiest encounter does not
+* A win gives 10 XP plus 10 per difficulty point (20 to 110, so farming the easiest encounter does not
   pay) and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP; fleeing from an
   interactive battle gives nothing.
 * An interactive battle is played turn by turn (attack, capture, flee) against the wild monster's hit points;

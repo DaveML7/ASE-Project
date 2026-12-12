@@ -6,7 +6,6 @@ from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 from .api_responses import error
 from .db_errors import DbError
-from .request_context import current_request_id
 from .resilience import CircuitOpen
 
 CLIENT_OUTCOMES = {404: "not found", 409: "the request conflicts with the current state"}
@@ -52,15 +51,15 @@ def register_error_handlers(app) -> None:
         # not an outage: report it as such (a 502 would also count against the circuit).
         """A db-manager failure: 404/409 stay the request's outcome, anything else is a 502."""
         if exc.status_code in CLIENT_OUTCOMES:
-            app.logger.info("[%s] db-manager answered %s", current_request_id(), exc)
+            app.logger.info("db-manager answered %s", exc)
             return error(exc.status_code, CLIENT_OUTCOMES[exc.status_code])
-        app.logger.error("[%s] db-manager call failed: %s", current_request_id(), exc)
+        app.logger.error("db-manager call failed: %s", exc)
         return error(502, "persistence layer unavailable")
 
     @app.errorhandler(CircuitOpen)
     def circuit_open(exc: CircuitOpen):
         """A dependency's circuit is open: 503 with `Retry-After`, without calling it."""
-        app.logger.warning("[%s] %s", current_request_id(), exc)
+        app.logger.warning("%s", exc)
         body, status = error(503, "a dependency is temporarily unavailable, retry shortly")
         response = jsonify(body)
         response.status_code = status
@@ -70,17 +69,17 @@ def register_error_handlers(app) -> None:
     @app.errorhandler(requests.Timeout)
     def upstream_timeout(exc: requests.Timeout):
         """A peer service did not answer in time: 504."""
-        app.logger.error("[%s] upstream call timed out: %s", current_request_id(), exc)
+        app.logger.error("upstream call timed out: %s", exc)
         return error(504, "upstream service timed out")
 
     @app.errorhandler(requests.RequestException)
     def upstream_error(exc: requests.RequestException):
         """A peer service could not be reached: 502."""
-        app.logger.error("[%s] upstream call failed: %s", current_request_id(), exc)
+        app.logger.error("upstream call failed: %s", exc)
         return error(502, "upstream service unavailable")
 
     @app.errorhandler(Exception)
     def unexpected(exc: Exception):
         """A bug: logged with its traceback, answered as a generic 500 that leaks nothing."""
-        app.logger.exception("[%s] unhandled error", current_request_id())
+        app.logger.exception("unhandled error")
         return error(500, "unexpected error")

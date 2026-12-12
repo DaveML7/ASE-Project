@@ -23,11 +23,16 @@ STARTERS = [
 ]
 # difficulty -> (element, rarity, hp, attack, defence) of the wild monster of the seeded template
 WILDS = {
-    1: ("nature", "common", 55, 13, 8),
-    2: ("water", "common", 50, 12, 9),
-    3: ("fire", "rare", 78, 22, 11),
-    4: ("air", "rare", 80, 24, 10),
-    5: ("water", "legendary", 110, 28, 18),
+    1: ("nature", "common", 55, 13, 8),  # Sproutle
+    2: ("water", "common", 50, 12, 9),  # Dewlet
+    3: ("earth", "common", 90, 17, 24),  # Terrabeetle
+    4: ("fire", "rare", 78, 22, 11),  # Flameox
+    5: ("air", "rare", 80, 24, 10),  # Galecrow
+    6: ("water", "rare", 82, 20, 15),  # Tidefin
+    7: ("nature", "rare", 88, 21, 17),  # Thornback
+    8: ("earth", "rare", 105, 19, 30),  # Stonehide
+    9: ("nature", "epic", 120, 26, 20),  # Verdantaur
+    10: ("water", "legendary", 110, 28, 18),  # Abyssmaw
 }
 RUNS = 1500
 
@@ -87,25 +92,32 @@ def battle_rate(level, difficulty, size=3):
     return 100 * wins / RUNS, turns / RUNS
 
 
-# (level, difficulty, low, high) in percent: the starters at level 1, then a levelled-up team
+# (level, difficulty, low, high) in percent. At level 1 the starters win the easy templates and lose
+# the hard ones; every difficulty is about a coin flip at the level written in docs/game-rules.md.
 QUICK_BANDS = [
-    (1, 1, 85, 95),
-    (1, 2, 64, 78),
-    (1, 3, 40, 54),
-    (1, 4, 14, 27),
-    (1, 5, 1, 10),
-    (3, 3, 65, 82),
-    (5, 4, 68, 85),
-    (10, 5, 97, 100),
+    (1, 1, 84, 94),
+    (1, 2, 65, 77),
+    (1, 3, 43, 55),
+    (1, 4, 24, 36),
+    (1, 5, 7, 17),
+    (1, 6, 0, 1),
+    (3, 5, 41, 53),
+    (5, 7, 36, 48),
+    (7, 8, 47, 59),
+    (10, 9, 61, 73),
+    (10, 10, 51, 63),
 ]
 BATTLE_BANDS = [
-    (1, 1, 86, 98),
-    (1, 2, 64, 78),
-    (1, 3, 45, 60),
-    (1, 4, 15, 29),
-    (1, 5, 1, 10),
-    (3, 5, 15, 30),
-    (5, 5, 62, 78),
+    (1, 1, 83, 95),
+    (1, 2, 67, 79),
+    (1, 3, 45, 57),
+    (1, 4, 17, 29),
+    (2, 5, 17, 29),
+    (5, 6, 59, 71),
+    (7, 7, 46, 58),
+    (7, 8, 47, 59),
+    (10, 9, 56, 68),
+    (10, 10, 46, 58),
 ]
 
 
@@ -120,17 +132,26 @@ def test_battle_win_rates(level, difficulty, low, high):
 
 
 def test_a_battle_of_the_starters_lasts_about_five_turns():
-    for difficulty in (1, 2, 3, 4, 5):
-        assert 3.8 <= battle_rate(1, difficulty)[1] <= 6.2
+    for difficulty in range(1, 6):
+        assert 4.3 <= battle_rate(1, difficulty)[1] <= 6.8
+
+
+def test_a_late_battle_is_never_over_in_one_or_two_turns():
+    assert all(battle_rate(10, difficulty)[1] >= 2.0 for difficulty in range(1, 11))
+
+
+def test_the_difficulty_ladder_has_ten_steps():
+    assert sorted(WILDS) == list(range(1, 11))
+    assert sorted(encounter_rules.THRESHOLD_FACTOR) == sorted(battle_rules.WILD_SCALE)
 
 
 def test_a_single_monster_cannot_win_alone_at_level_one():
-    for difficulty in (1, 2, 3, 4, 5):
+    for difficulty in range(1, 11):
         assert quick_rate(1, difficulty, size=1) == 0
         assert battle_rate(1, difficulty, size=1)[0] == 0
 
 
 def test_levelling_up_never_hurts():
-    for difficulty in (3, 4, 5):
+    for difficulty in range(4, 11):
         rates = [quick_rate(level, difficulty) for level in (1, 3, 5, 10)]
         assert rates == sorted(rates)

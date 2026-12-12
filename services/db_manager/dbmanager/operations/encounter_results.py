@@ -35,7 +35,7 @@ from dbmanager.storage.connections import act_as, checkout, transaction
 
 log = logging.getLogger("db_manager.two_phase")
 XP_BY_OUTCOME = {
-    "win": 10,  # plus XP_PER_DIFFICULTY for each difficulty point: 20 (difficulty 1) to 60 (5)
+    "win": 10,  # plus XP_PER_DIFFICULTY for each difficulty point: 20 (difficulty 1) to 110 (10)
     "loss": 5,
     "fled": 0,
 }  # the level is derived from the XP by the database

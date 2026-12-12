@@ -17,6 +17,7 @@ from ase_common import (
     is_row_id,
     issue_token,
     json_object,
+    log_event,
     require_jwt,
     require_service,
     use_revocations,
@@ -147,11 +148,17 @@ def login():
     password_ok = password_ok and len(password) <= MAX_PASSWORD_LENGTH
     if not rows or not password_ok:
         # Audit trail (STRIDE "repudiation"): who failed, from where, never the password.
-        audit.warning("login failed user=%s ip=%s", _loggable(username), _client_address())
+        log_event(
+            audit,
+            "login failed",
+            logging.WARNING,
+            user=_loggable(username),
+            ip=_client_address(),
+        )
         # RFC 6749 names this `invalid_grant`; the status stays 401 with `WWW-Authenticate`,
         # the answer every client of this API already handles (docs/security.md).
         return _oauth_error(401, "invalid_grant", "invalid username or password")
-    audit.info("login ok user=%s ip=%s", username, _client_address())
+    log_event(audit, "login ok", user=username, ip=_client_address())
     return (
         {
             "access_token": issue_token(str(rows[0]["player_id"]), username),
@@ -183,7 +190,7 @@ def logout():
         if not exc.conflicts_with("revoked_tokens_jti_key"):
             raise
     revocations.revoke_locally(g.token_id, g.token_exp)
-    audit.info("logout user=%s", g.username)
+    log_event(audit, "logout", user=g.username)
     try:  # housekeeping only: a failure here must never fail the logout itself
         db.purge_expired_revocations()
     except Exception:

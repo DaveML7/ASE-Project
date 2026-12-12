@@ -322,7 +322,7 @@ test("the chosen opponent shows its difficulty, story and wild monster", async (
   assert.match(element("opponent").textContent, /Forest, difficulty 1 of 5\. A sapling blocks the way\./);
   element("encounter-select").value = "2";
   element("encounter-select").handlers.change();
-  assert.match(element("opponent").textContent, /Deep, difficulty 5 of 5/);
+  assert.match(element("opponent").textContent, /Deep, difficulty 5 of 10/);
   assert.equal(element("opponent").children[1].dataset.element, "water");
 });
 

@@ -158,7 +158,7 @@ async function loadStatic() {
   $("encounter-select").replaceChildren(
     ...templates.map((e) =>
       withData(
-        new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of 5`, e.id),
+        new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of 10`, e.id),
         {
           title: e.name,
           element: e.wild_monster?.element,

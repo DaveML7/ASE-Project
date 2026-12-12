@@ -652,7 +652,7 @@ paths:
         The backend resolves the encounter (team power, element advantage and a random roll against
         the difficulty of the template) and, in ONE transaction, stores the result, the optional
         reward and the experience. The client never sends an outcome. A win gives 10 XP plus 10 per
-        difficulty point of the template (20 to 60) and may award a monster the player does not
+        difficulty point of the template (20 to 110) and may award a monster the player does not
         own; a loss gives 5 XP. Limited to 30 per minute.
       requestBody:
         required: true
@@ -1594,7 +1594,8 @@ components:
         difficulty:
           type: integer
           minimum: 1
-          description: Each level above 1 raises the score needed to win by 15%.
+          maximum: 10
+          description: 1 (easiest) to 10 (hardest); the wild monster and the score needed to win grow with it.
           example: 1
         description:
           type: string
@@ -1641,7 +1642,7 @@ components:
           example: 72.13
         threshold:
           type: number
-          description: "(defence x 3 + hp of the wild monster) x a factor per difficulty (0.73, 0.75, 0.61, 0.71, 0.51)."
+          description: "(defence x 3 + hp of the wild monster) x a calibrated factor per difficulty (docs/game-rules.md, Balance)."
           example: 79.0
         team_power:
           type: number

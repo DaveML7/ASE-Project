@@ -1,7 +1,7 @@
 // Drop-down menus. Every <select> of the page stays in the DOM as the source of truth (its value,
 // its options, its label), so forms, tests and assistive tools keep working; this file draws a
 // button and a list in its place. An <option> may carry data-detail (a second line),
-// data-element (a coloured dot) and data-level (1-5: pips for a difficulty).
+// data-element (a coloured dot) and data-level (1-10: pips for a difficulty).
 
 // Turn one <select> into a button that opens a listbox; `redraw` follows later changes.
 function enhanceSelect(select) {
@@ -55,8 +55,8 @@ function enhanceSelect(select) {
     if (level) {
       const pips = document.createElement("span");
       pips.className = "dropdown-pips";
-      pips.setAttribute("aria-label", `difficulty ${level} of 5`);
-      for (let i = 1; i <= 5; i += 1) {
+      pips.setAttribute("aria-label", `difficulty ${level} of 10`);
+      for (let i = 1; i <= 10; i += 1) {
         const pip = document.createElement("b");
         if (i <= Number(level)) pip.className = "on";
         pips.append(pip);

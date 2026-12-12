@@ -32,7 +32,18 @@ CAPTURE_LIMITS = (0.05, 0.95)
 # Per difficulty: (hit-point multiplier, attack multiplier) applied to the wild monster's catalogue
 # values. Calibrated by simulation (tests/unit/encounters/test_balance.py) so that a battle of
 # plain attacks lasts about 5 turns and the three starters win about as often as in a quick fight.
-WILD_SCALE = {1: (4.5, 3.75), 2: (4.5, 4.25), 3: (2.5, 3.25), 4: (3.0, 2.5), 5: (2.5, 2.1)}
+WILD_SCALE = {
+    1: (5.5, 3.25),
+    2: (4.0, 5.25),
+    3: (2.0, 3.5),
+    4: (3.0, 2.75),
+    5: (3.0, 3.0),
+    6: (4.0, 2.5),
+    7: (5.0, 2.5),
+    8: (3.0, 3.0),
+    9: (3.5, 2.75),
+    10: (4.5, 1.75),
+}
 LOG_LIMIT = 20  # the last turns kept in the state
 ACTIONS = ("attack", "capture", "flee")
 

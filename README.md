@@ -137,7 +137,7 @@ curl -ks $API/players/me
 **How to read an encounter.** `team_power` is the sum of the attack of your monsters, +10% per level;
 `threshold` is how much the wild monster demands; `score` is the power times the element advantage
 and a random factor between 0.7 and 1.3. You win when `score >= threshold` (+10 XP plus 10 per difficulty
-point, so 20 to 60, and with 50% chance a new monster; otherwise +5 XP). The full rules are in [docs/game-rules.md](docs/game-rules.md).
+point, so 20 to 110, and with 50% chance a new monster; otherwise +5 XP). The full rules are in [docs/game-rules.md](docs/game-rules.md).
 The level is `1 + xp / 100` (a monster stops at level 10). Run step 4 a few times: wins and losses both happen, and `progress`
 grows each time.
 

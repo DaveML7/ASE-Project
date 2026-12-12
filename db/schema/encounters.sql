@@ -8,7 +8,7 @@ CREATE TABLE encounters_data.encounter_templates (
     id              bigserial PRIMARY KEY,
     name            text NOT NULL,
     wild_monster_id bigint NOT NULL,
-    difficulty      integer NOT NULL DEFAULT 1 CHECK (difficulty BETWEEN 1 AND 5),
+    difficulty      integer NOT NULL DEFAULT 1 CHECK (difficulty BETWEEN 1 AND 10),
     description     text NOT NULL DEFAULT ''
 );
 
@@ -74,9 +74,16 @@ CREATE INDEX duels_challenged_idx ON encounters_data.duels (challenged_id, id DE
 
 CREATE INDEX encounters_player_created_idx ON encounters_data.encounters (player_id, created_at DESC, id DESC);
 
+-- Ten templates, one per difficulty: the wild monster is stronger at every step and the rules
+-- (docs/game-rules.md, "Balance") scale the fight with the difficulty.
 INSERT INTO encounters_data.encounter_templates (name, wild_monster_id, difficulty, description) VALUES
-    ('Forest Ambush',   7,  1, 'A Sproutle blocks the trail through the woods.'),
-    ('River Crossing',  4,  2, 'Something stirs beneath the shallows.'),
-    ('Ashfall Ridge',   2,  3, 'A Flameox patrols the ridge above the vents.'),
-    ('Skyline Duel',    11, 4, 'A Galecrow circles, looking for a challenger.'),
-    ('Deep Trench',     6,  5, 'An Abyssmaw rises from the dark water.');
+    ('Forest Ambush',     7,  1, 'A Sproutle blocks the trail through the woods.'),
+    ('River Crossing',    4,  2, 'Something stirs beneath the shallows.'),
+    ('Quarry Wall',      12,  3, 'A Terrabeetle guards the quarry with its armoured shell.'),
+    ('Ashfall Ridge',     2,  4, 'A Flameox patrols the ridge above the vents.'),
+    ('Skyline Duel',     11,  5, 'A Galecrow circles, looking for a challenger.'),
+    ('Tidal Gate',        5,  6, 'A Tidefin holds the flooded gate between two reefs.'),
+    ('Thorn Grove',       8,  7, 'A Thornback shakes the canopy of the old grove.'),
+    ('Stonehide Cliffs', 13,  8, 'A Stonehide blocks the pass and will not be moved.'),
+    ('Verdant Heart',     9,  9, 'A Verdantaur rises where the forest is oldest.'),
+    ('Deep Trench',       6, 10, 'An Abyssmaw rises from the dark water.');

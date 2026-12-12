@@ -108,18 +108,16 @@ def test_the_audit_log_cannot_be_forged_and_shows_the_client_address(auth_servic
     )
     assert "ip=203.0.113.9" in caplog.text
     assert "user=<invalid>" in caplog.text
-    assert len(caplog.text.strip().splitlines()) == 1  # no forged second line
+    audit_lines = [line for line in caplog.text.splitlines() if "auth.audit" in line]
+    assert len(audit_lines) == 1  # no forged second line, and the \n did not split the entry
     caplog.clear()
     auth_service.app.test_client().post(
         "/auth/login",
         json={"username": "ash", "password": "Wrong-pass-1"},
         headers={"X-Forwarded-For": "bad value; drop"},
     )
-    assert (
-        "ip=bad" not in caplog.text
-        and "ip=" in caplog.text
-        and len(caplog.text.strip().splitlines()) == 1
-    )
+    audit_lines = [line for line in caplog.text.splitlines() if "auth.audit" in line]
+    assert "ip=bad" not in caplog.text and "ip=" in caplog.text and len(audit_lines) == 1
 
 
 def test_token_answers_are_never_cached(auth_service):

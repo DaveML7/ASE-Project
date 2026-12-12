@@ -8,6 +8,7 @@ from .db_errors import retry_on_conflict
 from .db_manager_client import DB, DbError
 from .http_cache import cacheable, cacheable_json
 from .key_store import KeyError_, clear_cache, jwt_public_key, service_private_key
+from .logging_setup import log_event
 from .monster_serializer import (
     MONSTER_MAX_LEVEL,
     MONSTER_XP_PER_LEVEL,
@@ -27,6 +28,7 @@ from .user_tokens import bearer_token, decode_token, issue_token, require_jwt
 from .view_decorators import loopback_only, owned_resource, with_json_body
 
 __all__ = [
+    "log_event",
     "CA_CERT",
     "DB",
     "JWT_TTL_SECONDS",

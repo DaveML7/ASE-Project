@@ -6,12 +6,15 @@ other encounter, and the battle is closed in the same transaction (see
 `db-manager/encounter_results.py`), so a battle can never end twice or end without its result.
 """
 
-from ase_common import DbError, bearer_token, error, monster_public, retry_on_conflict
+import logging
+
+from ase_common import DbError, bearer_token, error, log_event, monster_public, retry_on_conflict
 from battle_rules import BattleRuleError, available_actions, perform, start_state
 from encounter_inputs import load_members, progress_view
 from encounter_resolution import snapshot
 from encounter_rules import pick_reward
 
+audit = logging.getLogger("encounters.audit")
 MAX_ATTEMPTS = 3
 REWARD_CONSTRAINT = "player_monsters_player_id_monster_id_key"  # two wins picked the same reward
 ALREADY_OPEN = "you already have an open battle: play it or flee first"
@@ -66,6 +69,14 @@ def open_battle(db, call_service, player_id: str, team: dict, template: dict, wi
         if exc.status_code == 409:
             return None, error(409, ALREADY_OPEN)
         raise
+    log_event(
+        audit,
+        "battle opened",
+        battle=row["id"],
+        player=str(player_id)[:8],
+        template=template["id"],
+        difficulty=template["difficulty"],
+    )
     return battle_view({**row, "encounter_id": None}), None
 
 
@@ -146,6 +157,17 @@ def _finish(db, call_service, player_id, row, state, ended, reward_chance, publi
         "turn": row["turn"] + 1,
         "encounter_id": encounter["id"],
     }
+    log_event(
+        audit,
+        "battle finished",
+        battle=row["id"],
+        encounter=encounter["id"],
+        player=str(player_id)[:8],
+        outcome=outcome,
+        turns=state["turns"],
+        captured=ended["captured"],
+        reward=reward["name"] if reward else None,
+    )
     body = battle_view(finished)
     body["result"] = public(encounter) | {"progress": progress_view(encounter, player, members)}
     return body, None

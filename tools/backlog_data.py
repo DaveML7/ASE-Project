@@ -178,7 +178,7 @@ STORIES = [
         M,
         "View available encounters and their characteristics",
         [
-            "Given I am logged in, When I GET /encounters, Then I see every template with its name, difficulty 1-5 and wild monster.",
+            "Given I am logged in, When I GET /encounters, Then I see every template with its name, difficulty 1-10 and wild monster.",
             "Given no token, When I call the endpoint, Then I get 401.",
         ],
         "US-02",
@@ -206,8 +206,8 @@ STORIES = [
         "Have an encounter resolved according to the game rules",
         [
             "Given a valid team, When the encounter starts, Then the server alone computes the result with the rules in docs/game-rules.md and both win and loss are possible.",
-            "Given an encounter, When I win, Then I get 10 XP plus 10 per difficulty point (20 to 60); When I lose, Then +5 XP; and the level is derived from the XP.",
-            "Given the three starter monsters at level 1, When they face difficulty 1, 3 and 5, Then they win about 90%, 47% and 5% of the time (quick fight): harder templates need stronger monsters, which grow by fighting up to level 10.",
+            "Given an encounter, When I win, Then I get 10 XP plus 10 per difficulty point (20 to 110); When I lose, Then +5 XP; and the level is derived from the XP.",
+            "Given the three starter monsters at level 1, When they face difficulty 1, 3 and 5, Then they win about 89%, 49% and 12% of the time (quick fight), and the ten difficulties ask for about one more level each: harder templates need stronger monsters, which grow by fighting up to level 10.",
             "Given the teams or players service is down, When I start an encounter, Then I get 502 or 503 and nothing is persisted.",
         ],
         "US-18",

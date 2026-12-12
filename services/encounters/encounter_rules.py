@@ -15,10 +15,23 @@ ELEMENT_STRONG_AGAINST = {
 ELEMENT_BONUS = 0.15
 LEVEL_BONUS = 0.10  # every statistic grows 10% per level above 1 (both quick fight and battle)
 MAX_LEVEL = 10
-# The threshold is the wild monster's toughness times a factor per difficulty. The factors are
-# calibrated (tests/unit/encounters/test_balance.py) so that the three starters at level 1 win
-# about 90%, 70%, 45%, 20% and 5% of the quick fights at difficulty 1..5.
-THRESHOLD_FACTOR = {1: 0.73, 2: 0.75, 3: 0.61, 4: 0.71, 5: 0.51}
+# The threshold is the wild monster's toughness times a factor per difficulty (1..10). The factors
+# are calibrated on the ten seeded templates (tests/unit/encounters/test_balance.py): the three
+# starters win about 90% of the quick fights at difficulty 1, 70% at 2, 50% at 3, and then need
+# one more level every difficulty or two (50% at level 2 for difficulty 4, level 7 for 8,
+# about 60% at level 10 for difficulty 10).
+THRESHOLD_FACTOR = {
+    1: 0.73,
+    2: 0.754,
+    3: 0.407,
+    4: 0.666,
+    5: 0.738,
+    6: 0.696,
+    7: 0.797,
+    8: 0.535,
+    9: 0.717,
+    10: 0.732,
+}
 ROLL_RANGE = (0.7, 1.3)
 RARITY_WEIGHTS = {"common": 6.0, "rare": 3.0, "epic": 1.5, "legendary": 0.5}
 REWARD_CHANCE = 0.5  # share of wins that also award a monster (see docs/game-rules.md)
