@@ -77,6 +77,8 @@ paths:
                 $ref: '#/components/schemas/Encounter'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -144,6 +146,8 @@ paths:
                 $ref: '#/components/schemas/Battle'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -227,6 +231,8 @@ paths:
                 $ref: '#/components/schemas/Battle'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -279,6 +285,8 @@ paths:
                 $ref: '#/components/schemas/Duel'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -331,6 +339,8 @@ paths:
                 $ref: '#/components/schemas/Duel'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -490,6 +500,15 @@ components:
           example:
             error: Unauthorized
             message: invalid or expired token
+    UnsupportedMediaType:
+      description: The body is not sent as `application/json` (the login also accepts the OAuth2 form).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unsupported Media Type
+            message: the request body must be sent as application/json
   schemas:
     Battle:
       type: object

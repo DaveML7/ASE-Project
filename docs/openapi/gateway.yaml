@@ -111,6 +111,8 @@ paths:
                 $ref: '#/components/schemas/RegistrationResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '409':
           description: The username is already taken.
           content:
@@ -182,6 +184,8 @@ paths:
                 error: unsupported_grant_type
                 message: grant_type must be 'password'
                 error_description: grant_type must be 'password'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           description: Wrong credentials, `invalid_grant` (the same answer for every reason).
           headers:
@@ -263,6 +267,8 @@ paths:
                 $ref: '#/components/schemas/Profile'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -311,6 +317,8 @@ paths:
                 $ref: '#/components/schemas/MonsterCustomized'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -368,6 +376,8 @@ paths:
                 $ref: '#/components/schemas/FriendshipState'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -538,6 +548,8 @@ paths:
                 $ref: '#/components/schemas/Team'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
@@ -591,6 +603,8 @@ paths:
                 $ref: '#/components/schemas/Team'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -675,6 +689,8 @@ paths:
                 $ref: '#/components/schemas/Encounter'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -737,6 +753,8 @@ paths:
                 $ref: '#/components/schemas/Battle'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -809,6 +827,8 @@ paths:
                 $ref: '#/components/schemas/Battle'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -856,6 +876,8 @@ paths:
                 $ref: '#/components/schemas/Duel'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -906,6 +928,8 @@ paths:
                 $ref: '#/components/schemas/Duel'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1110,6 +1134,15 @@ components:
         type: integer
         example: 11
   responses:
+    UnsupportedMediaType:
+      description: The body is not sent as `application/json` (the login also accepts the OAuth2 form).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unsupported Media Type
+            message: the request body must be sent as application/json
     BadRequest:
       description: |
         The request is malformed: not valid JSON, wrong type, missing or out-of-range field, a NUL

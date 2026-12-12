@@ -60,6 +60,8 @@ paths:
                 $ref: '#/components/schemas/RegistrationResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '409':
           description: The username is already taken.
           content:
@@ -144,6 +146,8 @@ paths:
                 error: unsupported_grant_type
                 message: grant_type must be 'password'
                 error_description: grant_type must be 'password'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           description: Wrong credentials, `invalid_grant` (the same answer for every reason).
           headers:
@@ -295,6 +299,15 @@ components:
           example:
             error: Service Unavailable
             message: a dependency is temporarily unavailable, retry shortly
+    UnsupportedMediaType:
+      description: The body is not sent as `application/json` (the login also accepts the OAuth2 form).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unsupported Media Type
+            message: the request body must be sent as application/json
   schemas:
     Credentials:
       type: object

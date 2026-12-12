@@ -21,7 +21,10 @@ def test_nul_characters_and_broken_json_are_client_errors():
     assert (
         client.post("/probe", data="{not json", content_type="application/json").status_code == 400
     )
-    assert client.post("/probe", data="{not json", content_type="text/plain").status_code == 400
+    # a body in another format is a 415 (RFC 9110), whatever it contains
+    answer = client.post("/probe", data="{not json", content_type="text/plain")
+    assert answer.status_code == 415 and answer.json["error"] == "Unsupported Media Type"
+    assert client.post("/probe", data='{"a": 1}', content_type="text/plain").status_code == 415
     assert client.post("/probe").json == {}
     assert client.post("/probe", json={"ok": 1}).json == {"ok": 1}
     assert client.post("/probe", json=[1]).status_code == 400

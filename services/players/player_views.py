@@ -10,7 +10,7 @@ XP_PER_LEVEL = 100
 
 def profile_view(db, player: dict) -> dict:
     """The profile as every route returns it: identity, appearance and progress."""
-    owned = db.select("player_monsters", player_id=player["id"], order_by="id", limit=500)
+    owned = db.count("player_monsters", player_id=player["id"])  # a number, not 500 rows
     return {
         "player_id": player["id"],
         "username": player["username"],
@@ -18,7 +18,7 @@ def profile_view(db, player: dict) -> dict:
         "faction": player["faction"],
         "level": player["level"],
         "xp": player["xp"],
-        "monsters_owned": len(owned),
+        "monsters_owned": owned,
         "level_start_xp": (player["level"] - 1) * XP_PER_LEVEL,
         "next_level_xp": player["level"] * XP_PER_LEVEL,
     }

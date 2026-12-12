@@ -133,6 +133,25 @@ Asymmetric keys delivered by the init job into /run/app-config.
 | function | `peer_public_key(caller)` | Public key of an allowed caller; raises KeyError_ if init did not grant it. |
 | function | `clear_cache()` | Forget every loaded key (after the files changed, and in tests). |
 
+#### `common/ase_common/logging_setup.py`
+
+One log format for every service, so the output of the whole system reads as a single story.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `set_service(name)` | Name the service that writes the lines (shown in every one of them). |
+| class | `ServiceFormatter` | Time in UTC with milliseconds, fixed-width columns, optional JSON (`LOG_FORMAT=json`). |
+| method | `ServiceFormatter.__init__(*args, **kwargs)` | Build the formatter for the configured format. |
+| method | `ServiceFormatter.formatTime(record, datefmt)` | UTC time with the milliseconds (`2026-12-12 08:01:02.114`). |
+| method | `ServiceFormatter.format(record)` | The line for one record, with the traceback (if any) right under it. |
+| function | `logging_config(level)` | The `dictConfig` of the format above; gunicorn's own messages use it too. |
+| function | `configure_logging(service)` | Set the service name and the format on the root logger (idempotent). |
+| function | `_value(value)` | One `key=value` value: bare when it is a simple word, quoted otherwise. |
+| function | `log_event(logger, message, level, **fields)` | A business event: `message key=value key=value` (None values are left out). |
+| function | `start_request_timer()` | Remember when the request began (for the duration shown in its line). |
+| function | `log_request(response)` | One line per answered request: method, path, status, duration and who asked. |
+| function | `install_request_logging(app)` | Time and log every request of the app. |
+
 #### `common/ase_common/monster_serializer.py`
 
 Single definition of how a monster is exposed by every service.
@@ -344,11 +363,11 @@ auth: registration, login and JWT issuing (US-01, US-02).
 | function | `_credentials_body(body)` | The (username, password) of the request: strings only, name trimmed and lower-cased. |
 | function | `_loggable(username)` | A name that is safe to write in a log line: a valid username, or a placeholder (an attacker-chosen name could contain a newline and forge further log lines). |
 | function | `_client_address()` | The player's address as the gateway saw it (`X-Forwarded-For`, which the gateway sets itself and which only the gateway can reach us with), else the direct peer. |
-| route | `POST /auth/register` | POST /auth/register: validate the credentials and create the account. |
+| route | `POST /auth/register` | POST /auth/register: Create an account. |
 | function | `_oauth_error(status, code, message)` | An error of the token endpoint: the RFC 6749 (section 5.2) code in `error`, the explanation in `message` and, for OAuth2 clients, also in `error_description`. |
-| route | `POST /auth/login` | POST /auth/login: the OAuth2 token endpoint (resource owner password credentials grant). |
-| route | `GET /auth/me` | GET /auth/me: who the presented token belongs to. |
-| route | `POST /auth/logout` | Revoke the presented token: it stops working at the gateway immediately. |
+| route | `POST /auth/login` | POST /auth/login: Log in (OAuth2 token endpoint). |
+| route | `GET /auth/me` | GET /auth/me: Who the presented token belongs to. |
+| route | `POST /auth/logout` | POST /auth/logout: Revoke the presented token. |
 | function | `_revoked_ids()` | Ids of revoked tokens that have not expired yet (expired ones are harmless). |
 | route | `GET /internal/revoked` | The revocation list, for every service that verifies user tokens. |
 
@@ -371,20 +390,18 @@ players: profile, saved progress, the personal collection (monsters level up on 
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_profile_view(player)` | The profile as every route returns it: identity, appearance and progress. |
-| function | `_collection(player_id)` | Player monsters joined with the (cached) catalogue. |
 | route | `POST /internal/players` | POST /internal/players (auth only): create the player and the starter monsters. |
 | route | `GET /internal/starter-candidates` | GET /internal/starter-candidates (auth only): the monsters a new player may pick first. |
 | route | `GET /internal/players/<player_id>/monsters` | GET /internal/players/&lt;id>/monsters: a collection read by another service (owner token). |
-| route | `GET /players/me` | GET /players/me: profile and progress of the caller. |
-| route | `PATCH /players/me` | PATCH /players/me: change the avatar and the faction. |
-| route | `GET /players/me/monsters` | GET /players/me/monsters: the caller's collection with each monster's characteristics. |
-| route | `PATCH /players/me/monsters/<id:monster_id>` | PATCH /players/me/monsters/&lt;id>: give one of the caller's monsters a nickname (US-13). |
-| route | `GET /players/me/friends` | GET /players/me/friends: friends, requests I sent and requests I received (US-26). |
+| route | `GET /players/me` | GET /players/me: Profile and progress of the signed-in player. |
+| route | `PATCH /players/me` | PATCH /players/me: Change the avatar and the faction. |
+| route | `GET /players/me/monsters` | GET /players/me/monsters: The monsters the player owns. |
+| route | `PATCH /players/me/monsters/<id:monster_id>` | PATCH /players/me/monsters/&lt;id:monster_id>: Give one of the player's monsters a nickname (US-13). |
+| route | `GET /players/me/friends` | GET /players/me/friends: Friends and friend requests of the player (US-26). |
 | route | `GET /internal/players/<player_id>/friends` | GET /internal/players/&lt;id>/friends: the accepted friends, read by the encounters service (owner token: a service cannot read anyone else's friends). |
-| route | `POST /players/me/friends` | POST /players/me/friends: ask a player, by username, to be a friend. If that player already asked me, the two requests meet and we are friends at once. |
-| route | `POST /players/me/friends/<id:friendship_id>/accept` | POST /players/me/friends/&lt;id>/accept: accept a request somebody sent me. |
-| route | `DELETE /players/me/friends/<id:friendship_id>` | DELETE /players/me/friends/&lt;id>: remove a friend, decline a request or cancel mine. |
+| route | `POST /players/me/friends` | POST /players/me/friends: Ask a player to be a friend (US-26). |
+| route | `POST /players/me/friends/<id:friendship_id>/accept` | POST /players/me/friends/&lt;id:friendship_id>/accept: Accept a friend request somebody sent to the player (US-26). |
+| route | `DELETE /players/me/friends/<id:friendship_id>` | DELETE /players/me/friends/&lt;id:friendship_id>: Remove a friend, decline a request or cancel one the player sent (US-26). |
 
 #### `services/players/friend_list.py`
 
@@ -408,6 +425,15 @@ Creating a player with the starter monsters, idempotently (US-06, US-07).
 | function | `_already_provisioned(db, player_id, username)` | The existing player's summary, or 409 if the id belongs to another name. |
 | function | `provision_player(db, player_id, username, first_monster_id)` | The player and the starters in ONE transaction. Returns a Flask answer. |
 
+#### `services/players/player_views.py`
+
+How the players service shows a player and the collection: the profile with the progress to the next level, and the owned monsters joined with the catalogue. Shared by the routes in `app.py`.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `profile_view(db, player)` | The profile as every route returns it: identity, appearance and progress. |
+| function | `collection_of(db, player_id)` | Player monsters joined with the (cached) catalogue. |
+
 ## monsters
 
 `services/monsters/` - The public catalogue and the generated artwork.
@@ -419,9 +445,9 @@ monsters: the public catalogue and generated artwork (US-10, US-11).
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_find(monster_id)` | Look a monster up in the cached catalogue index (O(1), no database round trip). |
-| route | `GET /monsters` | The catalogue, at most `limit` monsters (cached and revalidated with an ETag). |
-| route | `GET /monsters/<id:monster_id>` | One monster's public characteristics. |
-| route | `GET /monsters/<id:monster_id>/image` | Every monster needs an image: a deterministic SVG keeps the repo asset-free. |
+| route | `GET /monsters` | GET /monsters: The monster catalogue. |
+| route | `GET /monsters/<id:monster_id>` | GET /monsters/&lt;id:monster_id>: One monster's characteristics. |
+| route | `GET /monsters/<id:monster_id>/image` | GET /monsters/&lt;id:monster_id>/image: The monster's picture. |
 
 ## teams
 
@@ -434,12 +460,12 @@ teams: create, modify and validate teams (US-14, US-15, US-16). Routes only: the
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_checked_members(body)` | (member_ids, None) for a valid team of the caller, else (None, error response). |
-| route | `GET /teams` | GET /teams: the caller's teams with their members. |
-| route | `POST /teams` | POST /teams: create a team from monsters the caller owns. |
-| route | `GET /teams/<id:team_id>` | GET /teams/&lt;id>: one of the caller's teams. |
-| route | `PUT /teams/<id:team_id>` | PUT /teams/&lt;id>: rename a team and replace its members. |
-| route | `DELETE /teams/<id:team_id>` | DELETE /teams/&lt;id>: remove a team. |
-| route | `POST /teams/<id:team_id>/validate` | POST /teams/&lt;id>/validate: check a stored team against the game rules. |
+| route | `GET /teams` | GET /teams: The player's teams. |
+| route | `POST /teams` | POST /teams: Create a team. |
+| route | `GET /teams/<id:team_id>` | GET /teams/&lt;id:team_id>: One of the player's teams. |
+| route | `PUT /teams/<id:team_id>` | PUT /teams/&lt;id:team_id>: Rename a team and replace its members. |
+| route | `DELETE /teams/<id:team_id>` | DELETE /teams/&lt;id:team_id>: Delete a team. |
+| route | `POST /teams/<id:team_id>/validate` | POST /teams/&lt;id:team_id>/validate: Check a stored team against the game rules. |
 | route | `GET /internal/teams/<id:team_id>` | GET /internal/teams/&lt;id> (encounters only): a team for an encounter (owner's token). |
 
 #### `services/teams/team_rules.py`
@@ -477,22 +503,19 @@ encounters: browse, start and read encounters (US-17..US-20), play them action b
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `_public(encounter)` | The fields of an encounter a client may see. |
-| function | `_team_and_template()` | Read `team_id` and `template_id` from the body and load both: `((team, template, wild), None)`, or `((None, None, None), failure)` with an error answer ready to send. |
-| route | `GET /encounters` | The encounter templates, each with its wild monster. |
+| route | `GET /encounters` | GET /encounters: The encounters the player can start. |
 | function | `_resolve(team, template, wild)` | One attempt at resolving and saving the encounter (see `resolve_and_save`). |
-| route | `POST /encounters` | POST /encounters: resolve an encounter for one of the caller's teams and save the result. |
-| route | `GET /encounters/<id:encounter_id>` | GET /encounters/&lt;id>: one of the player's own encounters, with its full snapshot. |
-| route | `POST /encounters/battles` | POST /encounters/battles: open a battle with one of the caller's teams. |
-| route | `GET /encounters/battles/current` | GET /encounters/battles/current: the caller's open battle, if there is one. |
-| route | `GET /encounters/battles/<id:battle_id>` | GET /encounters/battles/&lt;id>: one of the caller's battles. |
-| route | `POST /encounters/battles/<id:battle_id>/actions` | POST /encounters/battles/&lt;id>/actions: attack, capture or flee. |
-| route | `POST /encounters/duels` | POST /encounters/duels: challenge a friend with one of the caller's teams (US-27). |
-| route | `GET /encounters/duels` | GET /encounters/duels: the challenges the caller sent and received, newest first. |
-| function | `_my_duel(duel_id)` | `(row, None)` if the caller is one of the two players of the duel, else a 404. |
-| route | `GET /encounters/duels/<id:duel_id>` | GET /encounters/duels/&lt;id>: a duel the caller takes part in. |
-| route | `POST /encounters/duels/<id:duel_id>/accept` | POST /encounters/duels/&lt;id>/accept: fight a challenge with one of the caller's teams. |
-| route | `POST /encounters/duels/<id:duel_id>/decline` | POST /encounters/duels/&lt;id>/decline: refuse a challenge, or cancel one the caller sent. |
+| route | `POST /encounters` | POST /encounters: Start an encounter with one of the player's teams. |
+| route | `GET /encounters/<id:encounter_id>` | GET /encounters/&lt;id:encounter_id>: One of the player's encounters, as it was resolved. |
+| route | `POST /encounters/battles` | POST /encounters/battles: Open an interactive battle (US-21, US-22). |
+| route | `GET /encounters/battles/current` | GET /encounters/battles/current: The player's open battle, to resume it (US-21). |
+| route | `GET /encounters/battles/<id:battle_id>` | GET /encounters/battles/&lt;id:battle_id>: One of the player's battles. |
+| route | `POST /encounters/battles/<id:battle_id>/actions` | POST /encounters/battles/&lt;id:battle_id>/actions: Attack, try to capture or flee (US-21, US-22). |
+| route | `POST /encounters/duels` | POST /encounters/duels: Challenge a friend with one of the player's teams (US-27). |
+| route | `GET /encounters/duels` | GET /encounters/duels: Challenges the player sent and received (US-27). |
+| route | `GET /encounters/duels/<id:duel_id>` | GET /encounters/duels/&lt;id:duel_id>: A duel the player takes part in (US-27). |
+| route | `POST /encounters/duels/<id:duel_id>/accept` | POST /encounters/duels/&lt;id:duel_id>/accept: Fight a challenge with one of the player's teams (US-27). |
+| route | `POST /encounters/duels/<id:duel_id>/decline` | POST /encounters/duels/&lt;id:duel_id>/decline: Decline a challenge, or cancel one the player sent (US-27). |
 
 #### `services/encounters/battle_flow.py`
 
@@ -560,6 +583,16 @@ What every way of fighting needs first: the player's team, the template with its
 | function | `load_template(db, template_id)` | `(template, wild monster)` of an encounter template. |
 | function | `load_members(call_service, token, player_id, team)` | `(collection, members)`: the player's whole collection and the team's monsters in slot order. A team with a monster the player no longer owns is refused (422). |
 
+#### `services/encounters/encounter_requests.py`
+
+Reading what a request names: the encounter fields a client sees, the team and template of a start request, and a duel the caller takes part in. Shared by the routes in `app.py`.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `public_encounter(encounter)` | The fields of an encounter a client may see. |
+| function | `team_and_template(db, call_service)` | Read `team_id` and `template_id` from the body and load both: `((team, template, wild), None)`, or `((None, None, None), failure)` with an error answer ready to send. |
+| function | `my_duel(db, duel_id)` | `(row, None)` if the caller is one of the two players of the duel, else a 404. |
+
 #### `services/encounters/encounter_resolution.py`
 
 Resolving one encounter and persisting its consequences, without any HTTP concern.
@@ -596,8 +629,8 @@ history: read-only view of a player's past encounters (US-23, US-24).
 | function | `_whole(value)` | The value if it is a non-negative integer, else 0. |
 | function | `_public(encounter, details)` | The list view of an encounter: ids, outcome and a short summary of its snapshot. |
 | function | `_cursor(value)` | The `before` query parameter as an encounter id, or None if it cannot be one. |
-| route | `GET /history` | GET /history: the player's encounters, newest first, paged by a `Link: rel="next"` header. |
-| route | `GET /history/<id:encounter_id>` | GET /history/&lt;id>: one encounter of the player with its full snapshot. |
+| route | `GET /history` | GET /history: The player's previous encounters, newest first. |
+| route | `GET /history/<id:encounter_id>` | GET /history/&lt;id:encounter_id>: One previous encounter with its details. |
 
 ## db-manager (entry point)
 

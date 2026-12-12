@@ -89,7 +89,7 @@ def test_the_profile_has_no_training_points(players):
         "level": 4,
         "xp": 300,
     }
-    players.db_mock.select.return_value = [{"level": 2}, {"level": 1}, {"level": 1}]
+    players.db_mock.count.return_value = 3
     me = players.client.get("/players/me", headers=header()).json
     assert "training_points" not in me and me["monsters_owned"] == 3
     assert (me["level_start_xp"], me["next_level_xp"]) == (300, 400)  # level 4: from 300 to 400
