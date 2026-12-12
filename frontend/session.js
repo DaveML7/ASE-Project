@@ -1,6 +1,6 @@
 // How long the login lasts and how long the server asks the player to wait.
 // A login lasts a fixed time (the token's `expires_in`): nothing is shown while there is time (as in a bank
-// or a mail site); two minutes before the end a banner with a countdown offers to log in again. When the server answers
+// or a mail site); two minutes before the end a banner with a countdown warns that the login is about to end. When the server answers
 // "too many requests" (429) or "restarting" (503) with `Retry-After`, a banner counts the wait down
 // and the action buttons refuse to fire until it is over.
 

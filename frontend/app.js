@@ -522,7 +522,6 @@ for (const name of TABS) {
     return name === "history" && historyStale ? loadHistory(0) : undefined;
   });
 }
-$("session-relogin").addEventListener("click", once("session-relogin", logout));
 $("encounter-select").addEventListener("change", drawOpponent);
 $("history-size").addEventListener("change", (event) => {
   once("history-size", () => setHistoryLimit(Number(event.target.value)))();

@@ -274,7 +274,7 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
   template from `/encounters`, which already carries the wild monster. After an encounter the client reloads the profile and the history instead of
   computing new XP, levels or the collection itself.
 * **The page shows the waiting times.** The login lasts 30 minutes: nothing is shown until the last two minutes, then a
-  banner with a countdown appears. After a `429` or `503` with `Retry-After` a banner counts the wait down
+  banner with a countdown warns that the login is about to end. After a `429` or `503` with `Retry-After` a banner counts the wait down
   and the action buttons do not send requests until it is over. The history is loaded only when its tab opens.
 * **Form checks are only a convenience.** Lengths and required fields are checked in the page to show the
   mistake under the field; the server checks everything again and its `{"error", "message"}` answer is what

@@ -141,7 +141,7 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
    messaggio): 2xx/3xx sono INFO, 4xx WARNING, 5xx ERROR. Gli eventi di sicurezza e di gioco usano coppie
    `chiave=valore` con i valori a rischio tra virgolette, così nessun utente può falsificare una riga.
    Nella pagina non si vede nulla finché la sessione (30 minuti) è valida; negli ultimi due minuti un
-   avviso con il conto alla rovescia propone di rientrare; dopo un `429` o `503` con `Retry-After` un avviso conta l'attesa e i pulsanti
+   avviso con il conto alla rovescia segnala che la sessione sta per finire; dopo un `429` o `503` con `Retry-After` un avviso conta l'attesa e i pulsanti
    non inviano richieste finché non finisce. Un corpo che non è JSON riceve `415`.
 
 ## 6. Le regole di gioco

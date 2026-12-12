@@ -159,7 +159,7 @@ pairs and values are quoted when unsafe, so a user cannot forge a log line. `LOG
 change the verbosity and the format. A request body that is not JSON gets `415 Unsupported Media Type`.
 
 The page shows nothing while the login (30 minutes) is valid; in the last two minutes
-a banner with a countdown offers to log in again; after a `429` or `503` with `Retry-After` a banner counts the wait down.
+a banner with a countdown warns that the login is about to end; after a `429` or `503` with `Retry-After` a banner counts the wait down.
 
 ### What happens inside one request
 
