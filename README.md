@@ -198,15 +198,17 @@ container, outside the backend's Docker network**, and talks only to the gateway
 HTTPS on `localhost:8443`. The backend works without it.
 
 ```bash
-docker build -t monster-tamers-frontend frontend
-docker run -d --name monster-tamers-frontend -p 8000:8080 \
-  --read-only --tmpfs /tmp --cap-drop ALL monster-tamers-frontend
+docker compose -f frontend/docker-compose.yml up -d --build
 ```
+
+(the same as `docker build` + `docker run` with `--read-only --tmpfs /tmp --cap-drop ALL`; it is a separate
+Compose project, so the backend never needs it). Run the same command again after a change to the page: Docker
+reuses the cached layers and rebuilds only what changed.
 
 Open <http://localhost:8000>. Before the first use open <https://localhost:8443/health>
 once and accept the self-signed certificate, otherwise the browser blocks the API calls
 (the page says so if it cannot reach the gateway).
-Stop it with `docker rm -f monster-tamers-frontend`.
+Stop it with `docker compose -f frontend/docker-compose.yml down`.
 Without Docker any static file server works the same way, for example
 `python3 -m http.server 8000 -d frontend` (the gateway already allows the origin `http://localhost:8000`).
 
