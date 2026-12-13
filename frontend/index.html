@@ -275,12 +275,15 @@
       .team-actions { grid-column: 1 / -1; display: flex; gap: 0.4rem; margin-top: 0.45rem; }
 
       /* the team form: members are chosen from the collection */
-      .team-form { margin-top: 0.4rem; padding: 0.9rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--ink); }
+      .team-form { margin-top: 1rem; padding: 0.9rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--ink); }
       .team-form h3 { font-family: var(--display); font-size: 1.1rem; }
       .team-form .field { margin-top: 0.6rem; }
       fieldset { margin: 0.9rem 0 0; padding: 0; border: 0; min-width: 0; }
       legend { display: flex; justify-content: space-between; width: 100%; padding: 0; margin-bottom: 0.4rem; color: var(--muted); font-size: 0.85rem; }
       .count { font-variant-numeric: tabular-nums; }
+      .team-form .row { margin-top: 1rem; }
+      .team-form .form-error:empty { display: none; }
+      .picker-hint { margin: 0.6rem 0 0; color: var(--muted); font-size: 0.85rem; }
       .picker { display: grid; gap: 0.35rem; max-height: 18rem; overflow-y: auto; padding-right: 0.2rem; }
       .pick { --tint: var(--line); display: flex; gap: 0.6rem; align-items: center; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-left: 4px solid var(--tint); border-radius: 0.5rem; cursor: pointer; }
       .pick:has(input:checked) { background: var(--panel-2); border-color: var(--muted); border-left-color: var(--tint); }
@@ -478,6 +481,7 @@
             <fieldset>
               <legend>Members <span id="team-count" class="count">0 of 3 chosen</span></legend>
               <div id="team-picker" class="picker"></div>
+              <p class="picker-hint">Only monsters you own are listed. A new one joins after a win that rewards you, or when you capture it in a battle.</p>
             </fieldset>
             <p id="team-error" class="form-error" role="alert"></p>
             <div class="row">
