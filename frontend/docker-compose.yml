@@ -1,0 +1,18 @@
+# The game page, started on its own (the project asks for the frontend OUTSIDE the backend's
+# Compose environment): `docker compose -f frontend/docker-compose.yml up -d --build`
+# It is a separate Compose project with its own network; it only serves static files, the browser
+# calls the API gateway on https://localhost:8443 (see API_BASE in api.js).
+
+name: monster-tamers-frontend
+
+services:
+  frontend:
+    build: .
+    image: monster-tamers-frontend
+    ports:
+      - "8000:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

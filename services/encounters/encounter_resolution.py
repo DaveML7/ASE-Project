@@ -6,9 +6,13 @@ with the players' rights: the amounts are decided there, not here. The rules of 
 itself live in `encounter_rules`.
 """
 
-from ase_common import bearer_token, monster_public
+import logging
+
+from ase_common import bearer_token, log_event, monster_public
 from encounter_inputs import load_members, member_snapshot, progress_view
-from encounter_rules import pick_reward, resolve
+from encounter_rules import pick_reward, resolve, reward_info
+
+audit = logging.getLogger("encounters.audit")
 
 
 def snapshot(members: list[dict], wild: dict, template: dict, outcome: dict) -> dict:
@@ -42,13 +46,15 @@ def resolve_and_save(
     details = snapshot(members, wild, template, outcome)
 
     reward = None
+    unowned = 0
     if won:
         owned = {entry["monster_id"] for entry in collection}
-        reward = pick_reward(
-            [m for m in db.catalogue() if m["id"] not in owned], chance=reward_chance
-        )
+        left = [m for m in db.catalogue() if m["id"] not in owned]
+        unowned = len(left)
+        reward = pick_reward(left, chance=reward_chance)
         if reward is not None:
             details["reward"] = monster_public(reward)
+    details.update(reward_info("win" if won else "loss", False, reward, unowned, reward_chance))
 
     saved = db.record_encounter(
         {
@@ -63,6 +69,19 @@ def resolve_and_save(
         member_ids=[member["player_monster_id"] for member in members],
     )
     encounter, player = saved["encounter"], saved["player"]
+    log_event(
+        audit,
+        "encounter resolved",
+        encounter=encounter["id"],
+        player=str(player_id)[:8],
+        template=template["id"],
+        difficulty=template["difficulty"],
+        outcome=encounter["outcome"],
+        power=outcome["team_power"],
+        score=outcome["score"],
+        threshold=outcome["threshold"],
+        reward=reward["name"] if reward else None,
+    )
     body = public(encounter)
     body["progress"] = progress_view(encounter, player, members)
     return body, None

@@ -78,6 +78,8 @@ paths:
                 $ref: '#/components/schemas/Team'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
@@ -138,6 +140,8 @@ paths:
                 $ref: '#/components/schemas/Team'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -292,6 +296,15 @@ components:
           example:
             error: Unauthorized
             message: invalid or expired token
+    UnsupportedMediaType:
+      description: The body is not sent as `application/json` (the login also accepts the OAuth2 form).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unsupported Media Type
+            message: the request body must be sent as application/json
   schemas:
     Error:
       type: object

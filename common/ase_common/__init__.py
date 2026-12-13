@@ -3,12 +3,18 @@
 from .api_responses import created, error
 from .app_factory import create_app
 from .concurrent_calls import run_concurrently
-from .config import CA_CERT, JWT_TTL_SECONDS, SERVICE_URLS
+from .config import CA_CERT, JWT_MAX_SESSION_SECONDS, JWT_TTL_SECONDS, SERVICE_URLS
 from .db_errors import retry_on_conflict
 from .db_manager_client import DB, DbError
 from .http_cache import cacheable, cacheable_json
 from .key_store import KeyError_, clear_cache, jwt_public_key, service_private_key
-from .monster_serializer import MONSTER_XP_PER_LEVEL, collection_entry, monster_public
+from .logging_setup import log_event
+from .monster_serializer import (
+    MONSTER_MAX_LEVEL,
+    MONSTER_XP_PER_LEVEL,
+    collection_entry,
+    monster_public,
+)
 from .rate_limiter import RateLimiter
 from .request_context import REQUEST_ID_HEADER
 from .request_parsing import json_object, parse_limit
@@ -22,8 +28,10 @@ from .user_tokens import bearer_token, decode_token, issue_token, require_jwt
 from .view_decorators import loopback_only, owned_resource, with_json_body
 
 __all__ = [
+    "log_event",
     "CA_CERT",
     "DB",
+    "JWT_MAX_SESSION_SECONDS",
     "JWT_TTL_SECONDS",
     "REQUEST_ID_HEADER",
     "SERVICE_URLS",
@@ -41,6 +49,7 @@ __all__ = [
     "created",
     "call_service",
     "clear_cache",
+    "MONSTER_MAX_LEVEL",
     "MONSTER_XP_PER_LEVEL",
     "collection_entry",
     "create_app",

@@ -54,7 +54,15 @@ def _cursor(value: str) -> int | None:
 @app.get("/history")
 @require_jwt
 def list_history():
-    """GET /history: the player's encounters, newest first, paged by a `Link: rel="next"` header."""
+    """GET /history: The player's previous encounters, newest first.
+
+    Keyset pagination; follow the `Link` header while it is present.
+
+    :param limit: query parameter, Entries per page.
+    :param before: query parameter, Cursor taken from the `Link` header of the previous page (an encounter id).
+    :return: 200 OK: A page of entries.
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
+    """
     limit = parse_limit(default=50, maximum=200)
     before = request.args.get("before")
     cursor = _cursor(before) if before is not None else None
@@ -73,7 +81,14 @@ def list_history():
 @app.get("/history/<id:encounter_id>")
 @require_jwt
 def history_detail(encounter_id: int):
-    """GET /history/<id>: one encounter of the player with its full snapshot."""
+    """GET /history/<id:encounter_id>: One previous encounter with its details.
+
+    :param encounter_id: path parameter, Id of one of the player's encounters.
+    :return: 200 OK: The entry plus the stored snapshot.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+        401 (the usual JSON error: bad input, no token, rate limit)
+    """
     encounters = db.select("encounters", player_id=g.player_id, id=encounter_id, limit=1)
     if not encounters:
         return error(404, "encounter not found")

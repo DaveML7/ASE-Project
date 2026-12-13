@@ -134,14 +134,35 @@ curl -ks $API/players/me
 # {"error":"Unauthorized","message":"missing bearer token"}
 ```
 
-**How to read an encounter.** `team_power` is the sum of attack x level of your monsters;
+**How to read an encounter.** `team_power` is the sum of the attack of your monsters, +10% per level;
 `threshold` is how much the wild monster demands; `score` is the power times the element advantage
-and a random factor between 0.85 and 1.15. You win when `score >= threshold` (+10 XP plus 10 per difficulty
-point, so 20 to 60, and with 50% chance a new monster; otherwise +5 XP). The full rules are in [docs/game-rules.md](docs/game-rules.md).
-The level is `1 + xp / 100`. Run step 4 a few times: wins and losses both happen, and `progress`
+and a random factor between 0.7 and 1.3. You win when `score >= threshold` (+10 XP plus 10 per difficulty
+point, so 20 to 110, and with 50% chance a new monster; otherwise +5 XP). The full rules are in [docs/game-rules.md](docs/game-rules.md).
+The level is `1 + xp / 100` (a monster stops at level 10). Run step 4 a few times: wins and losses both happen, and `progress`
 grows each time.
 
-A token expires after 30 minutes: log in again with `POST /auth/login`.
+A token expires after 30 minutes. While you are active, `POST /auth/refresh` swaps it for a new one
+(the old one is revoked, so it works once); a login can be renewed for at most 8 hours since the password
+was typed, then log in again with `POST /auth/login`. The page renews the token by itself when less than
+5 minutes are left.
+
+### Reading the logs
+
+Every service writes one line per request in the same format, so the terminal reads like a story:
+
+```text
+2026-12-12 08:16:51.203 INFO  encounters rid=a15618a7437e4651 http: GET /encounters -> 200 3.9ms player=fec4aaac
+2026-12-12 08:16:52.480 INFO  auth       rid=0c1d9e0b52f94b11 auth.audit: login ok user=ash
+2026-12-12 08:16:53.010 WARNING gateway  rid=77aa31e0c0de4a02 http: POST /api/v1/encounters -> 429 0.4ms
+```
+
+Columns: time (UTC), level, service, request id, logger, message. 2xx/3xx are INFO, 4xx WARNING, 5xx ERROR;
+health probes are DEBUG. Security events (`auth.audit`) and game events (`encounters.audit`) use `key=value`
+pairs and values are quoted when unsafe, so a user cannot forge a log line. `LOG_LEVEL` and `LOG_FORMAT=json`
+change the verbosity and the format. A request body that is not JSON gets `415 Unsupported Media Type`.
+
+The page shows nothing while the login is valid and renews it while you play; only an idle page
+shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button; after a `429` or `503` with `Retry-After` a banner counts the wait down.
 
 ### What happens inside one request
 
@@ -177,15 +198,17 @@ container, outside the backend's Docker network**, and talks only to the gateway
 HTTPS on `localhost:8443`. The backend works without it.
 
 ```bash
-docker build -t monster-tamers-frontend frontend
-docker run -d --name monster-tamers-frontend -p 8000:8080 \
-  --read-only --tmpfs /tmp --cap-drop ALL monster-tamers-frontend
+docker compose -f frontend/docker-compose.yml up -d --build
 ```
+
+(the same as `docker build` + `docker run` with `--read-only --tmpfs /tmp --cap-drop ALL`; it is a separate
+Compose project, so the backend never needs it). Run the same command again after a change to the page: Docker
+reuses the cached layers and rebuilds only what changed.
 
 Open <http://localhost:8000>. Before the first use open <https://localhost:8443/health>
 once and accept the self-signed certificate, otherwise the browser blocks the API calls
 (the page says so if it cannot reach the gateway).
-Stop it with `docker rm -f monster-tamers-frontend`.
+Stop it with `docker compose -f frontend/docker-compose.yml down`.
 Without Docker any static file server works the same way, for example
 `python3 -m http.server 8000 -d frontend` (the gateway already allows the origin `http://localhost:8000`).
 
@@ -239,6 +262,15 @@ pip install -r tests/locust/requirements.txt
 locust -f tests/locust/locustfile.py --host https://localhost:8443
 ```
 
+The gateway limits abuse per minute (login 10 per account and 60 per address, registration 30 per address,
+encounters 30 per player, 300 other requests per player): the project does not fix these numbers, they are our
+answer to "mitigate fraudulent behaviours" and a human player never reaches them. A load test registers many
+players from one address, so raise the limits for it, for example
+`RATE_LIMIT_REGISTER_PER_IP=100000 RATE_LIMIT_REQUESTS_PER_PLAYER=100000 docker compose up -d gateway`
+(`docker-compose.test.yml` does the same for the test suites). The page spaces the starts of encounters out
+(2.2 seconds, at most 27 a minute), so mashing *Quick fight* or *Start a battle* never reaches the limit of 30;
+after a `429` it shows a countdown.
+
 Every endpoint has one valid-input and one invalid-input request in `docs/postman/`.
 The collections are generated by `python tests/api/build_collections.py`.
 
@@ -289,7 +321,7 @@ log in again - level, XP, collection and history are unchanged.
 ```
 
 * `gateway` – single HTTPS entry point; validates the JWT and forwards requests. No business logic.
-* `auth` – registration, login, logout/revocation, EdDSA JWT issuing (the only holder of the signing key), password hashing.
+* `auth` – registration, login, token renewal, logout/revocation, EdDSA JWT issuing (the only holder of the signing key), password hashing.
 * `players` – profile, level/XP, personal collection, starter monsters (US-07: the player may pick the first one), monster nicknames and their experience (US-13), friends (US-26).
 * `monsters` – public catalogue and generated SVG artwork.
 * `teams` – team creation/modification and the team rules.

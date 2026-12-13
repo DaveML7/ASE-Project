@@ -3,6 +3,8 @@
 IMAGE_PATH = "/monsters/{id}/image"
 # The database derives a monster's level as 1 + xp / MONSTER_XP_PER_LEVEL (db/schema/players.sql).
 MONSTER_XP_PER_LEVEL = 100
+# A monster stops levelling at this level (the schema uses LEAST(10, ...); xp keeps counting).
+MONSTER_MAX_LEVEL = 10
 
 
 def monster_public(monster: dict) -> dict:
@@ -32,5 +34,7 @@ def collection_entry(owned: dict, monster: dict) -> dict:
         "level": owned["level"],
         "xp": owned["xp"],
         "level_start_xp": (owned["level"] - 1) * MONSTER_XP_PER_LEVEL,
-        "next_level_xp": owned["level"] * MONSTER_XP_PER_LEVEL,
+        "next_level_xp": (
+            None if owned["level"] >= MONSTER_MAX_LEVEL else owned["level"] * MONSTER_XP_PER_LEVEL
+        ),
     }

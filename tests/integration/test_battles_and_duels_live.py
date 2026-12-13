@@ -143,17 +143,18 @@ def test_a_capture_adds_the_wild_monster_and_is_refused_for_one_already_owned(ht
     pytest.skip("no capture succeeded in this run (the rolls were against the player)")
 
 
-def test_two_actions_at_the_same_moment_cannot_both_apply(http):
+def test_parallel_actions_never_apply_twice_on_the_same_turn(http):
+    """Every answered action is exactly one saved turn: no lost update, the others get 409."""
     player = register(http)
     battle = start(http, player).json()
-    with ThreadPoolExecutor(2) as pool:
-        answers = list(pool.map(lambda _: act(http, player, battle["id"], "attack"), range(2)))
-    statuses = sorted(a.status_code for a in answers)
-    assert statuses == [200, 409], statuses
-    assert (
-        http.get(f"{GATEWAY}/encounters/battles/{battle['id']}", headers=player["h"]).json()["turn"]
-        == 1
-    )
+    with ThreadPoolExecutor(6) as pool:
+        answers = list(pool.map(lambda _: act(http, player, battle["id"], "attack"), range(6)))
+    statuses = [a.status_code for a in answers]
+    assert set(statuses) <= {200, 409}, statuses
+    applied = statuses.count(200)
+    assert applied >= 1
+    saved = http.get(f"{GATEWAY}/encounters/battles/{battle['id']}", headers=player["h"]).json()
+    assert saved["turn"] == applied, (statuses, saved["turn"])
 
 
 def test_a_battle_is_private_to_its_player(http):

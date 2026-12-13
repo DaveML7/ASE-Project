@@ -115,17 +115,17 @@ each are in [backlog.md](backlog.md).
 
 ### 4.2 The game rules ([game-rules.md](game-rules.md))
 
-* A team has 1-3 distinct monsters of the player. Power is `sum(attack x level)`.
-* The threshold is `(defence x 3 + hp) x (0.5 + (difficulty - 1) x 0.2)`.
+* A team has 1-3 distinct monsters of the player. Power is `sum(attack x (1 + 0.10 x (level - 1)))`.
+* The threshold is `(defence x 3 + hp) x F[difficulty]`, with `F` a calibrated table with ten entries (difficulty 1..10).
 * Element advantage (fire > nature > water > fire; air and earth beat each other) adds up to 15%.
-* `score = power x (1 + 0.15 x advantage) x uniform(0.85, 1.15)`; the player wins when `score >= threshold`.
-* A win gives 10 XP plus 10 per difficulty point (20 to 60, so farming the easiest encounter does not
+* `score = power x (1 + 0.15 x advantage) x uniform(0.7, 1.3)`; the player wins when `score >= threshold`.
+* A win gives 10 XP plus 10 per difficulty point (20 to 110, so farming the easiest encounter does not
   pay) and a 50% chance of a new monster (weighted by rarity); a loss gives 5 XP; fleeing from an
   interactive battle gives nothing.
-* An interactive battle is played turn by turn (attack, capture, flee) against the wild monster's hit points,
-  which grow 100% per difficulty step (its attack 25%): the hard templates need a strong team;
+* An interactive battle is played turn by turn (attack, capture, flee) against the wild monster's hit points;
+  its hit points and attack are scaled per difficulty (`WILD_SCALE`): a battle takes 4-6 turns and the hard templates need a strong team;
   a duel between friends compares two team scores and gives no XP. Both are in [game-rules.md](game-rules.md).
-* The level is `1 + xp / 100`, a generated database column: no service can write it.
+* The level is `min(10, 1 + xp / 100)`, a generated database column: no service can write it.
 * The rules are pure functions (no I/O), unit-tested, and use the operating system's random source.
 
 ### 4.3 Technical requirements of the course
@@ -267,12 +267,17 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
 * **One origin.** Every call goes to the gateway (`API_BASE` in `frontend/api.js`, `https://localhost:8443/api/v1`).
   The browser must have accepted the self-signed certificate once; the page says so when it cannot connect.
 * **The token.** The access token from `/auth/login` or `/auth/register` is kept in `sessionStorage` (this tab
-  only) and sent as `Authorization: Bearer`. The token lives 30 minutes from the login (`JWT_TTL_SECONDS`; it is a fixed lifetime, not an inactivity timer, and no requirement fixes its length). A 401 clears it, hides the game screens at once and shows the login form with a message saying the progress is saved; *Log out* revokes it on
+  only) and sent as `Authorization: Bearer`. The token lives 30 minutes from the login (`JWT_TTL_SECONDS`; no requirement fixes its length) and is renewed with `POST /auth/refresh` while the player is active (the page does it when under 5 minutes are left; the old token is revoked, and a login ends after 8 hours, `JWT_MAX_SESSION_SECONDS`). A 401 clears it, hides the game screens at once and shows the login form with a message saying the progress is saved; *Log out* revokes it on
   the server first. The client never reads what is inside the token.
 * **Combining answers.** A monster's card puts together its details (`/players/me/monsters` or `/monsters`) and
   its picture (`/monsters/{id}/image`, loaded by the browser as an image). The opponent preview shows a
   template from `/encounters`, which already carries the wild monster. After an encounter the client reloads the profile and the history instead of
   computing new XP, levels or the collection itself.
+* **The page does not reach the limits by itself.** After a quick fight or a battle starts, both start buttons rest for
+  2.2 seconds (27 starts a minute at most, under the server's 30), so a player who mashes the button sends one request.
+* **The page shows the waiting times.** The login lasts 30 minutes and is renewed while the player is active: only an idle
+  page shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button. After a `429` or `503` with `Retry-After` a banner counts the wait down
+  and the action buttons do not send requests until it is over. The history is loaded only when its tab opens.
 * **Form checks are only a convenience.** Lengths and required fields are checked in the page to show the
   mistake under the field; the server checks everything again and its `{"error", "message"}` answer is what
   the page shows (with the field it names, or the `Retry-After` delay on a 429).

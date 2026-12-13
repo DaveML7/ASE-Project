@@ -13,11 +13,26 @@ ELEMENT_STRONG_AGAINST = {
     "earth": "air",
 }
 ELEMENT_BONUS = 0.15
-# The threshold is the wild monster's toughness times 0.5 at difficulty 1, plus 0.2 per step:
-# a starter team wins the first encounters, the later ones need training and better monsters.
-THRESHOLD_BASE = 0.5
-THRESHOLD_STEP = 0.2
-ROLL_RANGE = (0.85, 1.15)
+LEVEL_BONUS = 0.10  # every statistic grows 10% per level above 1 (both quick fight and battle)
+MAX_LEVEL = 10
+# The threshold is the wild monster's toughness times a factor per difficulty (1..10). The factors
+# are calibrated on the ten seeded templates (tests/unit/encounters/test_balance.py): the three
+# starters win about 90% of the quick fights at difficulty 1, 70% at 2, 50% at 3, and then need
+# one more level every difficulty or two (50% at level 2 for difficulty 4, level 7 for 8,
+# about 60% at level 10 for difficulty 10).
+THRESHOLD_FACTOR = {
+    1: 0.73,
+    2: 0.754,
+    3: 0.407,
+    4: 0.666,
+    5: 0.738,
+    6: 0.696,
+    7: 0.797,
+    8: 0.535,
+    9: 0.717,
+    10: 0.732,
+}
+ROLL_RANGE = (0.7, 1.3)
 RARITY_WEIGHTS = {"common": 6.0, "rare": 3.0, "epic": 1.5, "legendary": 0.5}
 REWARD_CHANCE = 0.5  # share of wins that also award a monster (see docs/game-rules.md)
 
@@ -27,8 +42,10 @@ _RNG = random.SystemRandom()
 
 
 def team_power(members: list[dict]) -> float:
-    """Attack scaled by level; every member counts."""
-    return sum(member["attack"] * max(member["level"], 1) for member in members)
+    """Attack raised 10% per level above 1; every member counts."""
+    return sum(
+        member["attack"] * (1 + LEVEL_BONUS * (max(member["level"], 1) - 1)) for member in members
+    )
 
 
 def toughness(wild: dict) -> int:
@@ -53,7 +70,8 @@ def resolve(members: list[dict], wild: dict, difficulty: int, rng=None) -> dict:
     """
     rng = rng or _RNG
     power = team_power(members)
-    threshold = toughness(wild) * (THRESHOLD_BASE + (difficulty - 1) * THRESHOLD_STEP)
+    factor = THRESHOLD_FACTOR[min(max(difficulty, 1), max(THRESHOLD_FACTOR))]
+    threshold = toughness(wild) * factor
     advantage = element_advantage(members, wild["element"])
     score = power * (1 + ELEMENT_BONUS * advantage) * rng.uniform(*ROLL_RANGE)
     return {
@@ -63,6 +81,28 @@ def resolve(members: list[dict], wild: dict, difficulty: int, rng=None) -> dict:
         "team_power": round(power, 2),
         "element_advantage": round(advantage, 2),
     }
+
+
+def reward_info(
+    outcome: str, captured: bool, reward: dict | None, unowned: int, chance: float
+) -> dict:
+    """Why the player did or did not get a monster, for the result the player reads.
+
+    `reward_status` is one of: `captured` (a battle ended with the capture), `granted` (a win
+    rewarded a monster), `missed` (a win, but the roll of `reward_chance` failed), `owns_all`
+    (a win, but no monster is left to win) and `not_won` (a loss or a flight rewards nothing).
+    """
+    if outcome != "win":
+        status = "not_won"
+    elif captured:
+        status = "captured"
+    elif reward is not None:
+        status = "granted"
+    elif unowned == 0:
+        status = "owns_all"
+    else:
+        status = "missed"
+    return {"reward_status": status, "reward_chance": chance}
 
 
 def pick_reward(catalogue: list[dict], rng=None, chance: float = 1.0) -> dict | None:

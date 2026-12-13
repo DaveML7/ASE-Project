@@ -59,6 +59,7 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (red)* - **Done**
 
+- Given a valid token, When I POST /auth/refresh, Then I get a new token and the old one is revoked (it works once); and Given a login older than 8 hours, Then the answer is 401 and I log in again.
 - Given valid credentials, When I POST /auth/login as the OAuth2 password grant (form grant_type=password) or as JSON, Then I get 200 with token_type Bearer, a signed JWT (EdDSA, iss, aud, sub, jti, exp) and expires_in, never cached.
 - Given another grant_type, When I POST /auth/login, Then I get 400 unsupported_grant_type; Given a missing field, Then 400 invalid_request.
 - Given a wrong password, an unknown user or an injection string, When I log in, Then I get 401 invalid_grant with the same message in every case (no user enumeration).
@@ -189,7 +190,7 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (red)* - **Done**
 
-- Given I am logged in, When I GET /encounters, Then I see every template with its name, difficulty 1-5 and wild monster.
+- Given I am logged in, When I GET /encounters, Then I see every template with its name, difficulty 1-10 and wild monster.
 - Given no token, When I call the endpoint, Then I get 401.
 
 - **Dependencies:** US-02
@@ -213,8 +214,8 @@ integration and acceptance collections, concurrency test).
 *Mandatory (red)* - **Done**
 
 - Given a valid team, When the encounter starts, Then the server alone computes the result with the rules in docs/game-rules.md and both win and loss are possible.
-- Given an encounter, When I win, Then I get 10 XP plus 10 per difficulty point (20 to 60); When I lose, Then +5 XP; and the level is derived from the XP.
-- Given the three starter monsters, When they face difficulty 1 or 2, Then they win; When they face difficulty 3 or more at level 1, Then they lose: harder templates need stronger monsters, which grow by fighting.
+- Given an encounter, When I win, Then I get 10 XP plus 10 per difficulty point (20 to 110); When I lose, Then +5 XP; and the level is derived from the XP.
+- Given the three starter monsters at level 1, When they face difficulty 1, 3 and 5, Then they win about 89%, 49% and 12% of the time (quick fight), and the ten difficulties ask for about one more level each: harder templates need stronger monsters, which grow by fighting up to level 10.
 - Given the teams or players service is down, When I start an encounter, Then I get 502 or 503 and nothing is persisted.
 
 - **Dependencies:** US-18
@@ -342,7 +343,7 @@ integration and acceptance collections, concurrency test).
 *Optional (green)* - **Done**
 
 - Given an open battle, When I POST the action attack, Then my team hits the wild monster, the wild monster strikes back, and the answer shows both hit-point bars and the log.
-- Given a higher difficulty, When a battle starts, Then the wild monster has more hit points (+100% per step) and hits harder (+25% per step): a weak team loses, a strong one wins.
+- Given a higher difficulty, When a battle starts, Then the wild monster has hit points and attack scaled per difficulty: a battle lasts 4-6 turns, a weak team loses and a strong one wins.
 - Given an open battle, When I POST the action capture, Then it works with a chance that grows as the wild monster weakens, and a captured monster joins my collection; a monster I already own cannot be captured (409).
 - Given an unknown action or a stale turn, When I act, Then I get 400 or 409; two parallel actions cannot both apply; the result of a finished battle is saved once, with the experience, in one transaction.
 

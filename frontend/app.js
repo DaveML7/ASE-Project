@@ -59,6 +59,8 @@ async function login(register = authMode === "register") {
     clearHistory();
     state.token = data.access_token;
     sessionStorage.setItem("token", state.token);
+    state.loginSeconds = data.expires_in || state.loginSeconds;
+    startSessionClock(data.expires_in);
     $("password").value = "";
     status(register ? `Account created. Welcome, ${username}.` : `Logged in as ${username}.`, false);
     await loadPlayer();
@@ -85,6 +87,7 @@ async function logout() {
   }
   state.token = "";
   sessionStorage.removeItem("token");
+  stopSessionClock();
   currentBattle = null;
   drawBattle();
   clearHistory();
@@ -99,6 +102,7 @@ async function logout() {
 // A request answered 401 with a token: the login is over. Leave the game screens at once, so
 // nobody keeps playing on a page that can no longer save anything.
 function onSessionEnded() {
+  stopSessionClock();
   currentBattle = null;
   drawBattle();
   clearHistory();
@@ -158,7 +162,7 @@ async function loadStatic() {
   $("encounter-select").replaceChildren(
     ...templates.map((e) =>
       withData(
-        new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of 5`, e.id),
+        new Option(`${e.name}: ${e.wild_monster?.name ?? "unknown monster"}, difficulty ${e.difficulty} of ${MAX_DIFFICULTY}`, e.id),
         {
           title: e.name,
           element: e.wild_monster?.element,
@@ -175,6 +179,8 @@ async function loadStatic() {
 function drawOpponent() {
   const chosen = cache.templates?.find((t) => String(t.id) === String($("encounter-select").value)) ?? cache.templates?.[0];
   $("opponent").replaceChildren(...(chosen ? renderOpponent(chosen) : []));
+  // the whole stage takes the colour of the element the opponent belongs to
+  $("encounter-section").dataset.element = chosen?.wild_monster?.element ?? "";
 }
 
 // Fetch and show the profile: level, experience and collection size.
@@ -372,7 +378,7 @@ async function refresh({ profile = false, collection = false, teams = false, his
       profile && loadProfile(),
       collection && loadCollection(),
       teams && loadTeams(),
-      history && loadHistory(),
+      history && markHistoryStale(),
     ]);
     if (collection && teams) drawTeams(); // the teams show their members' levels, just reloaded
   } catch (error) {
@@ -385,7 +391,8 @@ async function loadPlayer() {
   if (!state.token) return;
   try {
     // Teams show their members' names: draw them once the collection is known.
-    await Promise.all([loadStatic(), loadProfile(), loadCollection().then(loadTeams), loadHistory(), loadCurrentBattle()]);
+    // The history is fetched when its tab is opened, not here: the first screen is Play.
+    await Promise.all([loadStatic(), loadProfile(), loadCollection().then(loadTeams), loadCurrentBattle()]);
     drawCollection();
     showSections(true);
   } catch (error) {
@@ -510,7 +517,13 @@ $("team-form").addEventListener("submit", (event) => {
 $("start-encounter").addEventListener("click", once("start-encounter", startEncounter));
 $("start-battle").addEventListener("click", once("start-battle", startBattle));
 $("team-select").addEventListener("change", drawTeamSummary);
-for (const name of TABS) $(`tab-${name}`).addEventListener("click", () => showTab(name));
+for (const name of TABS) {
+  $(`tab-${name}`).addEventListener("click", () => {
+    showTab(name);
+    return name === "history" && historyStale ? loadHistory(0) : undefined;
+  });
+}
+$("session-stay").addEventListener("click", once("session-stay", () => renewLoginIfDue(true)));
 $("encounter-select").addEventListener("change", drawOpponent);
 $("history-size").addEventListener("change", (event) => {
   once("history-size", () => setHistoryLimit(Number(event.target.value)))();
@@ -525,5 +538,6 @@ $("newer-history").addEventListener(
   once("newer-history", () => loadHistory(historyPage - 1), { manageButton: true }),
 );
 enhanceSelects();
+resumeSessionClock();
 if (state.token) loadPlayer();
 else loadCatalogue().catch((error) => status(error.message));

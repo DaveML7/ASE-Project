@@ -11,6 +11,9 @@ in the matching pure functions, then in the unit tests.
   two are the default starters. Anything else is a 400 and no account is created.
 * Winning an encounter awards one monster the player does not own yet with probability
   50% (`REWARD_CHANCE`), picked with rarity weights: common 6, rare 3, epic 1.5, legendary 0.5 (`pick_reward`).
+  The result always says whether a monster was won and why (`details.reward_status`): `captured` (a battle ended
+  with the capture), `granted` (the reward roll succeeded), `missed` (a win, but the roll failed), `owns_all` (every
+  monster is already owned) or `not_won` (a loss or a flight rewards nothing); `details.reward_chance` is the chance.
 * If the player owns every catalogue monster, a win awards nothing (no duplicates).
 
 ## Monster characteristics
@@ -29,7 +32,9 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
   `next_level_xp` of every monster, and the encounter result lists, for each monster of the team, its
   `level_before`, its new `level` and its `xp`. The XP is applied in the same two-phase transaction as the
   player's XP and the reward, to the player's own monsters only, so a lost connection never leaves a fight
-  half counted. The level counts in the team's power (`attack x level`): a team grows by fighting.
+  half counted. A monster's level stops at 10 (`LEAST(10, 1 + xp / 100)`, 900 XP; the XP keeps counting and
+  `next_level_xp` is null). Every level raises the monster's attack and defence by 10% (see Balance): a team
+  grows by fighting, slowly.
 
 ## Teams
 
@@ -46,24 +51,21 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
 2. The service fetches the team (teams service) and the collection (players service);
    it never trusts client-side monster data.
 3. Resolution:
-   * `team_power = sum(attack * level)` over the team members.
-   * `threshold = (wild.defence * 3 + wild.hp) * (0.5 + (difficulty - 1) * 0.2)`: x0.5 at difficulty 1,
-     x0.7, x0.9, x1.1 and x1.3 at difficulty 5. A team of the three starter monsters
-     wins the first two templates; Ashfall Ridge needs them at level 2 (about 100 XP each), Skyline Duel
-     level 2-3, Deep Trench level 4 or stronger monsters. A team of one monster is too weak for any of
-     them (the web page selects three monsters when a team is created).
+   * `team_power = sum(attack * (1 + 0.10 * (level - 1)))` over the team members.
+   * `threshold = (wild.defence * 3 + wild.hp) * F[difficulty]`, with `F` the table `THRESHOLD_FACTOR` of
+     `encounter_rules.py` (ten entries, calibrated on the ten seeded templates, see Balance).
    * Element advantage: the share of team members whose element beats the wild
      element (fire beats nature, nature beats water, water beats fire; air and earth beat each other) gives
      `+15%` score per full share.
-   * `score = team_power * (1 + 0.15 * advantage) * uniform(0.85, 1.15)`.
-   * Win if `score >= threshold`.
+   * `score = team_power * (1 + 0.15 * advantage) * uniform(0.7, 1.3)`.
+   * Win if `score >= threshold`, so `P(win) = clamp(1 - (threshold / (power * (1 + 0.15 * advantage)) - 0.7) / 0.6)`.
    The random numbers (roll and reward) come from the operating system (`SystemRandom`),
    so earlier results cannot be used to predict later ones. A team containing a monster
    the player no longer owns is refused (422) instead of fighting with fewer members.
-4. Outcomes: `win` (+10 XP plus 10 per difficulty point: 20 at difficulty 1, 60 at difficulty 5; possible
+4. Outcomes: `win` (+10 XP plus 10 per difficulty point: 20 at difficulty 1, 110 at difficulty 10; possible
    reward), `loss` (+5 XP, no reward) or, only in an interactive battle,
    `fled` (no XP, no reward).
-5. Level is `1 + xp / 100` (integer division), computed by the database as a generated
+5. Level is `min(10, 1 + xp / 100)` (integer division), computed by the database as a generated
    column: no service can write it, so level and XP cannot disagree.
 6. Encounter row, reward and XP increase are written in one transaction by the db-manager
    (the encounter with the encounters role, the reward and the XP with the players role; the
@@ -76,23 +78,52 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
    outcomes are always possible: a weak team can only win on a lucky roll, a very
    strong team can only lose on an unlucky one, and mid-strength teams vary.
 
+## Balance
+
+One model for both ways to fight: every level raises attack by 10%, the roll is `uniform(0.7, 1.3)`, the
+element advantage adds 15%, and the difficulty (1..10, one seeded template each) is a calibrated table
+(`THRESHOLD_FACTOR` for a quick fight, `WILD_SCALE` for a battle). The tables were fitted by simulation and
+`tests/unit/encounters/test_balance.py` plays the seeded templates again on every build and checks the win
+rates below (the three starters Cinderpup, Flameox and Pyrelisk, all fire, a team of three).
+
+| Difficulty (wild monster) | 1 Sproutle | 2 Dewlet | 3 Terrabeetle | 4 Flameox | 5 Galecrow | 6 Tidefin | 7 Thornback | 8 Stonehide | 9 Verdantaur | 10 Abyssmaw |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Quick fight, level 1 | 89% | 71% | 49% | 30% | 12% | 0% | 0% | 0% | 0% | 0% |
+| Quick fight, level 3 | 100% | 94% | 79% | 61% | 47% | 32% | 13% | 0% | 0% | 0% |
+| Quick fight, level 5 | 100% | 100% | 98% | 83% | 72% | 58% | 42% | 28% | 14% | 0% |
+| Quick fight, level 7 | 100% | 100% | 100% | 100% | 89% | 77% | 65% | 53% | 39% | 27% |
+| Quick fight, level 10 | 100% | 100% | 100% | 100% | 100% | 99% | 89% | 77% | 67% | 57% |
+| Battle (attack only), level 1 | 89% | 73% | 51% | 23% | 2% | 3% | 0% | 0% | 0% | 0% |
+| Battle, level 5 | 100% | 100% | 100% | 99% | 84% | 65% | 27% | 20% | 0% | 2% |
+| Battle, level 10 | 100% | 100% | 100% | 100% | 100% | 100% | 91% | 95% | 62% | 52% |
+
+Reading the table: each template asks for about one more level than the previous one, so the ladder is a
+real progression: the starters at level 1 win difficulty 1-3 and lose the hard ones; difficulty 7 is about
+42% at level 5, difficulty 8 about 53% at level 7, difficulty 10 still only 57% at the maximum level 10 with the
+starters (a better collection wins more). A single monster never wins alone at level 1. A battle of plain
+attacks lasts 4-7 turns, so capturing (and the choice between attacking, capturing and fleeing) is a real
+tactical decision. The two modes are calibrated on the same expected strength; in a battle the level raises
+the attack only, so a levelled-up team is somewhat favoured at the middle levels. Both outcomes stay possible
+whenever the rate is between 0% and 100%.
+
 ## Interactive battles (US-21, US-22)
 
 `POST /encounters` stays the one-request fight above. `POST /encounters/battles` instead opens a battle that
 the player plays action by action (`POST /encounters/battles/{id}/actions`: `attack`, `capture` or `flee`).
 Each action is followed by the wild monster's counter-attack, unless it ended the battle.
 
-* Hit points: the catalogue value raised 10% per level; the wild monster starts at its catalogue hit points raised
-  100% per difficulty step above 1 (x5 at difficulty 5).
+* Hit points: the catalogue value of a member (the level does not raise it); the wild monster starts at its
+  catalogue hit points times `WILD_SCALE[difficulty][0]` and attacks with its catalogue attack times
+  `WILD_SCALE[difficulty][1]`, with the table `WILD_SCALE` of `battle_rules.py` (one pair per difficulty).
 * `attack`: the standing members hit together. Damage = sum of (attack raised 10% per level) x
-  (1 + 15% x share of the team strong against the wild element) x a roll in 0.85-1.15, minus half the wild
+  (1 + 15% x share of the team strong against the wild element) x a roll in 0.7-1.3, minus half the wild
   defence, at least 1. When the wild monster reaches 0 hp the battle is a win.
 * `capture`: works with a chance by rarity (common 50%, rare 35%, epic 20%, legendary 10%), multiplied by
   1.5 at 0 hp down to 0.5 at full hp, between 5% and 95%. A captured monster ends the battle as a win and is
   the reward. A monster the player already owns cannot be captured (409).
 * `flee`: works half of the time and ends the battle as `fled` (no XP, no reward); otherwise the wild
   monster strikes.
-* The wild monster hits the first standing member: attack x (1 + 25% per difficulty step above 1) x a roll,
+* The wild monster hits the first standing member: attack x `WILD_SCALE[difficulty][1]` x a roll in 0.7-1.3,
   minus half the member's defence, at least 1. A member at 0 hp is out; with every member out the battle is a
   loss. On a win without capture the usual reward chance applies.
 * A player has at most one open battle (`GET /encounters/battles/current` resumes it); one nobody has played
@@ -109,7 +140,7 @@ Each action is followed by the wild monster's counter-attack, unless it ended th
   403. At most 10 pending challenges per player and one per friend. The challenger's team is stored as a
   snapshot and stays hidden until the duel is settled.
 * The friend accepts with one of their own teams and the duel is fought once: each team scores
-  `team power x (1 + 15% x advantage) x a roll in 0.85-1.15` (advantage: the share of the team whose element
+  `team power x (1 + 15% x advantage) x a roll in 0.7-1.3` (advantage: the share of the team whose element
   beats an element of the other team); the higher score wins (a tie goes to the challenger). Both players then
   see the winner and both teams. A duel gives no XP and no reward. Either player can decline or cancel a
   pending duel; a settled one is a 409; a stranger gets 404.

@@ -83,6 +83,10 @@ function renderMonster(monster) {
 function monsterXp(monster) {
   const foot = el("div", "card-foot");
   const start = monster.level_start_xp ?? 0;
+  if (monster.next_level_xp === null) {
+    foot.append(el("span", "hint-inline", `Maximum level · ${monster.xp} XP`));
+    return foot;
+  }
   const next = monster.next_level_xp ?? monster.xp + 1;
   const bar = el("div", "xp-bar grow");
   bar.setAttribute?.("role", "img");
@@ -94,15 +98,11 @@ function monsterXp(monster) {
   return foot;
 }
 
-// The player's card: name, level and progress to the next level.
+// The trainer chip of the top bar: initial, name, level and the progress to the next level.
 function renderProfile(profile) {
-  const name = el("div", "name", profile.username);
-  const meta = el("p", "meta");
-  meta.append(
-    el("span", "level", `Level ${profile.level}`),
-    el("span", "", `${profile.xp} XP`),
-    el("span", "", `${profile.monsters_owned} monsters`),
-  );
+  const avatar = el("span", "avatar", (profile.username || "?").charAt(0).toUpperCase());
+  const name = el("span", "name", profile.username);
+  const level = el("span", "level", `Lv ${profile.level}`);
   // The server says where the current level started and where the next one begins.
   const start = profile.level_start_xp ?? 0;
   const next = profile.next_level_xp ?? profile.xp + 1;
@@ -110,11 +110,15 @@ function renderProfile(profile) {
   const progress = el("div", "xp-bar");
   progress.setAttribute?.("role", "img");
   progress.setAttribute?.("aria-label", `${toNext} XP to level ${profile.level + 1}`);
+  progress.title = `${profile.xp} XP, ${toNext} to level ${profile.level + 1}`;
   const fill = el("span");
   fill.style.width = `${Math.round(((profile.xp - start) / Math.max(1, next - start)) * 100)}%`;
   progress.append(fill);
-  const note = el("p", "xp-note", `${toNext} XP to level ${profile.level + 1}.`);
-  return [name, meta, progress, note];
+  const who = el("div", "who");
+  const line = el("div", "who-line");
+  line.append(name, level);
+  who.append(line, progress, el("span", "sr-only", `${toNext} XP to level ${profile.level + 1}.`));
+  return [avatar, who];
 }
 
 // A team with the names of its members (the collection is already on the page) and, when
@@ -185,7 +189,7 @@ function renderTeamPicker(collection, chosen, max, onToggle) {
 // The chosen opponent: the template's story and difficulty, and the wild monster's plate.
 function renderOpponent(template) {
   const intro = el("p", "opponent-intro");
-  intro.append(el("b", "", `${template.name}, difficulty ${template.difficulty} of 5. `), template.description || "");
+  intro.append(el("b", "", `${template.name}, difficulty ${template.difficulty} of ${MAX_DIFFICULTY}. `), template.description || "");
   return template.wild_monster ? [intro, renderMonster(template.wild_monster)] : [intro];
 }
 
@@ -217,7 +221,7 @@ function renderHistoryDetail(entry) {
       el("p", "", `Team power ${power}, element advantage ${Math.round((advantage ?? 0) * 100)}%: score ${score} against ${threshold} needed.`),
     );
   }
-  box.append(el("p", "", `+${details.xp_gained ?? 0} XP for you and for each monster of the team. Reward: ${details.reward?.name ?? "none"}.`));
+  box.append(el("p", "", `+${details.xp_gained ?? 0} XP for you and for each monster of the team. ${rewardLine(entry.outcome, details)}`));
   return box;
 }
 
@@ -261,6 +265,31 @@ function xpLines(progress, team, gained) {
   }
   lines.push(list);
   return lines;
+}
+
+// One sentence that says whether the player got a monster and why (the server gives the reason in
+// `reward_status`; a record saved before that field existed gets a plain sentence).
+function rewardLine(outcome, details) {
+  const wild = details.wild_monster?.name ?? "the wild monster";
+  const chance = Math.round((details.reward_chance ?? 0) * 100);
+  const battle = details.resolution?.mode === "battle";
+  switch (details.reward_status) {
+    case "captured":
+      return `You captured ${wild}: it is now in your collection.`;
+    case "granted":
+      return `New monster: ${details.reward.name} joined your collection (a win has a ${chance}% chance of a reward).`;
+    case "missed":
+      return (
+        `No new monster this time: a win rewards one with a ${chance}% chance.` +
+        (battle ? ` You did not capture ${wild}.` : ` To catch ${wild} itself, play a battle and use Try to capture.`)
+      );
+    case "owns_all":
+      return "You already own every monster, so there is no new one to win.";
+    case "not_won":
+      return outcome === "fled" ? "You fled: no XP and no new monster." : "No new monster: only a win can reward one.";
+    default:
+      return details.reward ? `New monster: ${details.reward.name}.` : "No new monster.";
+  }
 }
 
 // The headline word of an outcome.
@@ -333,9 +362,7 @@ function renderResult(encounter) {
     el(
       "p",
       "ticket-foot",
-      details.reward
-        ? verdict === "captured" ? `${details.reward.name} joined your collection.` : `New monster: ${details.reward.name}.`
-        : "No new monster this time.",
+      rewardLine(outcome, details),
     ),
   );
   if (verdict === "loss") {

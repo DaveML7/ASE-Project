@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 // The page loads these scripts in this order; the tests evaluate them as one program.
-const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "app.js"]
+const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "session.js", "app.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
   .join("\n");
 
@@ -78,20 +78,20 @@ const routes = (reward) => ({
 test("the first load fetches everything once and shows the game", async () => {
   const { element, requests, ready } = browser(routes(false));
   await ready();
-  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /encounters/battles/current", "GET /history?limit=5", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
+  assert.deepEqual([...requests].sort(), ["GET /encounters", "GET /encounters/battles/current", "GET /monsters", "GET /players/me", "GET /players/me/monsters", "GET /teams"]);
   assert.equal(element("auth-section").hidden, true);
   assert.equal(element("collection-section").hidden, false);
   assert.match(element("profile").textContent, /ash/);
 });
 
-test("after an encounter the profile, the collection, the teams and the history are reloaded", async () => {
+test("after an encounter the profile, the collection and the teams are reloaded, the history when it is opened", async () => {
   const { context, element, requests, ready } = browser(routes(false));
   await ready();
   requests.length = 0;
   element("team-select").value = "4";
   element("encounter-select").value = "1";
   await vm.runInContext("startEncounter()", context);
-  assert.deepEqual([...requests].sort(), ["GET /history?limit=5", "GET /players/me", "GET /players/me/monsters", "GET /teams", "POST /encounters"]);
+  assert.deepEqual([...requests].sort(), ["GET /players/me", "GET /players/me/monsters", "GET /teams", "POST /encounters"]);
   assert.equal(element("result-section").hidden, false);
   assert.match(element("encounter-result").textContent, /Victory/);
   assert.match(element("encounter-result").textContent, /\+20 XP/);
@@ -319,10 +319,10 @@ test("the chosen opponent shows its difficulty, story and wild monster", async (
   ];
   const { element, ready } = browser(data);
   await ready();
-  assert.match(element("opponent").textContent, /Forest, difficulty 1 of 5\. A sapling blocks the way\./);
+  assert.match(element("opponent").textContent, /Forest, difficulty 1 of 10\. A sapling blocks the way\./);
   element("encounter-select").value = "2";
   element("encounter-select").handlers.change();
-  assert.match(element("opponent").textContent, /Deep, difficulty 5 of 5/);
+  assert.match(element("opponent").textContent, /Deep, difficulty 5 of 10/);
   assert.equal(element("opponent").children[1].dataset.element, "water");
 });
 
@@ -349,6 +349,7 @@ test("a past encounter opens its full record once and closes again", async () =>
   };
   const { element, requests, ready } = browser(data);
   await ready();
+  await element("tab-history").handlers.click(); // the history is fetched when its tab opens
   requests.length = 0;
   const row = element("history").children[0];
   const button = row.children.find((child) => child.tag === "button");
@@ -391,7 +392,7 @@ const finished = (outcome, captured, log) => ({
   ...battle({ status: "finished", available_actions: [] }),
   result: {
     id: 12, outcome,
-    details: { template: "Forest Ambush", difficulty: 1, wild_monster: wild, team: [{ player_monster_id: 1, name: "M1", level: 1 }], resolution: { mode: "battle", turns: 2, captured, log }, ...(captured ? { reward: { name: "Sproutle" } } : {}) },
+    details: { template: "Forest Ambush", difficulty: 1, wild_monster: wild, team: [{ player_monster_id: 1, name: "M1", level: 1 }], resolution: { mode: "battle", turns: 2, captured, log }, ...(captured ? { reward: { name: "Sproutle" }, reward_status: "captured" } : { reward_status: "not_won" }) },
     progress: { xp_gained: outcome === "fled" ? 0 : 20, xp: 20, level: 1, monsters: [{ player_monster_id: 1, level_before: 1, level: 2, xp: 100 }] },
   },
 });
@@ -449,9 +450,9 @@ test("an action that ends the battle shows who you faced, the moves and the XP o
   assert.match(text, /Your team attacked Sproutle for 12 damage\. Sproutle hit M1 for 7/);
   assert.match(text, /You captured Sproutle \(40% chance\)/);
   assert.match(text, /M1: \+20 XP \(100 in total\), reached level 2/);
-  assert.match(text, /Sproutle joined your collection/);
+  assert.match(text, /You captured Sproutle: it is now in your collection/);
   assert.equal(element("battle").hidden, true);
-  assert.ok(requests.includes("GET /players/me/monsters") && requests.includes("GET /history?limit=5"));
+  assert.ok(requests.includes("GET /players/me/monsters"));
 });
 
 test("a battle that cannot capture says why, and fleeing reports no XP", async () => {
@@ -476,4 +477,92 @@ test("a lost quick fight says against whom and why", async () => {
   assert.match(text, /against Sproutle/);
   assert.match(text, /score 15\.87 was below the 39\.5 needed/);
   assert.match(text, /M1: \+5 XP/);
+});
+
+test("the session is silent until two minutes before it ends, then a banner counts down", async () => {
+  const { context, element, ready } = browser(routes(false));
+  await ready();
+  vm.runInContext("startSessionClock(600)", context);
+  assert.equal(element("session-warning").hidden, true, "no clock while there is plenty of time");
+  vm.runInContext("startSessionClock(90)", context);
+  assert.equal(element("session-warning").hidden, false, "under two minutes the warning appears");
+  assert.match(element("session-countdown").textContent, /^1:(2\d|30)$/);
+  vm.runInContext("stopSessionClock()", context);
+  assert.equal(element("session-warning").hidden, true);
+});
+
+test("a 429 with Retry-After shows a countdown and the actions wait until it is over", async () => {
+  const data = { ...routes(false), "POST /encounters": { status: 429, error: "too_many_requests", message: "Slow down" } };
+  const { context, element, requests, ready } = browser(data);
+  await ready();
+  vm.runInContext("startCooldown(30, 'Too many requests.')", context);
+  assert.equal(element("cooldown").hidden, false);
+  assert.equal(element("cooldown-seconds").textContent, "30");
+  assert.equal(element("cooldown-reason").textContent, "Too many requests.");
+  assert.equal(vm.runInContext("cooldownRemaining() > 0", context), true);
+  requests.length = 0;
+  await element("start-encounter").handlers.click();
+  assert.deepEqual(requests, [], "no request is sent while the server asked to wait");
+});
+
+test("an active player is renewed before the login ends, and only then", async () => {
+  const data = { ...routes(false), "POST /auth/refresh": { access_token: "renewed", token_type: "Bearer", expires_in: 1800 } };
+  const { context, requests, ready } = browser(data);
+  await ready();
+  requests.length = 0;
+  vm.runInContext("startSessionClock(1500)", context);
+  await vm.runInContext('api("/players/me")', context);
+  assert.deepEqual(requests, ["GET /players/me"], "plenty of time left: no renewal");
+  requests.length = 0;
+  vm.runInContext("startSessionClock(200)", context); // under five minutes left
+  await Promise.all([vm.runInContext('api("/players/me")', context), vm.runInContext('api("/teams")', context)]);
+  assert.deepEqual(requests, ["POST /auth/refresh", "GET /players/me", "GET /teams"], "one renewal, then the requests");
+  assert.equal(vm.runInContext("state.token", context), "renewed");
+  assert.equal(vm.runInContext("sessionSecondsLeft() > 1700", context), true, "the clock restarts");
+});
+
+test("the idle warning offers Stay signed in, which renews the login", async () => {
+  const data = { ...routes(false), "POST /auth/refresh": { access_token: "again", expires_in: 1800 } };
+  const { context, element, requests, ready } = browser(data);
+  await ready();
+  vm.runInContext("startSessionClock(90)", context);
+  assert.equal(element("session-warning").hidden, false);
+  requests.length = 0;
+  await element("session-stay").handlers.click();
+  assert.deepEqual(requests, ["POST /auth/refresh"]);
+  assert.equal(element("session-warning").hidden, true, "the warning goes away");
+  assert.equal(vm.runInContext("state.token", context), "again");
+});
+
+test("the report says whether a monster was won and why, in every case", async () => {
+  const { context } = browser(routes(false));
+  const rewardLine = (outcome, details) => vm.runInContext(`rewardLine(${JSON.stringify(outcome)}, ${JSON.stringify(details)})`, context);
+  const wild = { name: "Dewlet" };
+  const quick = { mode: "quick" };
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: quick, reward_status: "granted", reward_chance: 0.5, reward: { name: "Flameox" } }), /New monster: Flameox joined your collection.*50% chance/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: quick, reward_status: "missed", reward_chance: 0.5 }), /No new monster this time.*50% chance.*play a battle and use Try to capture/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: { mode: "battle" }, reward_status: "missed", reward_chance: 0.5 }), /You did not capture Dewlet/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: { mode: "battle" }, reward_status: "captured" }), /You captured Dewlet: it is now in your collection/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: quick, reward_status: "owns_all" }), /already own every monster/);
+  assert.match(rewardLine("loss", { wild_monster: wild, resolution: quick, reward_status: "not_won" }), /only a win can reward one/);
+  assert.match(rewardLine("fled", { wild_monster: wild, resolution: { mode: "battle" }, reward_status: "not_won" }), /You fled: no XP and no new monster/);
+  assert.equal(rewardLine("loss", { wild_monster: wild, resolution: quick }), "No new monster.", "a record without the reason still reads well");
+});
+
+test("mashing a start button sends one request, so the server's limit on starts is never reached", async () => {
+  const { context, element, requests, ready } = browser(routes(false));
+  await ready();
+  element("team-select").value = "4";
+  element("encounter-select").value = "1";
+  requests.length = 0;
+  const click = element("start-encounter").handlers.click;
+  await Promise.all(Array.from({ length: 10 }, () => click()));
+  await click(); // right after the first one finished: still resting
+  await element("start-battle").handlers.click(); // the other start button rests too
+  assert.equal(requests.filter((r) => r === "POST /encounters").length, 1);
+  assert.equal(requests.filter((r) => r === "POST /encounters/battles").length, 0);
+  assert.equal(element("start-battle").disabled, true, "the buttons look resting");
+  vm.runInContext("startsResumeAt = 0", context); // the pause is over
+  await click();
+  assert.equal(requests.filter((r) => r === "POST /encounters").length, 2);
 });

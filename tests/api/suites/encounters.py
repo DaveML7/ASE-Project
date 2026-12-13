@@ -35,7 +35,7 @@ def encounters_collection():
                 status(200),
                 body_check(
                     "templates describe the wild monster and difficulty",
-                    "pm.expect(b.length).to.be.at.least(3); b.forEach(t => { pm.expect(t.difficulty).to.be.within(1, 5); pm.expect(t.wild_monster.name).to.be.a('string'); });",
+                    "pm.expect(b.length).to.be.at.least(3); b.forEach(t => { pm.expect(t.difficulty).to.be.within(1, 10); pm.expect(t.wild_monster.name).to.be.a('string'); });",
                 ),
             ],
         ),
@@ -60,6 +60,10 @@ def encounters_collection():
                 body_check(
                     "resolved server-side with a recorded outcome and progress",
                     "pm.expect(['win','loss']).to.include(b.outcome); pm.expect(b.details.resolution.success).to.equal(b.outcome === 'win'); pm.expect(b.details.team).to.have.lengthOf(3); pm.expect(b.progress.xp_gained).to.be.above(0); pm.expect(b.progress.xp).to.equal(Number(pm.collectionVariables.get('xpBefore')) + b.progress.xp_gained);",
+                ),
+                body_check(
+                    "says why a monster was or was not won",
+                    "pm.expect(['granted','missed','owns_all','not_won']).to.include(b.details.reward_status); pm.expect(b.details.reward_status === 'not_won').to.equal(b.outcome !== 'win'); pm.expect(!!b.details.reward).to.equal(b.details.reward_status === 'granted'); pm.expect(b.details.reward_chance).to.be.within(0, 1);",
                 ),
                 save("encounterA", "pm.response.json().id"),
                 save("outcomeA", "pm.response.json().outcome"),

@@ -18,8 +18,12 @@ JWT_AUDIENCE = "monster-tamers-api"
 VERIFY_ERRORS = (jwt.PyJWTError, KeyError_, ValueError, TypeError)
 
 
-def issue_token(player_id: str, username: str) -> str:
-    """Sign a user token (EdDSA, with iss, aud, jti, iat and exp) for a player."""
+def issue_token(player_id: str, username: str, auth_time: int | None = None) -> str:
+    """Sign a user token (EdDSA, with iss, aud, jti, iat, exp and auth_time) for a player.
+
+    :param auth_time: when the password was typed (epoch seconds); a renewed token keeps the
+        one of the token it replaces, so that renewing cannot go on for ever. Default: now.
+    """
     now = datetime.now(timezone.utc)
     payload = {
         "sub": player_id,
@@ -28,6 +32,7 @@ def issue_token(player_id: str, username: str) -> str:
         "aud": JWT_AUDIENCE,
         "jti": uuid.uuid4().hex,  # lets a token be revoked individually (logout)
         "iat": now,
+        "auth_time": int(now.timestamp()) if auth_time is None else auth_time,
         "exp": now + timedelta(seconds=JWT_TTL_SECONDS),
     }
     return jwt.encode(payload, jwt_private_key(), algorithm=JWT_ALGORITHM)
@@ -75,6 +80,7 @@ def require_jwt(view):
         g.username = payload.get("username")
         g.token_id = payload["jti"]
         g.token_exp = payload["exp"]
+        g.token_auth_time = payload.get("auth_time", payload["iat"])
         return view(*args, **kwargs)
 
     return wrapper

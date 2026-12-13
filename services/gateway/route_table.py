@@ -15,7 +15,7 @@ ID = r"[0-9]{1,18}"
 ROUTE_TABLE = [
     ("auth", {"POST"}, r"register|login"),
     ("auth", {"GET"}, r"me"),
-    ("auth", {"POST"}, r"logout"),
+    ("auth", {"POST"}, r"logout|refresh"),
     ("players", {"GET", "PATCH"}, r"me"),
     ("players", {"GET"}, r"me/monsters"),
     ("players", {"PATCH"}, rf"me/monsters/{ID}"),

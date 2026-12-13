@@ -7,6 +7,7 @@ from flask.json.provider import DefaultJSONProvider
 
 from .error_handlers import register_error_handlers
 from .key_store import jwt_private_key, jwt_public_key, service_private_key
+from .logging_setup import configure_logging, install_request_logging
 from .request_context import assign_request_id
 from .request_parsing import reject_nul_bytes
 from .secret_files import read_secret
@@ -59,6 +60,7 @@ def create_app(
     for key in required_keys:
         KEY_LOADERS[key]()
 
+    configure_logging(name)
     app = Flask(name)
     app.json = SafeJSONProvider(app)
     app.url_map.converters["id"] = RowIdConverter
@@ -72,6 +74,7 @@ def create_app(
 
     register_error_handlers(app)
     app.before_request(assign_request_id)
+    install_request_logging(app)
     app.before_request(reject_nul_bytes)
     app.after_request(apply_security_headers)
     return app

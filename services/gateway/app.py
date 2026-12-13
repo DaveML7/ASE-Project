@@ -111,12 +111,10 @@ def proxy(service: str, path: str):
         },
         allow_redirects=False,
     )
-    if (service, request.method, path) == (
-        "auth",
-        "POST",
-        "logout",
-    ) and upstream.status_code == 204:
-        revocations.revoke_locally(claims["jti"], claims["exp"])
+    # the token a logout or a refresh used is dead from now on, without waiting for the list
+    if (service, request.method, path) in (("auth", "POST", "logout"), ("auth", "POST", "refresh")):
+        if upstream.status_code in (200, 204):
+            revocations.revoke_locally(claims["jti"], claims["exp"])
     return rebuild_answer(upstream, service, path)
 
 

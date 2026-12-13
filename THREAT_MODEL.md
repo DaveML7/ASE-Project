@@ -85,7 +85,7 @@ dependencies, the CI pipeline and the repository.
 | 17 | E | Containers | Escape through a root container | non-root, `cap_drop: ALL`, read-only root, `no-new-privileges`, limits | `docker inspect` (documented), CI Trivy | Covered |
 | 18 | E | Supply chain | Vulnerable library or image | bandit, pip-audit, Trivy on 11 images, Dependabot | CI jobs `quality` and `stack` | Covered |
 | 19 | S/T | AI agent | An agent adds a secret, weakens a control or a test | `AGENTS.md` rules, Ruff + pre-commit, CI, human review of every pull request | CI (any failing test turns the run red) | Partial: relies on review |
-| 20 | D | Token theft | A stolen token works until it expires | 30 min lifetime, logout revokes it in every service within 5 s (the gateway and auth at once), fail closed if the list is unavailable | `test_logout_revokes_the_token_immediately`, `test_service_identity_live` (a logged-out token is refused by the services directly) | Partial: no refresh token flow |
+| 20 | D | Token theft | A stolen token works until it expires | 30 min lifetime, logout revokes it in every service within 5 s (the gateway and auth at once), fail closed if the list is unavailable | `test_logout_revokes_the_token_immediately`, `test_service_identity_live` (a logged-out token is refused by the services directly) | Covered: a stolen token lives 30 minutes; `POST /auth/refresh` rotates it (single use: the thief and the owner cannot both renew) and stops after 8 hours since the password |
 | 21 | T/R | Result across two servers | The db-manager dies between the two commits: the reward is given without the encounter, or the encounter without the reward | two-phase commit: reward and XP are *prepared* on the players server, the encounter row is the decision, then `COMMIT PREPARED`; a background recovery commits or rolls back an in-doubt transaction by looking for the row | `test_two_phase_commit_live`, `test_encounter_results` | Covered |
 | 22 | E | Prepared transactions | A leftover prepared transaction holds locks for ever | only the players server allows them (`max_prepared_transactions`), the recovery resolves any older than a minimum age | `test_two_phase_commit_live` | Covered |
 | 23 | T | Battles | Two parallel actions, a replayed action or an action on a finished battle changes the state twice | the battle state carries a `turn` counter checked by the db-manager (compare and set), a battle is closed in the same transaction as its result | `test_battles_and_duels_live` (parallel actions), `test_battle_and_duel_operations` | Covered |
@@ -98,6 +98,6 @@ dependencies, the CI pipeline and the repository.
 | --- | --- | --- | --- |
 | #13 rate-limit counters in a single process | medium | medium | accepted: documented, the gateway runs as one process by design; a shared store is the fix at scale |
 | #19 AI agent changes rely on human review | medium | high | mitigated: `AGENTS.md`, pre-commit, CI; review is mandatory and cannot be automated away |
-| #20 no refresh token | low | medium | accepted: tokens last 30 minutes and are revoked at logout; a refresh flow is out of scope |
+| #20 renewal of a token | low | low | mitigated: rotation (the used token is revoked at once), an absolute limit of 8 hours (`auth_time`), tests `test_refresh_*` |
 
 The previous top gap (#7, no audit trail) is closed in code with a test, and its row updated.

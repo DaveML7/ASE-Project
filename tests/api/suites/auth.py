@@ -242,6 +242,50 @@ def auth_collection():
                 )
             ],
         ),
+        no_token("refresh - missing token", "POST", "auth", "/auth/refresh"),
+        request(
+            "refresh - log in for a token to renew",
+            "POST",
+            "auth",
+            "/auth/login",
+            body={"username": "{{user}}", "password": PASSWORD},
+            tests=[status(200), save("token", "pm.response.json().access_token")],
+        ),
+        request(
+            "refresh - valid token",
+            "POST",
+            "auth",
+            "/auth/refresh",
+            token="token",
+            tests=[
+                status(200),
+                body_check(
+                    "returns a new bearer token",
+                    "pm.expect(b.access_token).to.be.a('string'); pm.expect(b.access_token).to.not.equal(pm.collectionVariables.get('token')); pm.expect(b.token_type).to.equal('Bearer'); pm.expect(b.expires_in).to.be.above(0);",
+                ),
+                check(
+                    "is never cached",
+                    "pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                ),
+                save("renewed", "pm.response.json().access_token"),
+            ],
+        ),
+        request(
+            "refresh - the old token works only once",
+            "POST",
+            "auth",
+            "/auth/refresh",
+            token="token",
+            tests=[status(401)],
+        ),
+        request(
+            "refresh - the new token is accepted",
+            "GET",
+            "auth",
+            "/auth/me",
+            token="renewed",
+            tests=[status(200)],
+        ),
         request(
             "me - malformed token",
             "GET",

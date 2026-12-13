@@ -36,7 +36,16 @@ def _find(monster_id: int) -> dict:
 @app.get("/monsters")
 @cacheable(CATALOGUE_MAX_AGE, public=True)
 def catalogue():
-    """The catalogue, at most `limit` monsters (cached and revalidated with an ETag)."""
+    """GET /monsters: The monster catalogue.
+
+    Public. Cacheable for a minute and revalidated with an `ETag`.
+
+    :param limit: query parameter, Maximum number of monsters.
+    :param If-None-Match: header parameter, The `ETag` of the copy the client already holds.
+    :return: 200 OK: The catalogue.
+        304 : Not modified; use the copy you already have.
+        400 (the usual JSON error: bad input, no token, rate limit)
+    """
     limit = parse_limit(default=100, maximum=MAX_LIMIT)
     return [monster_public(monster) for monster in db.catalogue()[:limit]]
 
@@ -44,13 +53,29 @@ def catalogue():
 @app.get("/monsters/<id:monster_id>")
 @cacheable(CATALOGUE_MAX_AGE, public=True)
 def monster(monster_id: int):
-    """One monster's public characteristics."""
+    """GET /monsters/<id:monster_id>: One monster's characteristics.
+
+    :param monster_id: path parameter, Catalogue id of the monster.
+    :param If-None-Match: header parameter, The `ETag` of the copy the client already holds.
+    :return: 200 OK: The monster.
+        304 : Not modified.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+    """
     return monster_public(_find(monster_id))
 
 
 @app.get("/monsters/<id:monster_id>/image")
 def monster_image(monster_id: int):
-    """Every monster needs an image: a deterministic SVG keeps the repo asset-free."""
+    """GET /monsters/<id:monster_id>/image: The monster's picture.
+
+    A deterministic SVG (colour of the element, initial and name). Cached for an hour.
+
+    :param monster_id: path parameter, Catalogue id of the monster.
+    :return: 200 OK: The image.
+        404 Not Found: The resource does not exist or belongs to another player (the two
+            cases are indistinguishable on purpose).
+    """
     row = _find(monster_id)
     colour = ELEMENT_COLOURS.get(row["element"], "#555555")
     name = escape(row["name"])

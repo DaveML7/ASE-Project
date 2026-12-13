@@ -36,7 +36,7 @@ Il cuore del gioco è un ciclo: **preparare → incontro → risultato → progr
 1. **Registrarsi e accedere.** Il giocatore crea un account e riceve subito **3 mostri iniziali**.
 2. **Consultare il catalogo** (pubblico: 13 mostri, di 5 elementi e 4 rarità) e la **propria collezione**.
 3. **Preparare una squadra** da 1 a 3 mostri, scelti solo fra quelli posseduti.
-4. **Affrontare un incontro** (ce ne sono 5, di difficoltà crescente da 1 a 5) con una delle proprie squadre.
+4. **Affrontare un incontro** (ce ne sono 10, di difficoltà crescente da 1 a 10) con una delle proprie squadre.
 5. **Vedere il risultato**: il server calcola l'esito; se il giocatore vince guadagna esperienza e,
    con una certa probabilità, **un nuovo mostro**; se perde guadagna meno esperienza.
 6. **Rivedere lo storico** di tutti gli incontri, con i dettagli di ciascuno.
@@ -50,13 +50,13 @@ Un giocatore, *ash*, si registra e riceve Cinderpup, Flameox e Pyrelisk (tutti d
 "Starter squad" con i tre mostri e affronta l'incontro *Forest Ambush*, contro Sproutle (difesa 8, vita 55).
 Il server calcola:
 
-* la **potenza della squadra** = somma di attacco × livello = 14 + 22 + 30 = **66**;
-* la **soglia** da superare = (difesa × 3 + vita) × (0,5 + (difficoltà − 1) × 0,2) = (8 × 3 + 55) × 0,5 = **39,5**;
-* il **punteggio** = potenza × (1 + bonus elemento) × un fattore casuale fra 0,85 e 1,15 = **78,33**.
+* la **potenza della squadra** = somma degli attacchi (+10% per livello sopra 1) = 14 + 22 + 30 = **66**;
+* la **soglia** da superare = (difesa × 3 + vita) × fattore della difficoltà = (8 × 3 + 55) × 0,73 = **57,7**;
+* il **punteggio** = potenza × (1 + bonus elemento) × un fattore casuale fra 0,7 e 1,3 = **78,33**.
 
-Il punteggio (78,33) supera la soglia (39,5): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
-e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 3, soglia
-99,9) invece si perde quasi sempre: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
+Il punteggio (78,33) supera la soglia (57,7): **vittoria**, il giocatore guadagna 20 PE (punti esperienza)
+e, una volta su due, un nuovo mostro. Con la stessa squadra *Ashfall Ridge* (Flameox, difficoltà 4, soglia
+73,9) invece si vince una volta su tre circa: servono mostri di livello più alto (crescono da soli combattendo) o mostri migliori, e la squadra si cambia in qualsiasi momento. Sia il successo
 sia il fallimento sono quindi possibili, e il risultato dipende da squadra e mostro. Il risultato resta nello
 storico e i PE restano nel profilo.
 
@@ -137,33 +137,41 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
 6. La risposta torna indietro con esito, dettagli e nuovo progresso. L'identificativo di richiesta è nel log
    di ogni servizio attraversato: `grep rid=<id>` mostra l'intero percorso.
 
+   Ogni servizio scrive una riga per richiesta nello stesso formato (ora UTC, livello, servizio, `rid=`,
+   messaggio): 2xx/3xx sono INFO, 4xx WARNING, 5xx ERROR. Gli eventi di sicurezza e di gioco usano coppie
+   `chiave=valore` con i valori a rischio tra virgolette, così nessun utente può falsificare una riga.
+   La sessione (30 minuti) si rinnova da sola con `POST /auth/refresh` finché il giocatore è attivo (il vecchio token è revocato, e il login finisce comunque dopo 8 ore); solo una pagina inattiva mostra, negli ultimi due minuti, un
+   avviso con il conto alla rovescia e il pulsante «Stay signed in»; dopo un `429` o `503` con `Retry-After` un avviso conta l'attesa e i pulsanti
+   non inviano richieste finché non finisce. Un corpo che non è JSON riceve `415`.
+
 ## 6. Le regole di gioco
 
+Il bilanciamento è misurato: con i tre mostri iniziali a livello 1 la lotta rapida si vince circa l'89%, 71%, 49%, 30% e 12% delle volte alle difficoltà 1..5, e quasi mai oltre la 6 (la battaglia a turni dà valori equivalenti, in 4-7 turni); ogni incontro richiede circa un livello in più del precedente e alla difficoltà 10 servono livello 10 e una buona collezione; un solo mostro non vince mai. Le percentuali sono verificate a ogni build da `tests/unit/encounters/test_balance.py`, tabella in `docs/game-rules.md`.
+
 * **Squadra**: da 1 a 3 mostri, tutti del giocatore, senza ripetizioni; al massimo 20 squadre per giocatore.
-* **Potenza** = somma di (attacco × livello) dei mostri della squadra.
-* **Soglia** = (difesa × 3 + vita) del mostro selvatico × (0,5 + (difficoltà − 1) × 0,2): ×0,5 alla difficoltà 1,
-  ×1,3 alla 5.
+* **Potenza** = somma degli attacchi dei mostri della squadra, +10% per ogni livello sopra 1.
+* **Soglia** = (difesa × 3 + vita) del mostro selvatico × un fattore per difficoltà (tabella con dieci valori, difficoltà 1..10), tarato
+  con una simulazione sui dieci incontri predefiniti.
 * **Vantaggio di elemento**: fuoco batte natura, natura batte acqua, acqua batte fuoco; aria e terra si battono
   a vicenda. Dà fino a +15% in base alla quota di mostri avvantaggiati.
-* **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,85 e 1,15. Si vince se
+* **Punteggio** = potenza × (1 + 0,15 × vantaggio) × un numero casuale fra 0,7 e 1,3. Si vince se
   **punteggio ≥ soglia**.
 * **Premi**: vittoria = +10 PE più 10 per ogni punto di difficoltà (da 20 a 60: l'incontro
   più facile non conviene ripeterlo all'infinito) e il 50% di probabilità di un nuovo mostro (più facili i comuni, più rari i
   leggendari); sconfitta = +5 PE e nessun premio. Mai due volte lo stesso mostro.
-* **Livello** = 1 + PE ÷ 100. È una colonna *generata* dal database: nessun servizio può scriverla, quindi
+* **Livello** = min(10, 1 + PE ÷ 100). È una colonna *generata* dal database: nessun servizio può scriverla, quindi
   livello ed esperienza non possono divergere.
 * **Mostro iniziale (US-07)**: alla registrazione si può indicare `first_monster_id` fra i mostri comuni; gli
   altri due sono quelli predefiniti.
 * **Soprannomi ed esperienza dei mostri (US-13)**: un mostro può avere un soprannome (1-30 caratteri). I mostri
   salgono di livello da soli: ogni mostro della squadra che ha combattuto guadagna gli stessi PE del giocatore
-  (vittoria 10 + 10 per difficoltà, sconfitta 5) e il livello è `1 + PE / 100`, calcolato dal database (nessun
+  (vittoria 10 + 10 per difficoltà, sconfitta 5) e il livello è `min(10, 1 + PE / 100)` (massimo 10), calcolato dal database (nessun
   servizio può scriverlo). I PE dei mostri sono applicati nella stessa transazione a due fasi dei PE del
   giocatore, solo ai mostri del giocatore stesso. Collezione e risultato dell'incontro mostrano PE e livello.
 * **Battaglie interattive (US-21, US-22)**: `POST /encounters/battles` apre una battaglia che si gioca azione
   per azione (`attack`, `capture`, `flee`). L'attacco infligge danno al mostro selvatico, che poi risponde
-  colpendo il primo mostro ancora in piedi; la difficoltà rende il selvatico più resistente (+100% di vita per
-  ogni livello sopra 1) e più forte (+25% di attacco per livello), così le battaglie difficili durano più turni
-  e una squadra debole viene sconfitta; la cattura riesce con una probabilità che dipende dalla rarità e
+  colpendo il primo mostro ancora in piedi; la difficoltà scala vita e attacco del selvatico con una tabella (`WILD_SCALE`), così le battaglie
+  durano 4-6 turni e una squadra debole viene sconfitta; la cattura riesce con una probabilità che dipende dalla rarità e
   cresce quando il selvatico è indebolito (non si può catturare un mostro già posseduto); la fuga riesce una
   volta su due e chiude la battaglia come `fled` (nessuna PE, nessun premio). Si ha al massimo una battaglia
   aperta (si riprende con `GET /encounters/battles/current`; dopo 30 minuti senza azioni è abbandonata). Lo stato
@@ -202,7 +210,7 @@ Cinque server PostgreSQL, ciascuno con **un solo servizio proprietario**, uno sc
    minuto (login 60 per indirizzo e 10 per indirizzo+account; registrazione 30; incontri 30 per giocatore; 300
    per giocatore e 1200 per indirizzo anonimo sul resto); limite sulla dimensione del corpo; CORS ristretto al
    frontend; errori sempre in JSON uniforme, senza dettagli interni.
-2. **Identità.** Token utente EdDSA di 30 minuti, revocabili col logout **in ogni servizio che li verifica** (non solo al gateway); token di servizio asimmetrici Ed25519 di
+2. **Identità.** Token utente EdDSA di 30 minuti, rinnovabili con `/auth/refresh` (a uso singolo, al massimo 8 ore dalla password) e revocabili col logout **in ogni servizio che li verifica** (non solo al gateway); token di servizio asimmetrici Ed25519 di
    60 secondi (nessun segreto condiviso); sulle rotte interne serve anche il token del proprietario dei dati.
 3. **Dati.** Password con scrypt *più* cifratura AES-256-GCM nella colonna; solo SQL parametrizzato; un ruolo
    database per servizio (il database stesso nega ciò che la policy non elenca).

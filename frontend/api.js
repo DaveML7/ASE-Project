@@ -1,6 +1,9 @@
 // Talking to the API gateway: the one place that knows the base URL, the token and the timeouts.
 const API_BASE = "https://localhost:8443/api/v1";
-const state = { token: sessionStorage.getItem("token") || "" };
+// The game has ten difficulties (the encounters schema allows 1 to 10) and a login lasts 30 minutes
+// until the server says otherwise (`expires_in` of the login answer).
+const MAX_DIFFICULTY = 10;
+const state = { token: sessionStorage.getItem("token") || "", loginSeconds: 1800 };
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,6 +36,9 @@ const API_ORIGIN = API_BASE.replace(/\/api\/v1$/, "");
 
 // One call to the gateway: JSON in and out, the token added, errors turned into an ApiError.
 async function api(path, { method = "GET", body, withHeaders = false } = {}) {
+  // An active player is kept signed in: renew the login first when it is about to end.
+  // (no await when it is not due: the request then leaves in the same tick)
+  if (typeof loginRenewalDue === "function" && loginRenewalDue(path)) await renewLoginIfDue();
   const token = state.token;
   // A request that never answers must not freeze the page: cut it after a timeout.
   const controller = new AbortController();
@@ -62,6 +68,7 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
     // The login lapsed (or was revoked): forget it and send the player back to the sign-in form.
     state.token = "";
     sessionStorage.removeItem("token");
+    if (typeof stopSessionClock === "function") stopSessionClock();
     if (typeof onSessionEnded === "function") onSessionEnded();
   }
   const text = await response.text();
@@ -72,6 +79,10 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
     // an HTML error page from a proxy: fall back to the HTTP status below
   }
   if (!response.ok) {
+    const wait = Number(response.headers.get("Retry-After")) || 0;
+    if ((response.status === 429 || response.status === 503) && wait > 0 && typeof startCooldown === "function") {
+      startCooldown(wait, response.status === 429 ? "Too many requests in a short time." : "Part of the game is restarting.");
+    }
     throw new ApiError(explain(response.status, data?.message, response.headers.get("Retry-After")), {
       status: response.status,
       violations: data?.violations || [],
@@ -85,7 +96,7 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
 function explain(code, serverMessage, retryAfter) {
   const wait = Number(retryAfter) > 0 ? `${Number(retryAfter)} seconds` : "a moment";
   if (code === 429) return `Too many requests in a short time. Wait ${wait}, then try again.`;
-  if (code === 401) return "Your session has ended: a login lasts 30 minutes. Log in again to continue, your progress is saved.";
+  if (code === 401) return `Your session has ended: a login lasts ${Math.round(state.loginSeconds / 60)} minutes. Log in again to continue, your progress is saved.`;
   if (code === 503) return `Part of the game is restarting. Try again in ${wait}.`;
   if (code >= 500) return `The game server could not finish this (HTTP ${code}). Try again in ${wait}.`;
   if (!serverMessage) return `The request was refused (HTTP ${code}).`;
@@ -97,10 +108,24 @@ function explain(code, serverMessage, retryAfter) {
 // One request per action at a time: a double click must not start two encounters.
 // Buttons that manage their own state (pagination) opt out of the automatic re-enabling.
 const busy = new Set();
+// Starting an encounter (a quick fight or a battle) is limited by the server to 30 a minute, so the
+// page spaces the starts out: after one, the start buttons rest for a moment and clicks on them
+// are ignored. Mashing the button then never reaches the limit (and its wait of up to a minute).
+const START_BUTTONS = ["start-encounter", "start-battle"];
+const START_SPACING_MS = 2200; // 27 a minute at most
+let startsResumeAt = 0;
+
 // Wrap an action so a second click while it runs is ignored (and the button is disabled).
 function once(name, action, { manageButton = false } = {}) {
+  const isStart = START_BUTTONS.includes(name);
   return async (...args) => {
     if (busy.has(name)) return;
+    if (isStart && Date.now() < startsResumeAt) return;
+    const waiting = typeof cooldownRemaining === "function" ? cooldownRemaining() : 0;
+    if (waiting > 0 && name !== "logout") {
+      notify(`The server asked for a short pause. Try again in ${waiting} seconds.`, "error");
+      return;
+    }
     busy.add(name);
     const button = $(name);
     if (button && !manageButton) button.disabled = true;
@@ -108,7 +133,15 @@ function once(name, action, { manageButton = false } = {}) {
       await action(...args);
     } finally {
       busy.delete(name);
-      if (button && !manageButton) button.disabled = false;
+      if (isStart) {
+        // the buttons rest until the next start is allowed
+        startsResumeAt = Date.now() + START_SPACING_MS;
+        for (const id of START_BUTTONS) if ($(id) && id !== name) $(id).disabled = true;
+        const rest = setTimeout(() => {
+          for (const id of START_BUTTONS) if ($(id)) $(id).disabled = false;
+        }, START_SPACING_MS);
+        rest?.unref?.();
+      } else if (button && !manageButton) button.disabled = false;
     }
   };
 }

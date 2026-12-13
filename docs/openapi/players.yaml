@@ -72,6 +72,8 @@ paths:
                 $ref: '#/components/schemas/Profile'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -124,6 +126,8 @@ paths:
                 $ref: '#/components/schemas/MonsterCustomized'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -190,6 +194,8 @@ paths:
                 $ref: '#/components/schemas/FriendshipState'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -473,6 +479,15 @@ components:
           example:
             error: Unauthorized
             message: invalid or expired token
+    UnsupportedMediaType:
+      description: The body is not sent as `application/json` (the login also accepts the OAuth2 form).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Unsupported Media Type
+            message: the request body must be sent as application/json
   schemas:
     CollectionEntry:
       description: A monster the player owns.
@@ -513,7 +528,8 @@ components:
             example: 0
           next_level_xp:
             type: integer
-            description: The experience at which the next level starts.
+            nullable: true
+            description: The experience at which the next level starts; null at the maximum level (10).
             example: 100
       - type: object
         required:

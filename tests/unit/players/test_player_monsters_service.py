@@ -89,7 +89,7 @@ def test_the_profile_has_no_training_points(players):
         "level": 4,
         "xp": 300,
     }
-    players.db_mock.select.return_value = [{"level": 2}, {"level": 1}, {"level": 1}]
+    players.db_mock.count.return_value = 3
     me = players.client.get("/players/me", headers=header()).json
     assert "training_points" not in me and me["monsters_owned"] == 3
     assert (me["level_start_xp"], me["next_level_xp"]) == (300, 400)  # level 4: from 300 to 400
@@ -118,10 +118,11 @@ def test_the_collection_shows_where_a_monsters_next_level_starts(players):
 
 def test_the_monster_level_rule_is_the_one_the_database_applies():
     """MONSTER_XP_PER_LEVEL must follow the generated column, never drift from it."""
-    from ase_common import MONSTER_XP_PER_LEVEL
+    from ase_common import MONSTER_MAX_LEVEL, MONSTER_XP_PER_LEVEL
 
     schema = (SERVICE.parents[2] / "db" / "schema" / "players.sql").read_text()
-    assert f"level      integer GENERATED ALWAYS AS (1 + xp / {MONSTER_XP_PER_LEVEL})" in schema
+    rule = f"LEAST({MONSTER_MAX_LEVEL}, 1 + xp / {MONSTER_XP_PER_LEVEL})"
+    assert f"level      integer GENERATED ALWAYS AS ({rule})" in schema
 
 
 def test_the_next_level_rule_is_the_one_the_database_applies(players):

@@ -6,6 +6,7 @@ import ssl
 
 import gunicorn
 import gunicorn.util
+from ase_common.logging_setup import logging_config
 
 # Do not advertise the server software/version in the `Server` header.
 gunicorn.SERVER = "monster-tamers"
@@ -21,14 +22,17 @@ keyfile = "/run/app-config/tls.key"
 workers = int(os.getenv("WORKERS", "2"))
 threads = int(os.getenv("THREADS", "4"))
 
-# Logs go to the container's stdout/stderr (collected and rotated by Docker).
-accesslog = "-"
-errorlog = "-"
+# Logs go to the container's stdout (collected and rotated by Docker). The services write one
+# line per request themselves (ase_common/logging_setup.py: time, level, service, request id,
+# method, path, status, duration); gunicorn's own messages use the same format and its
+# access log stays off, so nothing is printed twice.
+accesslog = None
+logconfig_dict = logging_config()
 
 # Hung or very slow requests are cut instead of holding a worker forever.
 timeout = int(os.getenv("GUNICORN_TIMEOUT", "30"))
 graceful_timeout = 20
-keepalive = 5
+keepalive = 75  # longer than any client pool idles, so a reused connection is never half-closed
 
 # The control socket is an extra management surface that nothing here needs.
 control_socket_disable = True
@@ -41,9 +45,6 @@ max_requests_jitter = max_requests // 10
 
 # Heartbeat files on a RAM disk: no disk I/O on the request path.
 worker_tmp_dir = "/dev/shm"  # nosec B108 - private tmpfs inside the container
-
-# One line per request with the id that ties it to the other services' logs.
-access_log_format = '%(h)s "%(r)s" %(s)s %(b)s %(L)ss rid=%({x-request-id}o)s'
 
 
 def ssl_context(conf, default_ssl_context_factory):
