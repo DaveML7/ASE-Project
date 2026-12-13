@@ -771,6 +771,28 @@ components:
           allOf:
           - $ref: '#/components/schemas/Monster'
           description: The monster added to the collection; absent when none was awarded.
+        reward_status:
+          type: string
+          enum:
+          - captured
+          - granted
+          - missed
+          - owns_all
+          - not_won
+          description: 'Why the player did or did not get a monster: `captured` (a battle ended with the
+            capture),
+
+            `granted` (a win rewarded a monster), `missed` (a win, but the chance of a reward failed),
+
+            `owns_all` (a win, but every monster is already owned) and `not_won` (a loss or a flight
+
+            rewards nothing). Absent in records saved before this field existed.
+
+            '
+        reward_chance:
+          type: number
+          description: The probability (0 to 1) that a win rewards a monster.
+          example: 0.5
     EncounterRequest:
       type: object
       required:

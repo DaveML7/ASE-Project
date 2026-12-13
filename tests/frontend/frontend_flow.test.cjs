@@ -392,7 +392,7 @@ const finished = (outcome, captured, log) => ({
   ...battle({ status: "finished", available_actions: [] }),
   result: {
     id: 12, outcome,
-    details: { template: "Forest Ambush", difficulty: 1, wild_monster: wild, team: [{ player_monster_id: 1, name: "M1", level: 1 }], resolution: { mode: "battle", turns: 2, captured, log }, ...(captured ? { reward: { name: "Sproutle" } } : {}) },
+    details: { template: "Forest Ambush", difficulty: 1, wild_monster: wild, team: [{ player_monster_id: 1, name: "M1", level: 1 }], resolution: { mode: "battle", turns: 2, captured, log }, ...(captured ? { reward: { name: "Sproutle" }, reward_status: "captured" } : { reward_status: "not_won" }) },
     progress: { xp_gained: outcome === "fled" ? 0 : 20, xp: 20, level: 1, monsters: [{ player_monster_id: 1, level_before: 1, level: 2, xp: 100 }] },
   },
 });
@@ -450,7 +450,7 @@ test("an action that ends the battle shows who you faced, the moves and the XP o
   assert.match(text, /Your team attacked Sproutle for 12 damage\. Sproutle hit M1 for 7/);
   assert.match(text, /You captured Sproutle \(40% chance\)/);
   assert.match(text, /M1: \+20 XP \(100 in total\), reached level 2/);
-  assert.match(text, /Sproutle joined your collection/);
+  assert.match(text, /You captured Sproutle: it is now in your collection/);
   assert.equal(element("battle").hidden, true);
   assert.ok(requests.includes("GET /players/me/monsters"));
 });
@@ -532,4 +532,19 @@ test("the idle warning offers Stay signed in, which renews the login", async () 
   assert.deepEqual(requests, ["POST /auth/refresh"]);
   assert.equal(element("session-warning").hidden, true, "the warning goes away");
   assert.equal(vm.runInContext("state.token", context), "again");
+});
+
+test("the report says whether a monster was won and why, in every case", async () => {
+  const { context } = browser(routes(false));
+  const rewardLine = (outcome, details) => vm.runInContext(`rewardLine(${JSON.stringify(outcome)}, ${JSON.stringify(details)})`, context);
+  const wild = { name: "Dewlet" };
+  const quick = { mode: "quick" };
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: quick, reward_status: "granted", reward_chance: 0.5, reward: { name: "Flameox" } }), /New monster: Flameox joined your collection.*50% chance/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: quick, reward_status: "missed", reward_chance: 0.5 }), /No new monster this time.*50% chance.*play a battle and use Try to capture/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: { mode: "battle" }, reward_status: "missed", reward_chance: 0.5 }), /You did not capture Dewlet/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: { mode: "battle" }, reward_status: "captured" }), /You captured Dewlet: it is now in your collection/);
+  assert.match(rewardLine("win", { wild_monster: wild, resolution: quick, reward_status: "owns_all" }), /already own every monster/);
+  assert.match(rewardLine("loss", { wild_monster: wild, resolution: quick, reward_status: "not_won" }), /only a win can reward one/);
+  assert.match(rewardLine("fled", { wild_monster: wild, resolution: { mode: "battle" }, reward_status: "not_won" }), /You fled: no XP and no new monster/);
+  assert.equal(rewardLine("loss", { wild_monster: wild, resolution: quick }), "No new monster.", "a record without the reason still reads well");
 });

@@ -83,6 +83,28 @@ def resolve(members: list[dict], wild: dict, difficulty: int, rng=None) -> dict:
     }
 
 
+def reward_info(
+    outcome: str, captured: bool, reward: dict | None, unowned: int, chance: float
+) -> dict:
+    """Why the player did or did not get a monster, for the result the player reads.
+
+    `reward_status` is one of: `captured` (a battle ended with the capture), `granted` (a win
+    rewarded a monster), `missed` (a win, but the roll of `reward_chance` failed), `owns_all`
+    (a win, but no monster is left to win) and `not_won` (a loss or a flight rewards nothing).
+    """
+    if outcome != "win":
+        status = "not_won"
+    elif captured:
+        status = "captured"
+    elif reward is not None:
+        status = "granted"
+    elif unowned == 0:
+        status = "owns_all"
+    else:
+        status = "missed"
+    return {"reward_status": status, "reward_chance": chance}
+
+
 def pick_reward(catalogue: list[dict], rng=None, chance: float = 1.0) -> dict | None:
     """Rarity-weighted reward, granted with probability `chance`.
 

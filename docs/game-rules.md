@@ -11,6 +11,9 @@ in the matching pure functions, then in the unit tests.
   two are the default starters. Anything else is a 400 and no account is created.
 * Winning an encounter awards one monster the player does not own yet with probability
   50% (`REWARD_CHANCE`), picked with rarity weights: common 6, rare 3, epic 1.5, legendary 0.5 (`pick_reward`).
+  The result always says whether a monster was won and why (`details.reward_status`): `captured` (a battle ended
+  with the capture), `granted` (the reward roll succeeded), `missed` (a win, but the roll failed), `owns_all` (every
+  monster is already owned) or `not_won` (a loss or a flight rewards nothing); `details.reward_chance` is the chance.
 * If the player owns every catalogue monster, a win awards nothing (no duplicates).
 
 ## Monster characteristics

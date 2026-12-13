@@ -477,6 +477,7 @@
                 "exec": [
                   "pm.test(\"status is 201\", function () { pm.response.to.have.status(201); });",
                   "pm.test(\"resolved server-side with a recorded outcome and progress\", function () { const b = pm.response.json(); pm.expect(['win','loss']).to.include(b.outcome); pm.expect(b.details.resolution.success).to.equal(b.outcome === 'win'); pm.expect(b.details.team).to.have.lengthOf(3); pm.expect(b.progress.xp_gained).to.be.above(0); pm.expect(b.progress.xp).to.equal(Number(pm.collectionVariables.get('xpBefore')) + b.progress.xp_gained); });",
+                  "pm.test(\"says why a monster was or was not won\", function () { const b = pm.response.json(); pm.expect(['granted','missed','owns_all','not_won']).to.include(b.details.reward_status); pm.expect(b.details.reward_status === 'not_won').to.equal(b.outcome !== 'win'); pm.expect(!!b.details.reward).to.equal(b.details.reward_status === 'granted'); pm.expect(b.details.reward_chance).to.be.within(0, 1); });",
                   "pm.collectionVariables.set(\"encounterA\", pm.response.json().id);",
                   "pm.collectionVariables.set(\"outcomeA\", pm.response.json().outcome);",
                   "pm.collectionVariables.set(\"xpGainedA\", pm.response.json().progress.xp_gained);"

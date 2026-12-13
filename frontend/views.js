@@ -221,7 +221,7 @@ function renderHistoryDetail(entry) {
       el("p", "", `Team power ${power}, element advantage ${Math.round((advantage ?? 0) * 100)}%: score ${score} against ${threshold} needed.`),
     );
   }
-  box.append(el("p", "", `+${details.xp_gained ?? 0} XP for you and for each monster of the team. Reward: ${details.reward?.name ?? "none"}.`));
+  box.append(el("p", "", `+${details.xp_gained ?? 0} XP for you and for each monster of the team. ${rewardLine(entry.outcome, details)}`));
   return box;
 }
 
@@ -265,6 +265,31 @@ function xpLines(progress, team, gained) {
   }
   lines.push(list);
   return lines;
+}
+
+// One sentence that says whether the player got a monster and why (the server gives the reason in
+// `reward_status`; a record saved before that field existed gets a plain sentence).
+function rewardLine(outcome, details) {
+  const wild = details.wild_monster?.name ?? "the wild monster";
+  const chance = Math.round((details.reward_chance ?? 0) * 100);
+  const battle = details.resolution?.mode === "battle";
+  switch (details.reward_status) {
+    case "captured":
+      return `You captured ${wild}: it is now in your collection.`;
+    case "granted":
+      return `New monster: ${details.reward.name} joined your collection (a win has a ${chance}% chance of a reward).`;
+    case "missed":
+      return (
+        `No new monster this time: a win rewards one with a ${chance}% chance.` +
+        (battle ? ` You did not capture ${wild}.` : ` To catch ${wild} itself, play a battle and use Try to capture.`)
+      );
+    case "owns_all":
+      return "You already own every monster, so there is no new one to win.";
+    case "not_won":
+      return outcome === "fled" ? "You fled: no XP and no new monster." : "No new monster: only a win can reward one.";
+    default:
+      return details.reward ? `New monster: ${details.reward.name}.` : "No new monster.";
+  }
 }
 
 // The headline word of an outcome.
@@ -337,9 +362,7 @@ function renderResult(encounter) {
     el(
       "p",
       "ticket-foot",
-      details.reward
-        ? verdict === "captured" ? `${details.reward.name} joined your collection.` : `New monster: ${details.reward.name}.`
-        : "No new monster this time.",
+      rewardLine(outcome, details),
     ),
   );
   if (verdict === "loss") {

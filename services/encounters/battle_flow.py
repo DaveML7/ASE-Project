@@ -12,7 +12,7 @@ from ase_common import DbError, bearer_token, error, log_event, monster_public, 
 from battle_rules import BattleRuleError, available_actions, perform, start_state
 from encounter_inputs import load_members, progress_view
 from encounter_resolution import snapshot
-from encounter_rules import pick_reward
+from encounter_rules import pick_reward, reward_info
 
 audit = logging.getLogger("encounters.audit")
 MAX_ATTEMPTS = 3
@@ -108,6 +108,7 @@ def _finish(db, call_service, player_id, row, state, ended, reward_chance, publi
     """Save the result of a battle that has just ended, and close the battle with it."""
     outcome, wild = ended["outcome"], db.catalogue_by_id()[state["wild"]["monster_id"]]
     reward = None
+    unowned = 0
     if outcome == "win":
         response = call_service(
             "players", "GET", f"/internal/players/{player_id}/monsters", user_token=bearer_token()
@@ -115,12 +116,12 @@ def _finish(db, call_service, player_id, row, state, ended, reward_chance, publi
         if response.status_code != 200:
             return None, error(502, "could not read your collection")
         owned = {entry["monster_id"] for entry in response.json()}
+        left = [m for m in db.catalogue() if m["id"] not in owned]
+        unowned = len(left)
         if ended["captured"]:
             reward = None if wild["id"] in owned else wild
         else:
-            reward = pick_reward(
-                [m for m in db.catalogue() if m["id"] not in owned], chance=reward_chance
-            )
+            reward = pick_reward(left, chance=reward_chance)
     members = [{**member, "hp": member["max_hp"]} for member in state["team"]]
     template = {"name": state["template"]["name"], "difficulty": state["template"]["difficulty"]}
     details = snapshot(
@@ -136,6 +137,7 @@ def _finish(db, call_service, player_id, row, state, ended, reward_chance, publi
     )
     if reward is not None:
         details["reward"] = monster_public(reward)
+    details.update(reward_info(outcome, ended["captured"], reward, unowned, reward_chance))
     saved = db.record_encounter(
         {
             "player_id": player_id,

@@ -61,6 +61,10 @@ def encounters_collection():
                     "resolved server-side with a recorded outcome and progress",
                     "pm.expect(['win','loss']).to.include(b.outcome); pm.expect(b.details.resolution.success).to.equal(b.outcome === 'win'); pm.expect(b.details.team).to.have.lengthOf(3); pm.expect(b.progress.xp_gained).to.be.above(0); pm.expect(b.progress.xp).to.equal(Number(pm.collectionVariables.get('xpBefore')) + b.progress.xp_gained);",
                 ),
+                body_check(
+                    "says why a monster was or was not won",
+                    "pm.expect(['granted','missed','owns_all','not_won']).to.include(b.details.reward_status); pm.expect(b.details.reward_status === 'not_won').to.equal(b.outcome !== 'win'); pm.expect(!!b.details.reward).to.equal(b.details.reward_status === 'granted'); pm.expect(b.details.reward_chance).to.be.within(0, 1);",
+                ),
                 save("encounterA", "pm.response.json().id"),
                 save("outcomeA", "pm.response.json().outcome"),
                 save("xpGainedA", "pm.response.json().progress.xp_gained"),

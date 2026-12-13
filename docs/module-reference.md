@@ -615,6 +615,7 @@ Encounter resolution rules (US-18, US-19).
 | function | `toughness(wild)` | How hard the wild monster is to beat before the difficulty is applied. |
 | function | `element_advantage(members, wild_element)` | Share of the team that is strong against the wild element (0.0 .. 1.0). |
 | function | `resolve(members, wild, difficulty, rng)` | Compare team power against a difficulty-scaled threshold. |
+| function | `reward_info(outcome, captured, reward, unowned, chance)` | Why the player did or did not get a monster, for the result the player reads. |
 | function | `pick_reward(catalogue, rng, chance)` | Rarity-weighted reward, granted with probability `chance`. |
 
 ## history
@@ -999,6 +1000,7 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `renderHistoryDetail(entry)` | The full record of a past encounter (US-24): team, opponent, how it went, experience and reward. |
 | function | `renderHistoryEntry(entry, onDetails)` | One past encounter: number, outcome, opponent, when, team and reward; `onDetails` adds the button that opens its full record. |
 | function | `xpLines(progress, team, gained)` | What the encounter gave: the player's XP, then one line for each monster of the team. |
+| function | `rewardLine(outcome, details)` | One sentence that says whether the player got a monster and why (the server gives the reason in `reward_status`; a record saved before that field existed gets a plain sentence). |
 | function | `verdictOf(outcome, resolution)` | The headline word of an outcome. |
 | function | `whyLine(verdict, details, resolution)` | One sentence that says why it ended like this. |
 | function | `renderResult(encounter)` | The report of one encounter, from a quick fight or a battle: who you met, what happened, the moves used, the experience of the player and of every monster, and the reward. |

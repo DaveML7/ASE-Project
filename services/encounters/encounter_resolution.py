@@ -10,7 +10,7 @@ import logging
 
 from ase_common import bearer_token, log_event, monster_public
 from encounter_inputs import load_members, member_snapshot, progress_view
-from encounter_rules import pick_reward, resolve
+from encounter_rules import pick_reward, resolve, reward_info
 
 audit = logging.getLogger("encounters.audit")
 
@@ -46,13 +46,15 @@ def resolve_and_save(
     details = snapshot(members, wild, template, outcome)
 
     reward = None
+    unowned = 0
     if won:
         owned = {entry["monster_id"] for entry in collection}
-        reward = pick_reward(
-            [m for m in db.catalogue() if m["id"] not in owned], chance=reward_chance
-        )
+        left = [m for m in db.catalogue() if m["id"] not in owned]
+        unowned = len(left)
+        reward = pick_reward(left, chance=reward_chance)
         if reward is not None:
             details["reward"] = monster_public(reward)
+    details.update(reward_info("win" if won else "loss", False, reward, unowned, reward_chance))
 
     saved = db.record_encounter(
         {

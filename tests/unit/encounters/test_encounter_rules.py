@@ -1,4 +1,5 @@
-from encounter_rules import element_advantage, pick_reward, resolve, team_power
+import pytest
+from encounter_rules import element_advantage, pick_reward, resolve, reward_info, team_power
 
 WILD = {"name": "Flameox", "element": "fire", "hp": 78, "attack": 22, "defence": 11}
 
@@ -73,3 +74,21 @@ def test_default_generator_is_not_a_seedable_mersenne_twister():
     from encounter_rules import _RNG
 
     assert isinstance(_RNG, random.SystemRandom)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "captured", "reward", "unowned", "status"),
+    [
+        ("win", True, {"id": 1}, 3, "captured"),
+        ("win", False, {"id": 1}, 3, "granted"),
+        ("win", False, None, 3, "missed"),
+        ("win", False, None, 0, "owns_all"),
+        ("loss", False, None, 3, "not_won"),
+        ("fled", False, None, 3, "not_won"),
+    ],
+)
+def test_the_result_says_why_a_monster_was_or_was_not_won(
+    outcome, captured, reward, unowned, status
+):
+    info = reward_info(outcome, captured, reward, unowned, 0.5)
+    assert info == {"reward_status": status, "reward_chance": 0.5}

@@ -229,6 +229,13 @@ services:
       THREADS: "16"
       MAX_REQUESTS: "0"                       # never recycle the process (it would reset them)
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8000}   # the page allowed by CORS
+      # Abuse limits per minute (see docs/security.md); raise them for a load test, for example
+      # RATE_LIMIT_REGISTER_PER_IP=100000 docker compose up -d gateway
+      RATE_LIMIT_REGISTER_PER_IP: ${RATE_LIMIT_REGISTER_PER_IP:-30}
+      RATE_LIMIT_LOGIN_PER_IP: ${RATE_LIMIT_LOGIN_PER_IP:-60}
+      RATE_LIMIT_ENCOUNTERS_PER_PLAYER: ${RATE_LIMIT_ENCOUNTERS_PER_PLAYER:-30}
+      RATE_LIMIT_REQUESTS_PER_PLAYER: ${RATE_LIMIT_REQUESTS_PER_PLAYER:-300}
+      RATE_LIMIT_PUBLIC_PER_IP: ${RATE_LIMIT_PUBLIC_PER_IP:-1200}
     ports:
       - "8443:8443"
     volumes: [config_gateway:/run/app-config:ro]
