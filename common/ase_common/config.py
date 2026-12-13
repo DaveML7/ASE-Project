@@ -20,6 +20,9 @@ CATALOGUE_RETRY = 5.0  # seconds before trying again after a failed refresh
 
 # User tokens.
 JWT_TTL_SECONDS = int(os.getenv("JWT_TTL_SECONDS", "1800"))
+# A token can be renewed (POST /auth/refresh) while the player is active, but never beyond this
+# time since the password was typed: after it the player logs in again (8 hours by default).
+JWT_MAX_SESSION_SECONDS = int(os.getenv("JWT_MAX_SESSION_SECONDS", "28800"))
 
 SERVICE_URLS = {
     "auth": os.getenv("AUTH_URL", "https://auth:5001"),

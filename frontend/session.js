@@ -1,10 +1,14 @@
 // How long the login lasts and how long the server asks the player to wait.
 // A login lasts a fixed time (the token's `expires_in`): nothing is shown while there is time (as in a bank
-// or a mail site); two minutes before the end a banner with a countdown warns that the login is about to end. When the server answers
+// or a mail site); two minutes before the end a banner with a countdown warns that the login is about to end.
+// While the player is active the login is renewed (`POST /auth/refresh`) when under five
+// minutes are left, so only an idle page ever reaches the banner. When the server answers
 // "too many requests" (429) or "restarting" (503) with `Retry-After`, a banner counts the wait down
 // and the action buttons refuse to fire until it is over.
 
 const SESSION_WARNING_SECONDS = 120;
+const RENEW_BELOW_SECONDS = 300; // an active player's login is renewed when less than this is left
+let renewing = null; // the renewal in flight, shared by the requests that wait for it
 let sessionEndsAt = 0; // milliseconds since the epoch, 0 when unknown
 let cooldownEndsAt = 0;
 let cooldownLength = 0;
@@ -97,4 +101,32 @@ function startCooldown(seconds, reason = "Too many requests in a short time.") {
   cooldownEndsAt = Date.now() + cooldownLength * 1000;
   $("cooldown-reason").textContent = reason;
   tickCooldown();
+}
+
+// True when a request to `path` should wait for a renewal of the login first (under five minutes left).
+function loginRenewalDue(path) {
+  return (
+    Boolean(state.token) && path !== "/auth/refresh" && path !== "/auth/logout" && sessionSecondsLeft() <= RENEW_BELOW_SECONDS
+  );
+}
+
+// Swap the token for a new one (`POST /auth/refresh`) so an active player is never signed out; always
+// with `force`. Requests that arrive during a renewal wait for the same one. A failure is left to the
+// request that follows, which shows the usual "session ended" message if the login is really over.
+function renewLoginIfDue(force = false) {
+  if (!state.token || (!force && sessionSecondsLeft() > RENEW_BELOW_SECONDS)) return Promise.resolve();
+  renewing ??= (async () => {
+    try {
+      const data = await api("/auth/refresh", { method: "POST" });
+      state.token = data.access_token;
+      sessionStorage.setItem("token", state.token);
+      state.loginSeconds = data.expires_in || state.loginSeconds;
+      startSessionClock(data.expires_in);
+    } catch {
+      // the request that follows reports it
+    } finally {
+      renewing = null;
+    }
+  })();
+  return renewing;
 }

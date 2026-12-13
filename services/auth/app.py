@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from account_registration import register_account
 from ase_common import (
     DB,
+    JWT_MAX_SESSION_SECONDS,
     JWT_TTL_SECONDS,
     DbError,
     RevocationList,
@@ -205,6 +206,50 @@ def me():
     return jsonify(player_id=g.player_id, username=g.username)
 
 
+def _revoke_presented_token() -> bool:
+    """Revoke the token of this request; False if somebody had already revoked it."""
+    expires = datetime.fromtimestamp(g.token_exp, tz=timezone.utc).isoformat()
+    first = True
+    try:
+        db.insert(
+            "revoked_tokens", {"jti": g.token_id, "player_id": g.player_id, "expires_at": expires}
+        )
+    except DbError as exc:
+        if not exc.conflicts_with("revoked_tokens_jti_key"):
+            raise
+        first = False  # already in the list: still refused from now on
+    revocations.revoke_locally(g.token_id, g.token_exp)
+    return first
+
+
+@app.post("/auth/refresh")
+@require_jwt
+def refresh():
+    """POST /auth/refresh: Exchange the presented token for a new one with a full lifetime.
+
+    The presented token is revoked in the same step (rotation): it works once, so a copy of it
+    is useless to anyone who did not renew first. A login can be renewed for at most
+    `JWT_MAX_SESSION_SECONDS` (8 hours) since the password was typed.
+
+    :return: 200 OK: A new token, in the shape of the login answer.
+        401 (the token was already used, or the login is too old: log in again)
+    """
+    if datetime.now(timezone.utc).timestamp() - g.token_auth_time > JWT_MAX_SESSION_SECONDS:
+        return error(401, "the login is too old to be renewed: log in again")
+    if not _revoke_presented_token():
+        return error(401, "token has been revoked")
+    log_event(audit, "token refreshed", user=g.username)
+    return (
+        {
+            "access_token": issue_token(g.player_id, g.username, g.token_auth_time),
+            "token_type": "Bearer",
+            "expires_in": JWT_TTL_SECONDS,
+        },
+        200,
+        TOKEN_RESPONSE_HEADERS,
+    )
+
+
 @app.post("/auth/logout")
 @require_jwt
 def logout():
@@ -215,15 +260,7 @@ def logout():
     :return: 204 No Content: Token revoked. No body.
         401 (the usual JSON error: bad input, no token, rate limit)
     """
-    expires = datetime.fromtimestamp(g.token_exp, tz=timezone.utc).isoformat()
-    try:
-        db.insert(
-            "revoked_tokens", {"jti": g.token_id, "player_id": g.player_id, "expires_at": expires}
-        )
-    except DbError as exc:
-        if not exc.conflicts_with("revoked_tokens_jti_key"):
-            raise
-    revocations.revoke_locally(g.token_id, g.token_exp)
+    _revoke_presented_token()
     log_event(audit, "logout", user=g.username)
     try:  # housekeeping only: a failure here must never fail the logout itself
         db.purge_expired_revocations()

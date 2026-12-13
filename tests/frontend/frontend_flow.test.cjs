@@ -504,3 +504,32 @@ test("a 429 with Retry-After shows a countdown and the actions wait until it is 
   await element("start-encounter").handlers.click();
   assert.deepEqual(requests, [], "no request is sent while the server asked to wait");
 });
+
+test("an active player is renewed before the login ends, and only then", async () => {
+  const data = { ...routes(false), "POST /auth/refresh": { access_token: "renewed", token_type: "Bearer", expires_in: 1800 } };
+  const { context, requests, ready } = browser(data);
+  await ready();
+  requests.length = 0;
+  vm.runInContext("startSessionClock(1500)", context);
+  await vm.runInContext('api("/players/me")', context);
+  assert.deepEqual(requests, ["GET /players/me"], "plenty of time left: no renewal");
+  requests.length = 0;
+  vm.runInContext("startSessionClock(200)", context); // under five minutes left
+  await Promise.all([vm.runInContext('api("/players/me")', context), vm.runInContext('api("/teams")', context)]);
+  assert.deepEqual(requests, ["POST /auth/refresh", "GET /players/me", "GET /teams"], "one renewal, then the requests");
+  assert.equal(vm.runInContext("state.token", context), "renewed");
+  assert.equal(vm.runInContext("sessionSecondsLeft() > 1700", context), true, "the clock restarts");
+});
+
+test("the idle warning offers Stay signed in, which renews the login", async () => {
+  const data = { ...routes(false), "POST /auth/refresh": { access_token: "again", expires_in: 1800 } };
+  const { context, element, requests, ready } = browser(data);
+  await ready();
+  vm.runInContext("startSessionClock(90)", context);
+  assert.equal(element("session-warning").hidden, false);
+  requests.length = 0;
+  await element("session-stay").handlers.click();
+  assert.deepEqual(requests, ["POST /auth/refresh"]);
+  assert.equal(element("session-warning").hidden, true, "the warning goes away");
+  assert.equal(vm.runInContext("state.token", context), "again");
+});

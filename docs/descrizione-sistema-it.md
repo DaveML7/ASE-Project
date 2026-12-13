@@ -140,8 +140,8 @@ contenitore a parte, **fuori** da quella rete, e parla solo col gateway.
    Ogni servizio scrive una riga per richiesta nello stesso formato (ora UTC, livello, servizio, `rid=`,
    messaggio): 2xx/3xx sono INFO, 4xx WARNING, 5xx ERROR. Gli eventi di sicurezza e di gioco usano coppie
    `chiave=valore` con i valori a rischio tra virgolette, così nessun utente può falsificare una riga.
-   Nella pagina non si vede nulla finché la sessione (30 minuti) è valida; negli ultimi due minuti un
-   avviso con il conto alla rovescia segnala che la sessione sta per finire; dopo un `429` o `503` con `Retry-After` un avviso conta l'attesa e i pulsanti
+   La sessione (30 minuti) si rinnova da sola con `POST /auth/refresh` finché il giocatore è attivo (il vecchio token è revocato, e il login finisce comunque dopo 8 ore); solo una pagina inattiva mostra, negli ultimi due minuti, un
+   avviso con il conto alla rovescia e il pulsante «Stay signed in»; dopo un `429` o `503` con `Retry-After` un avviso conta l'attesa e i pulsanti
    non inviano richieste finché non finisce. Un corpo che non è JSON riceve `415`.
 
 ## 6. Le regole di gioco
@@ -210,7 +210,7 @@ Cinque server PostgreSQL, ciascuno con **un solo servizio proprietario**, uno sc
    minuto (login 60 per indirizzo e 10 per indirizzo+account; registrazione 30; incontri 30 per giocatore; 300
    per giocatore e 1200 per indirizzo anonimo sul resto); limite sulla dimensione del corpo; CORS ristretto al
    frontend; errori sempre in JSON uniforme, senza dettagli interni.
-2. **Identità.** Token utente EdDSA di 30 minuti, revocabili col logout **in ogni servizio che li verifica** (non solo al gateway); token di servizio asimmetrici Ed25519 di
+2. **Identità.** Token utente EdDSA di 30 minuti, rinnovabili con `/auth/refresh` (a uso singolo, al massimo 8 ore dalla password) e revocabili col logout **in ogni servizio che li verifica** (non solo al gateway); token di servizio asimmetrici Ed25519 di
    60 secondi (nessun segreto condiviso); sulle rotte interne serve anche il token del proprietario dei dati.
 3. **Dati.** Password con scrypt *più* cifratura AES-256-GCM nella colonna; solo SQL parametrizzato; un ruolo
    database per servizio (il database stesso nega ciò che la policy non elenca).

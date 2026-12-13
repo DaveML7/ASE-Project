@@ -431,3 +431,11 @@ def test_every_route_has_a_baseline_limit_per_player_and_per_anonymous_address(g
     assert throttle.retry_after("teams", "GET", "", "1.1.1.1", "p2", None) == 0  # per player
     codes = [throttle.retry_after("monsters", "GET", "", "9.9.9.9", "", None) for _ in range(3)]
     assert codes[:2] == [0, 0] and codes[2] > 0
+
+
+def test_a_refreshed_token_is_dead_at_once_and_the_new_one_works(gateway, auth_header):
+    client = gateway.app.test_client()
+    assert client.get("/api/v1/players/me", headers=auth_header).status_code == 200
+    assert client.post("/api/v1/auth/refresh", headers=auth_header).status_code == 200
+    revoked = client.get("/api/v1/players/me", headers=auth_header)
+    assert revoked.status_code == 401 and "revoked" in revoked.json["message"]

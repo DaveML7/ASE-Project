@@ -267,14 +267,14 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
 * **One origin.** Every call goes to the gateway (`API_BASE` in `frontend/api.js`, `https://localhost:8443/api/v1`).
   The browser must have accepted the self-signed certificate once; the page says so when it cannot connect.
 * **The token.** The access token from `/auth/login` or `/auth/register` is kept in `sessionStorage` (this tab
-  only) and sent as `Authorization: Bearer`. The token lives 30 minutes from the login (`JWT_TTL_SECONDS`; it is a fixed lifetime, not an inactivity timer, and no requirement fixes its length). A 401 clears it, hides the game screens at once and shows the login form with a message saying the progress is saved; *Log out* revokes it on
+  only) and sent as `Authorization: Bearer`. The token lives 30 minutes from the login (`JWT_TTL_SECONDS`; no requirement fixes its length) and is renewed with `POST /auth/refresh` while the player is active (the page does it when under 5 minutes are left; the old token is revoked, and a login ends after 8 hours, `JWT_MAX_SESSION_SECONDS`). A 401 clears it, hides the game screens at once and shows the login form with a message saying the progress is saved; *Log out* revokes it on
   the server first. The client never reads what is inside the token.
 * **Combining answers.** A monster's card puts together its details (`/players/me/monsters` or `/monsters`) and
   its picture (`/monsters/{id}/image`, loaded by the browser as an image). The opponent preview shows a
   template from `/encounters`, which already carries the wild monster. After an encounter the client reloads the profile and the history instead of
   computing new XP, levels or the collection itself.
-* **The page shows the waiting times.** The login lasts 30 minutes: nothing is shown until the last two minutes, then a
-  banner with a countdown warns that the login is about to end. After a `429` or `503` with `Retry-After` a banner counts the wait down
+* **The page shows the waiting times.** The login lasts 30 minutes and is renewed while the player is active: only an idle
+  page shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button. After a `429` or `503` with `Retry-After` a banner counts the wait down
   and the action buttons do not send requests until it is over. The history is loaded only when its tab opens.
 * **Form checks are only a convenience.** Lengths and required fields are checked in the page to show the
   mistake under the field; the server checks everything again and its `{"error", "message"}` answer is what

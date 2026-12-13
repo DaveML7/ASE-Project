@@ -36,6 +36,9 @@ const API_ORIGIN = API_BASE.replace(/\/api\/v1$/, "");
 
 // One call to the gateway: JSON in and out, the token added, errors turned into an ApiError.
 async function api(path, { method = "GET", body, withHeaders = false } = {}) {
+  // An active player is kept signed in: renew the login first when it is about to end.
+  // (no await when it is not due: the request then leaves in the same tick)
+  if (typeof loginRenewalDue === "function" && loginRenewalDue(path)) await renewLoginIfDue();
   const token = state.token;
   // A request that never answers must not freeze the page: cut it after a timeout.
   const controller = new AbortController();

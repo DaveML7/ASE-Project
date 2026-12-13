@@ -1,6 +1,7 @@
 """Auth retries an uncertain signup and only acknowledges a durable revocation."""
 
 import importlib.util
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -280,3 +281,41 @@ def test_a_grant_type_that_is_not_a_string_is_an_invalid_request(auth_service):
         "/auth/login", json={"grant_type": ["password"], "username": "ash", "password": "x"}
     )
     assert response.status_code == 400 and response.json["error"] == "invalid_request"
+
+
+def _refresh(service, token):
+    return service.app.test_client().post(
+        "/auth/refresh", headers={"Authorization": f"Bearer {token}"}
+    )
+
+
+def test_refresh_swaps_the_token_for_a_new_one_and_revokes_the_old(auth_service):
+    from ase_common import decode_token
+
+    an_hour_ago = int(time.time()) - 3600
+    old = issue_token(PLAYER, "ash", auth_time=an_hour_ago)
+    answer = _refresh(auth_service, old)
+    assert answer.status_code == 200
+    assert answer.json["token_type"] == "Bearer" and answer.json["expires_in"] > 0
+    assert answer.headers["Pragma"] == "no-cache"
+    claims = decode_token(answer.json["access_token"])
+    assert claims["sub"] == PLAYER and claims["jti"] != decode_token(old)["jti"]
+    assert claims["auth_time"] == an_hour_ago  # renewing does not restart the clock
+    auth_service.db.insert.assert_called_once()  # the old token is in the revocation list
+
+
+def test_a_token_that_was_already_used_cannot_be_renewed_again(auth_service):
+    auth_service.db.insert.side_effect = DbError("duplicate", 409, "revoked_tokens_jti_key")
+    answer = _refresh(auth_service, issue_token(PLAYER, "ash"))
+    assert answer.status_code == 401 and "revoked" in answer.json["message"]
+
+
+def test_a_login_older_than_the_maximum_session_cannot_be_renewed(auth_service):
+    too_old = issue_token(PLAYER, "ash", auth_time=1)  # 1970
+    answer = _refresh(auth_service, too_old)
+    assert answer.status_code == 401 and "log in again" in answer.json["message"]
+    auth_service.db.insert.assert_not_called()
+
+
+def test_refresh_needs_a_token(auth_service):
+    assert auth_service.app.test_client().post("/auth/refresh").status_code == 401

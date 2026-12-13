@@ -141,7 +141,10 @@ point, so 20 to 110, and with 50% chance a new monster; otherwise +5 XP). The fu
 The level is `1 + xp / 100` (a monster stops at level 10). Run step 4 a few times: wins and losses both happen, and `progress`
 grows each time.
 
-A token expires after 30 minutes: log in again with `POST /auth/login`.
+A token expires after 30 minutes. While you are active, `POST /auth/refresh` swaps it for a new one
+(the old one is revoked, so it works once); a login can be renewed for at most 8 hours since the password
+was typed, then log in again with `POST /auth/login`. The page renews the token by itself when less than
+5 minutes are left.
 
 ### Reading the logs
 
@@ -158,8 +161,8 @@ health probes are DEBUG. Security events (`auth.audit`) and game events (`encoun
 pairs and values are quoted when unsafe, so a user cannot forge a log line. `LOG_LEVEL` and `LOG_FORMAT=json`
 change the verbosity and the format. A request body that is not JSON gets `415 Unsupported Media Type`.
 
-The page shows nothing while the login (30 minutes) is valid; in the last two minutes
-a banner with a countdown warns that the login is about to end; after a `429` or `503` with `Retry-After` a banner counts the wait down.
+The page shows nothing while the login is valid and renews it while you play; only an idle page
+shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button; after a `429` or `503` with `Retry-After` a banner counts the wait down.
 
 ### What happens inside one request
 
@@ -307,7 +310,7 @@ log in again - level, XP, collection and history are unchanged.
 ```
 
 * `gateway` – single HTTPS entry point; validates the JWT and forwards requests. No business logic.
-* `auth` – registration, login, logout/revocation, EdDSA JWT issuing (the only holder of the signing key), password hashing.
+* `auth` – registration, login, token renewal, logout/revocation, EdDSA JWT issuing (the only holder of the signing key), password hashing.
 * `players` – profile, level/XP, personal collection, starter monsters (US-07: the player may pick the first one), monster nicknames and their experience (US-13), friends (US-26).
 * `monsters` – public catalogue and generated SVG artwork.
 * `teams` – team creation/modification and the team rules.

@@ -3,7 +3,7 @@
 from .api_responses import created, error
 from .app_factory import create_app
 from .concurrent_calls import run_concurrently
-from .config import CA_CERT, JWT_TTL_SECONDS, SERVICE_URLS
+from .config import CA_CERT, JWT_MAX_SESSION_SECONDS, JWT_TTL_SECONDS, SERVICE_URLS
 from .db_errors import retry_on_conflict
 from .db_manager_client import DB, DbError
 from .http_cache import cacheable, cacheable_json
@@ -31,6 +31,7 @@ __all__ = [
     "log_event",
     "CA_CERT",
     "DB",
+    "JWT_MAX_SESSION_SECONDS",
     "JWT_TTL_SECONDS",
     "REQUEST_ID_HEADER",
     "SERVICE_URLS",

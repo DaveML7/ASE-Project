@@ -280,7 +280,7 @@ User tokens: EdDSA JWTs issued by the auth service and verified with the public 
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `issue_token(player_id, username)` | Sign a user token (EdDSA, with iss, aud, jti, iat and exp) for a player. |
+| function | `issue_token(player_id, username, auth_time)` | Sign a user token (EdDSA, with iss, aud, jti, iat, exp and auth_time) for a player. |
 | function | `decode_token(token)` | Verify a user token and return its claims. |
 | function | `bearer_token()` | The token of the `Authorization: Bearer` header, or an empty string. |
 | function | `require_jwt(view)` | Reject requests without a valid, non-revoked bearer token; expose g.player_id. |
@@ -368,6 +368,8 @@ auth: registration, login and JWT issuing (US-01, US-02).
 | function | `_oauth_error(status, code, message)` | An error of the token endpoint: the RFC 6749 (section 5.2) code in `error`, the explanation in `message` and, for OAuth2 clients, also in `error_description`. |
 | route | `POST /auth/login` | POST /auth/login: Log in (OAuth2 token endpoint). |
 | route | `GET /auth/me` | GET /auth/me: Who the presented token belongs to. |
+| function | `_revoke_presented_token()` | Revoke the token of this request; False if somebody had already revoked it. |
+| route | `POST /auth/refresh` | POST /auth/refresh: Exchange the presented token for a new one with a full lifetime. |
 | route | `POST /auth/logout` | POST /auth/logout: Revoke the presented token. |
 | function | `_revoked_ids()` | Ids of revoked tokens that have not expired yet (expired ones are harmless). |
 | route | `GET /internal/revoked` | The revocation list, for every service that verifies user tokens. |
@@ -973,6 +975,8 @@ How long the login lasts and how long the server asks the player to wait.
 | function | `cooldownRemaining()` | Seconds the server asked the player to wait (0 when nothing is pending). |
 | function | `tickCooldown()` | Draw the wait banner and schedule the next tick. |
 | function | `startCooldown(seconds, reason = "Too many requests in a short time.")` | The server said "wait `seconds`" (429 or 503 with Retry-After): count it down in a banner. |
+| function | `loginRenewalDue(path)` | True when a request to `path` should wait for a renewal of the login first (under five minutes left). |
+| function | `renewLoginIfDue(force = false)` | Swap the token for a new one (`POST /auth/refresh`) so an active player is never signed out; always with `force`. Requests that arrive during a renewal wait for the same one. A failure is left to the request that follows, which shows the usual "session ended" message if the login is really over. |
 
 #### `frontend/views.js`
 

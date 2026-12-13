@@ -18,7 +18,7 @@ info:
     1. `POST /auth/register` (once) or `POST /auth/login` with the credentials. The answer is
        `{"access_token", "token_type": "Bearer", "expires_in"}`.
     2. Send the token in every other request: `Authorization: Bearer <access_token>`.
-    3. The token is an EdDSA-signed JWT that lives 30 minutes. `POST /auth/logout` revokes it at
+    3. The token is an EdDSA-signed JWT that lives 30 minutes (`POST /auth/refresh` renews it while the player is active, for at most 8 hours). `POST /auth/logout` revokes it at
        once. A missing, invalid, expired or revoked token is answered `401` with a
        `WWW-Authenticate: Bearer` challenge (RFC 6750). Only the monster catalogue is public.
 
@@ -224,6 +224,34 @@ paths:
       responses:
         '204':
           description: Token revoked. No body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshToken
+      summary: Exchange the token for a new one with a full lifetime
+      description: |
+        Keeps an active player signed in without typing the password again. The presented token is
+        revoked in the same step (rotation), so it works once: a copy of it is useless to anyone who
+        did not renew first. A login can be renewed for at most 8 hours since the password was typed;
+        after that, and for a token already used, the answer is `401` and the player logs in again.
+        The answer has the shape of the login answer.
+      responses:
+        '200':
+          description: A new token.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Pragma:
+              description: Always `no-cache` (RFC 6749 section 5.1).
+              schema:
+                type: string
+                example: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /players/me:

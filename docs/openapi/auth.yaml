@@ -190,6 +190,41 @@ paths:
           description: Token revoked. No body.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /auth/refresh:
+    post:
+      tags:
+      - Authentication
+      operationId: refreshToken
+      summary: Exchange the token for a new one with a full lifetime
+      description: 'Keeps an active player signed in without typing the password again. The presented
+        token is
+
+        revoked in the same step (rotation), so it works once: a copy of it is useless to anyone who
+
+        did not renew first. A login can be renewed for at most 8 hours since the password was typed;
+
+        after that, and for a token already used, the answer is `401` and the player logs in again.
+
+        The answer has the shape of the login answer.
+
+        '
+      responses:
+        '200':
+          description: A new token.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Pragma:
+              description: Always `no-cache` (RFC 6749 section 5.1).
+              schema:
+                type: string
+                example: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /internal/revoked:
     get:
       tags:

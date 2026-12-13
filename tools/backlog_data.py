@@ -26,6 +26,7 @@ STORIES = [
         M,
         "Log in",
         [
+            "Given a valid token, When I POST /auth/refresh, Then I get a new token and the old one is revoked (it works once); and Given a login older than 8 hours, Then the answer is 401 and I log in again.",
             "Given valid credentials, When I POST /auth/login as the OAuth2 password grant (form grant_type=password) or as JSON, Then I get 200 with token_type Bearer, a signed JWT (EdDSA, iss, aud, sub, jti, exp) and expires_in, never cached.",
             "Given another grant_type, When I POST /auth/login, Then I get 400 unsupported_grant_type; Given a missing field, Then 400 invalid_request.",
             "Given a wrong password, an unknown user or an injection string, When I log in, Then I get 401 invalid_grant with the same message in every case (no user enumeration).",
