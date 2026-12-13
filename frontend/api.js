@@ -108,10 +108,19 @@ function explain(code, serverMessage, retryAfter) {
 // One request per action at a time: a double click must not start two encounters.
 // Buttons that manage their own state (pagination) opt out of the automatic re-enabling.
 const busy = new Set();
+// Starting an encounter (a quick fight or a battle) is limited by the server to 30 a minute, so the
+// page spaces the starts out: after one, the start buttons rest for a moment and clicks on them
+// are ignored. Mashing the button then never reaches the limit (and its wait of up to a minute).
+const START_BUTTONS = ["start-encounter", "start-battle"];
+const START_SPACING_MS = 2200; // 27 a minute at most
+let startsResumeAt = 0;
+
 // Wrap an action so a second click while it runs is ignored (and the button is disabled).
 function once(name, action, { manageButton = false } = {}) {
+  const isStart = START_BUTTONS.includes(name);
   return async (...args) => {
     if (busy.has(name)) return;
+    if (isStart && Date.now() < startsResumeAt) return;
     const waiting = typeof cooldownRemaining === "function" ? cooldownRemaining() : 0;
     if (waiting > 0 && name !== "logout") {
       notify(`The server asked for a short pause. Try again in ${waiting} seconds.`, "error");
@@ -124,7 +133,15 @@ function once(name, action, { manageButton = false } = {}) {
       await action(...args);
     } finally {
       busy.delete(name);
-      if (button && !manageButton) button.disabled = false;
+      if (isStart) {
+        // the buttons rest until the next start is allowed
+        startsResumeAt = Date.now() + START_SPACING_MS;
+        for (const id of START_BUTTONS) if ($(id) && id !== name) $(id).disabled = true;
+        const rest = setTimeout(() => {
+          for (const id of START_BUTTONS) if ($(id)) $(id).disabled = false;
+        }, START_SPACING_MS);
+        rest?.unref?.();
+      } else if (button && !manageButton) button.disabled = false;
     }
   };
 }

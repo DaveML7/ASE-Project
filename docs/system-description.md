@@ -273,6 +273,8 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
   its picture (`/monsters/{id}/image`, loaded by the browser as an image). The opponent preview shows a
   template from `/encounters`, which already carries the wild monster. After an encounter the client reloads the profile and the history instead of
   computing new XP, levels or the collection itself.
+* **The page does not reach the limits by itself.** After a quick fight or a battle starts, both start buttons rest for
+  2.2 seconds (27 starts a minute at most, under the server's 30), so a player who mashes the button sends one request.
 * **The page shows the waiting times.** The login lasts 30 minutes and is renewed while the player is active: only an idle
   page shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button. After a `429` or `503` with `Retry-After` a banner counts the wait down
   and the action buttons do not send requests until it is over. The history is loaded only when its tab opens.

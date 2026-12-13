@@ -548,3 +548,21 @@ test("the report says whether a monster was won and why, in every case", async (
   assert.match(rewardLine("fled", { wild_monster: wild, resolution: { mode: "battle" }, reward_status: "not_won" }), /You fled: no XP and no new monster/);
   assert.equal(rewardLine("loss", { wild_monster: wild, resolution: quick }), "No new monster.", "a record without the reason still reads well");
 });
+
+test("mashing a start button sends one request, so the server's limit on starts is never reached", async () => {
+  const { context, element, requests, ready } = browser(routes(false));
+  await ready();
+  element("team-select").value = "4";
+  element("encounter-select").value = "1";
+  requests.length = 0;
+  const click = element("start-encounter").handlers.click;
+  await Promise.all(Array.from({ length: 10 }, () => click()));
+  await click(); // right after the first one finished: still resting
+  await element("start-battle").handlers.click(); // the other start button rests too
+  assert.equal(requests.filter((r) => r === "POST /encounters").length, 1);
+  assert.equal(requests.filter((r) => r === "POST /encounters/battles").length, 0);
+  assert.equal(element("start-battle").disabled, true, "the buttons look resting");
+  vm.runInContext("startsResumeAt = 0", context); // the pause is over
+  await click();
+  assert.equal(requests.filter((r) => r === "POST /encounters").length, 2);
+});
