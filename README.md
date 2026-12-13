@@ -208,6 +208,18 @@ reuses the cached layers and rebuilds only what changed.
 Open <http://localhost:8000>. Before the first use open <https://localhost:8443/health>
 once and accept the self-signed certificate, otherwise the browser blocks the API calls
 (the page says so if it cannot reach the gateway).
+
+To avoid that warning for good, make your account trust the project's private CA once. A container cannot
+change the trusted certificates of your computer, so this is a script you run, with the backend up:
+
+```powershell
+.\scripts\trust-gateway-certificate.ps1            # Windows: Edge and Chrome (Windows asks to confirm once)
+.\scripts\trust-gateway-certificate.ps1 -Remove    # undo it
+```
+
+On macOS or Linux: `docker compose cp gateway:/run/app-config/ca.crt ca.crt`, then import `ca.crt` in the
+system or browser certificate store. A new CA is created after `docker compose down -v`: run the script again.
+Do it only on your own machine, and remove it when you are done.
 Stop it with `docker compose -f frontend/docker-compose.yml down`.
 Without Docker any static file server works the same way, for example
 `python3 -m http.server 8000 -d frontend` (the gateway already allows the origin `http://localhost:8000`).
