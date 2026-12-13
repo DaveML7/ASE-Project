@@ -43,7 +43,7 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
   deleted. A team name, when given, must be a non-blank string (max. 40 characters).
 * The same monster cannot appear twice in a team.
 * Validation is a pure function (`services/teams/team_rules.py`) reused by create,
-  update and `POST /teams/{id}/validate`.
+  update and `GET /teams/{id}/validation`.
 
 ## Encounters
 

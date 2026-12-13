@@ -20,11 +20,11 @@ LIMITS = {
 def _starts_an_encounter(service: str, method: str, path: str) -> bool:
     """True for the requests that begin an encounter: the instant one, a battle, a duel
     challenge and the answer to one (the actions inside a battle count against the baseline)."""
-    return (
-        service == "encounters"
-        and method == "POST"
-        and (path in {"", "battles", "duels"} or re.fullmatch(r"duels/[0-9]+/accept", path))
-    )
+    if service != "encounters":
+        return False
+    if method == "PATCH":  # answering a duel (a decline is counted too: it is rare and cheap)
+        return re.fullmatch(r"duels/[0-9]+", path) is not None
+    return method == "POST" and path in {"", "battles", "duels"}
 
 
 def canonical_username(body) -> str:

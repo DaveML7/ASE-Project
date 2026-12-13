@@ -209,9 +209,9 @@ def teams_collection():
         ),
         request(
             "validate team - valid team",
-            "POST",
+            "GET",
             "teams",
-            "/teams/{{teamA}}/validate",
+            "/teams/{{teamA}}/validation",
             token="tokenA",
             tests=[
                 status(200),
@@ -223,9 +223,9 @@ def teams_collection():
         ),
         request(
             "validate team - unknown id",
-            "POST",
+            "GET",
             "teams",
-            "/teams/999999/validate",
+            "/teams/999999/validation",
             token="tokenA",
             tests=[status(404)],
         ),

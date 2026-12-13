@@ -278,7 +278,7 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-09 I miei mostri | `GET /players/me/monsters` | `services/players/` |
 | US-10, US-11 Catalogo e immagine | `GET /monsters`, `/monsters/{id}`, `/monsters/{id}/image`: pubblici, in cache, con `ETag` | `services/monsters/` |
 | US-12 Mostro vinto aggiunto | Una vittoria può aggiungere un mostro non posseduto | `encounter_rules.pick_reward`, `encounter_results.py` |
-| US-14, 15, 16 Squadre | Creare, sostituire, eliminare, validare (`POST /teams/{id}/validate`) | `services/teams/` |
+| US-14, 15, 16 Squadre | Creare, sostituire, eliminare, validare (`GET /teams/{id}/validation`) | `services/teams/` |
 | US-17 Incontri disponibili | `GET /encounters` | `services/encounters/` |
 | US-18, 19 Avviare e risolvere | `POST /encounters`: lo decide il server | `encounter_rules.py`, `encounter_resolution.py` |
 | US-20 Dettagli del risultato | `GET /encounters/{id}` | `services/encounters/` |
@@ -290,7 +290,7 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome); i mostri salgono di livello da soli combattendo (PE e livello in collezione e in `progress.monsters`) | `services/players/app.py`, `monster_training.py` |
 | US-21, US-22 (facoltative) Lasciare un incontro, scegliere le azioni | Battaglia interattiva: `attack`, `capture`, `flee` | `battle_rules.py`, `battle_flow.py`, `battle_operations.py` |
 | US-26 (facoltativa) Amici | `/players/me/friends`: chiedere, accettare, rimuovere | `friend_list.py`, `friend_operations.py` |
-| US-27 (facoltativa) Sfidare un amico | `/encounters/duels`: sfida, accetta, rifiuta; nessuna PE | `duel_rules.py`, `duel_flow.py`, `duel_operations.py` |
+| US-27 (facoltativa) Sfidare un amico | `POST /encounters/duels` per sfidare, `PATCH /encounters/duels/{id}` per accettare o rifiutare; nessuna PE | `duel_rules.py`, `duel_flow.py`, `duel_operations.py` |
 
 ---
 

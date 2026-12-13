@@ -202,14 +202,23 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}/accept:
+  /players/me/friends/{friendship_id}:
     parameters:
     - $ref: '#/components/parameters/FriendshipId'
-    post:
+    patch:
       tags:
       - Friends
       operationId: acceptFriend
       summary: Accept a friend request somebody sent to the player (US-26)
+      description: 'The only change allowed is `{"status": "accepted"}`; to decline, use `DELETE`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FriendAnswer'
+            example:
+              status: accepted
       responses:
         '200':
           description: You are friends now.
@@ -217,15 +226,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FriendshipState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}:
-    parameters:
-    - $ref: '#/components/parameters/FriendshipId'
     delete:
       tags:
       - Friends
@@ -579,6 +589,16 @@ components:
           type: string
           description: What went wrong and how to fix it. Never contains internal details.
           example: team not found
+    FriendAnswer:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - accepted
     FriendRequest:
       type: object
       required:

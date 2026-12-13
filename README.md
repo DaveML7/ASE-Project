@@ -352,6 +352,11 @@ project CA. More design notes: [docs/architecture.md](docs/architecture.md).
 
 All routes are behind `https://localhost:8443/api/v1`. Bearer token required unless marked public.
 
+Conventions (Lab 3): paths are plural nouns in lower case with no trailing slash (`/teams/` answers
+`301` to `/teams`, or `308` for a request with a body); a change of state is a verb on the resource, never an
+action in the path (`PATCH /encounters/duels/{id}`, `GET /teams/{id}/validation`); every error is
+`{"error", "message"}`.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/auth/register` | Create account, returns JWT (public) |
@@ -361,12 +366,12 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 | GET | `/players/me/monsters` | Personal collection |
 | PATCH | `/players/me/monsters/{id}` | Give a monster a nickname (US-13) |
 | GET, POST | `/players/me/friends` | Friends and requests / ask a player by username (US-26) |
-| POST, DELETE | `/players/me/friends/{id}/accept`, `/players/me/friends/{id}` | Accept a request / remove, decline or cancel (US-26) |
+| PATCH, DELETE | `/players/me/friends/{id}` | Accept a request (`{"status":"accepted"}`) / remove, decline or cancel (US-26) |
 | GET | `/monsters`, `/monsters/{id}` | Catalogue and details (public) |
 | GET | `/monsters/{id}/image` | Monster artwork (public) |
 | GET, POST | `/teams` | List / create teams |
 | GET, PUT, DELETE | `/teams/{id}` | Read / modify / delete a team |
-| POST | `/teams/{id}/validate` | Validate a stored team |
+| GET | `/teams/{id}/validation` | Validate a stored team |
 | GET, POST | `/encounters` | Encounter list / start and resolve |
 | GET | `/encounters/{id}` | Encounter details |
 | POST | `/encounters/battles` | Open an interactive battle (US-21/22) |
@@ -374,7 +379,7 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 | POST | `/encounters/battles/{id}/actions` | `attack`, `capture` or `flee` |
 | GET, POST | `/encounters/duels` | Duels sent and received / challenge a friend (US-27) |
 | GET | `/encounters/duels/{id}` | One duel |
-| POST | `/encounters/duels/{id}/accept`, `/encounters/duels/{id}/decline` | Fight a challenge with a team / decline or cancel |
+| PATCH | `/encounters/duels/{id}` | Answer a challenge: `{"status":"accepted","team_id":N}` fights it, `{"status":"declined"}` declines or cancels it |
 | GET | `/history`, `/history/{id}` | Encounter history |
 
 Full specifications: [docs/openapi/](docs/openapi) (`gateway.yaml` for the public API,
@@ -394,6 +399,7 @@ one file per internal microservice).
 | How is it protected, and what could still go wrong? | [docs/security.md](docs/security.md), [THREAT_MODEL.md](THREAT_MODEL.md) |
 | What did the audits find and fix? | [docs/audit-report.md](docs/audit-report.md) |
 | Is it fast? | [docs/performance.md](docs/performance.md) |
+| Where was AI used and how was it checked? | [docs/ai-usage.md](docs/ai-usage.md) |
 | Which user stories are done, and how are they tested? | [docs/backlog.md](docs/backlog.md) |
 
 ## Repository layout

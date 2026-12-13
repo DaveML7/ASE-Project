@@ -256,15 +256,18 @@ def one_duel(duel_id: int):
     return failure if failure is not None else jsonify(duel_view(row, str(g.player_id)))
 
 
-@app.post("/encounters/duels/<id:duel_id>/accept")
+@app.patch("/encounters/duels/<id:duel_id>")
 @require_jwt
 @with_json_body
-def accept_duel(body, duel_id: int):
-    """POST /encounters/duels/<id:duel_id>/accept: Fight a challenge with one of the player's teams (US-27).
+def answer_duel(body, duel_id: int):
+    """PATCH /encounters/duels/<id:duel_id>: Fight a challenge with one of the player's teams, or decline it (US-27).
+
+    `{"status": "accepted", "team_id": N}` fights the duel; `{"status": "declined"}` declines
+    a challenge or cancels one the player sent.
 
     :param duel_id: path parameter, Id of a duel the player takes part in.
-    :param body: JSON object; required: team_id
-    :return: 200 OK: The duel was fought; the answer names the winner.
+    :param body: JSON object; required: status ("accepted" or "declined"); team_id when accepting
+    :return: 200 OK: The duel was fought (the answer names the winner) or declined.
         403 Forbidden: The request is valid but the player may not do it (for example
             challenging somebody who is not a friend).
         404 Not Found: The resource does not exist or belongs to another player (the two
@@ -272,28 +275,18 @@ def accept_duel(body, duel_id: int):
         409 Conflict: The request is valid but the current state of the resource refuses it.
         400, 401, 429 (the usual JSON error: bad input, no token, rate limit)
     """
+    status = body.get("status")
+    if status not in ("accepted", "declined"):
+        return error(400, 'status must be "accepted" or "declined"')
     team_id = body.get("team_id")
-    if not is_row_id(team_id):
+    if status == "accepted" and not is_row_id(team_id):
         return error(400, "team_id must be a positive integer")
+    if status == "declined" and team_id is not None:
+        return error(400, "team_id only goes with status accepted")
     row, failure = my_duel(db, duel_id)
     if failure is None:
-        view, failure = answer(db, call_service, str(g.player_id), row, team_id)
-    return failure if failure is not None else jsonify(view)
-
-
-@app.post("/encounters/duels/<id:duel_id>/decline")
-@require_jwt
-def decline_duel(duel_id: int):
-    """POST /encounters/duels/<id:duel_id>/decline: Decline a challenge, or cancel one the player sent (US-27).
-
-    :param duel_id: path parameter, Id of a duel the player takes part in.
-    :return: 200 OK: The duel is declined.
-        404 Not Found: The resource does not exist or belongs to another player (the two
-            cases are indistinguishable on purpose).
-        409 Conflict: The request is valid but the current state of the resource refuses it.
-        401 (the usual JSON error: bad input, no token, rate limit)
-    """
-    row, failure = my_duel(db, duel_id)
-    if failure is None:
-        view, failure = decline(db, str(g.player_id), row)
+        if status == "accepted":
+            view, failure = answer(db, call_service, str(g.player_id), row, team_id)
+        else:
+            view, failure = decline(db, str(g.player_id), row)
     return failure if failure is not None else jsonify(view)

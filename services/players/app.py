@@ -244,18 +244,24 @@ def add_friend(body):
     return created({"friendship_id": row["id"], "status": "outgoing"}, "/players/me/friends")
 
 
-@app.post("/players/me/friends/<id:friendship_id>/accept")
+@app.patch("/players/me/friends/<id:friendship_id>")
 @require_jwt
-def accept_friend(friendship_id: int):
-    """POST /players/me/friends/<id:friendship_id>/accept: Accept a friend request somebody sent to the player (US-26).
+@with_json_body
+def answer_friend_request(body, friendship_id: int):
+    """PATCH /players/me/friends/<id:friendship_id>: Accept a friend request somebody sent to the player (US-26).
+
+    The only change a client can ask for is `{"status": "accepted"}`; declining is `DELETE`.
 
     :param friendship_id: path parameter, Id of a friendship or friend request of the player.
+    :param body: JSON object; required: status ("accepted")
     :return: 200 OK: You are friends now.
         404 Not Found: The resource does not exist or belongs to another player (the two
             cases are indistinguishable on purpose).
         409 Conflict: The request is valid but the current state of the resource refuses it.
-        401 (the usual JSON error: bad input, no token, rate limit)
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
     """
+    if body.get("status") != "accepted" or set(body) != {"status"}:
+        return error(400, 'the only change allowed is {"status": "accepted"}')
     row = db.get("friendships", friendship_id)
     if row is None or not involves(row, g.player_id):
         return error(404, "friend request not found")

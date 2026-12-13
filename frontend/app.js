@@ -345,7 +345,7 @@ async function saveTeam() {
 // Ask the server whether a team follows the game rules (US-16) and show the answer under it.
 async function checkTeam(team) {
   try {
-    teamChecks.set(team.id, await api(`/teams/${team.id}/validate`, { method: "POST" }));
+    teamChecks.set(team.id, await api(`/teams/${team.id}/validation`));
     drawTeams();
   } catch (error) {
     status(error.message);

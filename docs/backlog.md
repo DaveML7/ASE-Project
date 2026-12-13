@@ -179,11 +179,11 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (red)* - **Done**
 
-- Given a stored team, When I POST /teams/{id}/validate, Then I get valid=true or the list of violations.
+- Given a stored team, When I GET /teams/{id}/validation, Then I get valid=true or the list of violations.
 - Given the rules (1-3 monsters, all owned, no duplicates), When I create or update a team, Then both apply exactly the same checks.
 
 - **Dependencies:** US-14
-- **Implemented by:** teams: POST /teams/{id}/validate; team_rules.validate_team
+- **Implemented by:** teams: GET /teams/{id}/validation; team_rules.validate_team
 - **Verified by:** Postman teams 'validate team - *'; test_team_rules
 
 ### US-17 - View available encounters and their characteristics

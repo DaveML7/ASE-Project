@@ -412,13 +412,22 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}/accept:
+  /players/me/friends/{friendship_id}:
     parameters:
       - $ref: '#/components/parameters/FriendshipId'
-    post:
+    patch:
       tags: [Friends]
       operationId: acceptFriend
       summary: Accept a friend request somebody sent to the player (US-26)
+      description: 'The only change allowed is `{"status": "accepted"}`; to decline, use `DELETE`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FriendAnswer'
+            example:
+              status: accepted
       responses:
         '200':
           description: You are friends now.
@@ -426,15 +435,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FriendshipState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}:
-    parameters:
-      - $ref: '#/components/parameters/FriendshipId'
     delete:
       tags: [Friends]
       operationId: removeFriend
@@ -650,10 +660,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /teams/{team_id}/validate:
+  /teams/{team_id}/validation:
     parameters:
       - $ref: '#/components/parameters/TeamId'
-    post:
+    get:
       tags: [Teams]
       operationId: validateTeam
       summary: Check a stored team against the game rules
@@ -934,22 +944,25 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /encounters/duels/{duel_id}/accept:
-    parameters:
-      - $ref: '#/components/parameters/DuelId'
-    post:
+    patch:
       tags: [Encounters]
-      operationId: acceptDuel
-      summary: Fight a challenge with one of the player's teams (US-27)
+      operationId: answerDuel
+      summary: Fight a challenge with one of the player's teams, or decline it (US-27)
+      description: |
+        `{"status": "accepted", "team_id": 7}` fights the duel and the answer names the winner.
+        `{"status": "declined"}` declines a challenge or cancels one the player sent.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/DuelAnswer'
+            example:
+              status: accepted
+              team_id: 7
       responses:
         '200':
-          description: The duel was fought; the answer names the winner.
+          description: The duel was fought or declined.
           content:
             application/json:
               schema:
@@ -968,26 +981,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
-  /encounters/duels/{duel_id}/decline:
-    parameters:
-      - $ref: '#/components/parameters/DuelId'
-    post:
-      tags: [Encounters]
-      operationId: declineDuel
-      summary: Decline a challenge, or cancel one the player sent (US-27)
-      responses:
-        '200':
-          description: The duel is declined.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Duel'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /history:
     get:
       tags: [History]
@@ -1456,6 +1449,14 @@ components:
           minLength: 1
           maxLength: 40
           example: misty
+    FriendAnswer:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [accepted]
     FriendshipState:
       type: object
       required: [friendship_id, status]
@@ -1873,12 +1874,16 @@ components:
           description: The challenger's team.
     DuelAnswer:
       type: object
-      required: [team_id]
+      additionalProperties: false
+      required: [status]
       properties:
+        status:
+          type: string
+          enum: [accepted, declined]
         team_id:
           type: integer
           minimum: 1
-          description: The team of the challenged player.
+          description: The team of the challenged player; required with `accepted`, not allowed with `declined`.
     Duel:
       type: object
       required: [id, status, role, opponent, winner, details, created_at, resolved_at]

@@ -140,11 +140,11 @@ def delete_team(team):
     return "", 204
 
 
-@app.post("/teams/<id:team_id>/validate")
+@app.get("/teams/<id:team_id>/validation")
 @require_jwt
 @my_team
 def validate_existing_team(team):
-    """POST /teams/<id:team_id>/validate: Check a stored team against the game rules.
+    """GET /teams/<id:team_id>/validation: Check a stored team against the game rules.
 
     Answers `200` either way; read `valid` and `violations`.
 

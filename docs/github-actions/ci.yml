@@ -105,6 +105,11 @@ jobs:
       - name: Build the standalone frontend image
         run: docker build -t monster-tamers-frontend frontend
 
+      - name: Dockerfile scan (Trivy config) - no HIGH/CRITICAL misconfiguration
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.57.1 config \
+            --severity HIGH,CRITICAL --exit-code 1 .
+
       - name: Image scan (Trivy) - no fixable HIGH/CRITICAL vulnerability, no embedded secret
         run: |
           for image in auth players monsters teams encounters history gateway db-manager init db frontend; do

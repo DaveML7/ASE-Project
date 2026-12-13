@@ -1956,10 +1956,15 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{players_url}}/players/me/friends/{{friendAB}}/accept",
+              "raw": "{{players_url}}/players/me/friends/{{friendAB}}",
               "host": [
                 "{{players_url}}"
               ],
@@ -1967,8 +1972,7 @@
                 "players",
                 "me",
                 "friends",
-                "{{friendAB}}",
-                "accept"
+                "{{friendAB}}"
               ]
             },
             "auth": {
@@ -1980,6 +1984,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"accepted\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -2416,7 +2429,7 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
@@ -2424,15 +2437,14 @@
               }
             ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}/accept",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB}}",
-                "accept"
+                "{{duelAB}}"
               ]
             },
             "auth": {
@@ -2447,7 +2459,60 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"team_id\":{{teamA}}}",
+              "raw": "{\"status\":\"accepted\",\"team_id\":{{teamA}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "duels - answer with an unknown status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
+              "host": [
+                "{{encounters_url}}"
+              ],
+              "path": [
+                "encounters",
+                "duels",
+                "{{duelAB}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"maybe\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2470,7 +2535,7 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
@@ -2478,15 +2543,14 @@
               }
             ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}/accept",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB}}",
-                "accept"
+                "{{duelAB}}"
               ]
             },
             "auth": {
@@ -2501,7 +2565,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\"status\":\"accepted\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2524,7 +2588,7 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
@@ -2532,15 +2596,14 @@
               }
             ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}/accept",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB}}",
-                "accept"
+                "{{duelAB}}"
               ]
             },
             "auth": {
@@ -2555,7 +2618,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"team_id\":{{teamA}}}",
+              "raw": "{\"status\":\"accepted\",\"team_id\":{{teamA}}}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2579,7 +2642,7 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
@@ -2587,15 +2650,14 @@
               }
             ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}/accept",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB}}",
-                "accept"
+                "{{duelAB}}"
               ]
             },
             "auth": {
@@ -2610,7 +2672,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"team_id\":{{teamB}}}",
+              "raw": "{\"status\":\"accepted\",\"team_id\":{{teamB}}}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2633,7 +2695,7 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
@@ -2641,15 +2703,14 @@
               }
             ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}/accept",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB}}",
-                "accept"
+                "{{duelAB}}"
               ]
             },
             "auth": {
@@ -2664,7 +2725,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"team_id\":{{teamB}}}",
+              "raw": "{\"status\":\"accepted\",\"team_id\":{{teamB}}}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2687,18 +2748,22 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}/decline",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB}}",
-                "decline"
+                "{{duelAB}}"
               ]
             },
             "auth": {
@@ -2710,6 +2775,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"declined\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -2819,18 +2893,22 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB2}}/decline",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB2}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB2}}",
-                "decline"
+                "{{duelAB2}}"
               ]
             },
             "auth": {
@@ -2842,6 +2920,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"declined\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -2860,18 +2947,22 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/{{duelAB2}}/decline",
+              "raw": "{{encounters_url}}/encounters/duels/{{duelAB2}}",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "{{duelAB2}}",
-                "decline"
+                "{{duelAB2}}"
               ]
             },
             "auth": {
@@ -2883,6 +2974,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"declined\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -2989,7 +3089,7 @@
           }
         },
         {
-          "name": "duels - accept, missing token",
+          "name": "duels - answer, missing token",
           "event": [
             {
               "listen": "test",
@@ -3003,7 +3103,7 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
@@ -3011,56 +3111,24 @@
               }
             ],
             "url": {
-              "raw": "{{encounters_url}}/encounters/duels/1/accept",
+              "raw": "{{encounters_url}}/encounters/duels/1",
               "host": [
                 "{{encounters_url}}"
               ],
               "path": [
                 "encounters",
                 "duels",
-                "1",
-                "accept"
+                "1"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\"status\": \"declined\"}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            }
-          }
-        },
-        {
-          "name": "duels - decline, missing token",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 401\", function () { pm.response.to.have.status(401); });",
-                  "pm.test(\"error is reported\", function () { const b = pm.response.json(); pm.expect(b.error).to.be.a('string'); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{encounters_url}}/encounters/duels/1/decline",
-              "host": [
-                "{{encounters_url}}"
-              ],
-              "path": [
-                "encounters",
-                "duels",
-                "1",
-                "decline"
-              ]
             }
           }
         }

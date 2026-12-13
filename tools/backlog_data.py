@@ -166,11 +166,11 @@ STORIES = [
         M,
         "Know whether my team satisfies the game rules",
         [
-            "Given a stored team, When I POST /teams/{id}/validate, Then I get valid=true or the list of violations.",
+            "Given a stored team, When I GET /teams/{id}/validation, Then I get valid=true or the list of violations.",
             "Given the rules (1-3 monsters, all owned, no duplicates), When I create or update a team, Then both apply exactly the same checks.",
         ],
         "US-14",
-        "teams: POST /teams/{id}/validate; team_rules.validate_team",
+        "teams: GET /teams/{id}/validation; team_rules.validate_team",
         "Postman teams 'validate team - *'; test_team_rules",
         "Done",
     ),

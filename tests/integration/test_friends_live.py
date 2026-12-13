@@ -9,6 +9,7 @@ import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 GATEWAY = os.getenv("GATEWAY_URL", "").rstrip("/")
+ACCEPT = {"status": "accepted"}
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(not GATEWAY, reason="stack not running"),
@@ -51,10 +52,10 @@ def test_a_stranger_cannot_accept_or_remove_somebody_elses_friendship(http):
         f"{GATEWAY}/players/me/friends", headers=a, json={"username": name_b}
     ).json()
     path = f"{GATEWAY}/players/me/friends/{friendship['friendship_id']}"
-    assert http.post(f"{path}/accept", headers=stranger).status_code == 404
+    assert http.patch(path, headers=stranger, json=ACCEPT).status_code == 404
     assert http.delete(path, headers=stranger).status_code == 404
     assert http.get(f"{GATEWAY}/players/me/friends", headers=stranger).json() == []
-    assert http.post(f"{path}/accept", headers=b).status_code == 200
+    assert http.patch(path, headers=b, json=ACCEPT).status_code == 200
 
 
 def test_the_friends_list_is_not_readable_by_another_service_without_the_owner_token(http):

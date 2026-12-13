@@ -439,3 +439,48 @@ def test_a_refreshed_token_is_dead_at_once_and_the_new_one_works(gateway, auth_h
     assert client.post("/api/v1/auth/refresh", headers=auth_header).status_code == 200
     revoked = client.get("/api/v1/players/me", headers=auth_header)
     assert revoked.status_code == 401 and "revoked" in revoked.json["message"]
+
+
+@pytest.mark.parametrize(
+    ("method", "status"), [("get", 301), ("head", 301), ("post", 308), ("patch", 308)]
+)
+def test_a_trailing_slash_is_redirected_to_the_canonical_path(gateway, auth_header, method, status):
+    """One spelling per route (no trailing slash): the redirect keeps the query and forwards nothing."""
+    answer = getattr(gateway.app.test_client(), method)(
+        "/api/v1/teams/7/?limit=3", headers=auth_header
+    )
+    assert answer.status_code == status
+    assert answer.headers["Location"].endswith("/api/v1/teams/7?limit=3")
+    assert gateway.session.calls == []
+
+
+def test_the_collection_with_a_slash_is_redirected_too(gateway, auth_header):
+    answer = gateway.app.test_client().get("/api/v1/monsters/")
+    assert answer.status_code == 301 and answer.headers["Location"].endswith("/api/v1/monsters")
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "teams/7/validation"),
+        ("PATCH", "players/me/friends/4"),
+        ("PATCH", "encounters/duels/8"),
+    ],
+)
+def test_the_state_changes_are_resources_with_a_verb_not_actions_in_the_path(
+    gateway, auth_header, method, path
+):
+    service, rest = path.split("/", 1)
+    answer = gateway.app.test_client().open(
+        f"/api/v1/{path}", method=method, headers=auth_header, json={"status": "accepted"}
+    )
+    assert answer.status_code == 200
+    assert gateway.session.calls[-1]["url"].endswith(f"/{service}/{rest}")
+
+
+@pytest.mark.parametrize(
+    "old", ["teams/7/validate", "players/me/friends/4/accept", "encounters/duels/8/decline"]
+)
+def test_the_old_action_paths_are_gone(gateway, auth_header, old):
+    assert gateway.app.test_client().post(f"/api/v1/{old}", headers=auth_header).status_code == 404
+    assert gateway.session.calls == []

@@ -403,7 +403,7 @@ players: profile, saved progress, the personal collection (monsters level up on 
 | route | `GET /players/me/friends` | GET /players/me/friends: Friends and friend requests of the player (US-26). |
 | route | `GET /internal/players/<player_id>/friends` | GET /internal/players/&lt;id>/friends: the accepted friends, read by the encounters service (owner token: a service cannot read anyone else's friends). |
 | route | `POST /players/me/friends` | POST /players/me/friends: Ask a player to be a friend (US-26). |
-| route | `POST /players/me/friends/<id:friendship_id>/accept` | POST /players/me/friends/&lt;id:friendship_id>/accept: Accept a friend request somebody sent to the player (US-26). |
+| route | `PATCH /players/me/friends/<id:friendship_id>` | PATCH /players/me/friends/&lt;id:friendship_id>: Accept a friend request somebody sent to the player (US-26). |
 | route | `DELETE /players/me/friends/<id:friendship_id>` | DELETE /players/me/friends/&lt;id:friendship_id>: Remove a friend, decline a request or cancel one the player sent (US-26). |
 
 #### `services/players/friend_list.py`
@@ -468,7 +468,7 @@ teams: create, modify and validate teams (US-14, US-15, US-16). Routes only: the
 | route | `GET /teams/<id:team_id>` | GET /teams/&lt;id:team_id>: One of the player's teams. |
 | route | `PUT /teams/<id:team_id>` | PUT /teams/&lt;id:team_id>: Rename a team and replace its members. |
 | route | `DELETE /teams/<id:team_id>` | DELETE /teams/&lt;id:team_id>: Delete a team. |
-| route | `POST /teams/<id:team_id>/validate` | POST /teams/&lt;id:team_id>/validate: Check a stored team against the game rules. |
+| route | `GET /teams/<id:team_id>/validation` | GET /teams/&lt;id:team_id>/validation: Check a stored team against the game rules. |
 | route | `GET /internal/teams/<id:team_id>` | GET /internal/teams/&lt;id> (encounters only): a team for an encounter (owner's token). |
 
 #### `services/teams/team_rules.py`
@@ -517,8 +517,7 @@ encounters: browse, start and read encounters (US-17..US-20), play them action b
 | route | `POST /encounters/duels` | POST /encounters/duels: Challenge a friend with one of the player's teams (US-27). |
 | route | `GET /encounters/duels` | GET /encounters/duels: Challenges the player sent and received (US-27). |
 | route | `GET /encounters/duels/<id:duel_id>` | GET /encounters/duels/&lt;id:duel_id>: A duel the player takes part in (US-27). |
-| route | `POST /encounters/duels/<id:duel_id>/accept` | POST /encounters/duels/&lt;id:duel_id>/accept: Fight a challenge with one of the player's teams (US-27). |
-| route | `POST /encounters/duels/<id:duel_id>/decline` | POST /encounters/duels/&lt;id:duel_id>/decline: Decline a challenge, or cancel one the player sent (US-27). |
+| route | `PATCH /encounters/duels/<id:duel_id>` | PATCH /encounters/duels/&lt;id:duel_id>: Fight a challenge with one of the player's teams, or decline it (US-27). |
 
 #### `services/encounters/battle_flow.py`
 
