@@ -1,6 +1,8 @@
 # Game rules
 
-The rules below are the ones the scaffold implements. Change them here first, then
+The functional requirements leave every gameplay rule to the group (catalogue, teams, encounters, rewards), so the
+rules below, levels and the 10% attack bonus per level included, are our own design choices, not requirements.
+They are the ones the code implements. Change them here first, then
 in the matching pure functions, then in the unit tests.
 
 ## Collection
