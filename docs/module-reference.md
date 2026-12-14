@@ -164,12 +164,12 @@ Single definition of how a monster is exposed by every service.
 
 #### `common/ase_common/rate_limiter.py`
 
-Sliding-window rate limiter (in memory, no dependency).
+Sliding-window rate limiter.
 
 | Kind | Name | What it does |
 | --- | --- | --- |
 | class | `RateLimiter` | Sliding-window counter per key, in memory and bounded. |
-| method | `RateLimiter.__init__(clock)` | Create an empty limiter. |
+| method | `RateLimiter.__init__(clock, shared)` | Create an empty limiter. |
 | method | `RateLimiter.check(key, limit, window)` | Record a hit. Return 0 if allowed, else the seconds until a slot frees up. |
 | method | `RateLimiter._sweep(now, window)` | Drop the keys with no recent hit; if still full, drop the oldest half. |
 
@@ -209,7 +209,7 @@ Outgoing-call resilience: circuit breaker, bounded retry and one guarded request
 | method | `CircuitBreaker.is_open()` | True while calls are being refused. |
 | function | `breaker_for(target)` | The one breaker of a target service (created on first use). |
 | function | `pooled_session()` | HTTPS session that verifies the project CA, keeps connections alive and retries. |
-| function | `guarded_request(session, target, method, url, timeout, **kwargs)` | One outgoing call: circuit breaker, timeouts and failure accounting in one place. |
+| function | `guarded_request(session, target, method, url, timeout, **kwargs)` | One outgoing call: circuit breaker, timeouts, failure accounting and a bounded retry. |
 
 #### `common/ase_common/revocation.py`
 
@@ -260,8 +260,24 @@ Service-to-service identity: short-lived Ed25519 tokens verified with the caller
 
 | Kind | Name | What it does |
 | --- | --- | --- |
-| function | `service_token(audience)` | Short-lived token proving which service is calling `audience`. |
+| function | `service_token(audience)` | Single-use token proving which service is calling `audience`. |
+| class | `ReplayGuard` | Remembers the service tokens already used until they expire (in memory, per process). |
+| method | `ReplayGuard.__init__(clock)` | Create an empty guard. |
+| method | `ReplayGuard.first_use(jti, expires_at)` | True the first time a token id is presented, False for every later presentation. |
 | function | `require_service(*allowed_callers)` | Accept only the listed services, proven by a signature checked against the caller's PUBLIC key. The init job only hands out the public keys of allowed callers, so an unlisted service fails even if the code were changed. |
+
+#### `common/ase_common/shared_store.py`
+
+The shared store (Redis over TLS with a password): state that every process must see.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| class | `SharedStore` | A thin, failure-tolerant client of the shared store. |
+| method | `SharedStore.__init__(client, clock)` | Wrap a Redis client. |
+| method | `SharedStore._guard(operation)` | Run `operation`; `UNAVAILABLE` when the store is known to be down or fails now. |
+| method | `SharedStore.rate_check(key, limit, window)` | Record a hit: 0.0 if allowed, else seconds to wait; None if the store did not answer. |
+| method | `SharedStore.first_use(jti, ttl)` | True the first time a token id is seen anywhere, False for a replay, None if unknown. |
+| function | `shared_store()` | The process's store, created on first use; None when `REDIS_HOST` is not set. |
 
 #### `common/ase_common/url_converters.py`
 
@@ -397,7 +413,8 @@ players: profile, saved progress, the personal collection (monsters level up on 
 | route | `GET /internal/starter-candidates` | GET /internal/starter-candidates (auth only): the monsters a new player may pick first. |
 | route | `GET /internal/players/<player_id>/monsters` | GET /internal/players/&lt;id>/monsters: a collection read by another service (owner token). |
 | route | `GET /players/me` | GET /players/me: Profile and progress of the signed-in player. |
-| route | `PATCH /players/me` | PATCH /players/me: Change the avatar and the faction. |
+| route | `PATCH /players/me` | PATCH /players/me: Change the display name, the avatar and the faction. |
+| route | `GET /internal/players/<player_id>/faction` | GET /internal/players/&lt;id>/faction: the faction of the player (owner token), for the reward draw. |
 | route | `GET /players/me/monsters` | GET /players/me/monsters: The monsters the player owns. |
 | route | `PATCH /players/me/monsters/<id:monster_id>` | PATCH /players/me/monsters/&lt;id:monster_id>: Give one of the player's monsters a nickname (US-13). |
 | route | `GET /players/me/friends` | GET /players/me/friends: Friends and friend requests of the player (US-26). |
@@ -436,6 +453,15 @@ How the players service shows a player and the collection: the profile with the 
 | --- | --- | --- |
 | function | `profile_view(db, player)` | The profile as every route returns it: identity, appearance and progress. |
 | function | `collection_of(db, player_id)` | Player monsters joined with the (cached) catalogue. |
+
+#### `services/players/profile_update.py`
+
+Validation of `PATCH /players/me`: the display name, the avatar and the faction.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `_printable(text)` | True when the text has no control character (newline, NUL, escape...). |
+| function | `profile_changes(body)` | Turn the request body into the columns to change. |
 
 ## monsters
 
@@ -584,6 +610,7 @@ What every way of fighting needs first: the player's team, the template with its
 | function | `load_team(call_service, token, player_id, team_id)` | The caller's team (read from the teams service with the caller's own token). Another player's team is a 404 like a missing one, so a team id does not tell whether it exists. |
 | function | `load_template(db, template_id)` | `(template, wild monster)` of an encounter template. |
 | function | `load_members(call_service, token, player_id, team)` | `(collection, members)`: the player's whole collection and the team's monsters in slot order. A team with a monster the player no longer owns is refused (422). |
+| function | `player_faction(call_service, token, player_id)` | The faction of the player, which tilts the reward draw. A reward must never fail because of it: when the players service cannot answer, the draw simply has no affinity. |
 
 #### `services/encounters/encounter_requests.py`
 
@@ -615,7 +642,7 @@ Encounter resolution rules (US-18, US-19).
 | function | `element_advantage(members, wild_element)` | Share of the team that is strong against the wild element (0.0 .. 1.0). |
 | function | `resolve(members, wild, difficulty, rng)` | Compare team power against a difficulty-scaled threshold. |
 | function | `reward_info(outcome, captured, reward, unowned, chance)` | Why the player did or did not get a monster, for the result the player reads. |
-| function | `pick_reward(catalogue, rng, chance)` | Rarity-weighted reward, granted with probability `chance`. |
+| function | `pick_reward(catalogue, rng, chance, faction)` | Rarity-weighted reward, granted with probability `chance`. |
 
 ## history
 
@@ -866,6 +893,15 @@ Gateway fuzzer: about a thousand mutated requests (types, sizes, characters, met
 | --- | --- | --- |
 | function | `judge(r, label)` | Check one answer: no 5xx, JSON error shape, no internal detail. |
 
+#### `tools/pentest/mtls_probe.py`
+
+Checks mutual TLS between internal services; run it inside the gateway container.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `handshake(host, port, with_cert)` | Return True when the TLS handshake and a first read succeed. |
+| function | `main()` | Probe every internal service and exit non-zero on the first wrong answer. |
+
 #### `tools/pentest/policy_loader.py`
 
 Loads the access policy without importing Flask-side modules' side effects.
@@ -950,6 +986,24 @@ The encounter history panel: newest first, 5 or 10 per page, pages back and fort
 | function | `setHistoryLimit(limit)` | Show 5 or 10 encounters per page, starting again from the newest. |
 | function | `toggleHistoryDetail(entry, row, button)` | Open the full record of a past encounter under its row (fetched once), or hide it again. |
 
+#### `frontend/monster_names.js`
+
+Giving a monster of the collection a nickname (US-13): 1 to 30 characters, or none to go back to its name.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `nicknameEditor(entry)` | The "nickname" strip at the foot of a monster plate: a button that opens a small form. |
+
+#### `frontend/profile_edit.js`
+
+The profile screen (US-04, US-08): display name, avatar and faction of the player.
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `drawProfileForm()` | Fill the form with what the server knows about the player. |
+| function | `profileProblem(name, avatar)` | What is wrong with the form, as a sentence for the player (empty when it is fine). |
+| function | `saveProfile()` | Send the form: an empty name or faction clears it, an empty avatar is left as it is. |
+
 #### `frontend/select.js`
 
 Drop-down menus. Every &lt;select> of the page stays in the DOM as the source of truth (its value,
@@ -977,6 +1031,27 @@ How long the login lasts and how long the server asks the player to wait.
 | function | `startCooldown(seconds, reason = "Too many requests in a short time.")` | The server said "wait `seconds`" (429 or 503 with Retry-After): count it down in a banner. |
 | function | `loginRenewalDue(path)` | True when a request to `path` should wait for a renewal of the login first (under five minutes left). |
 | function | `renewLoginIfDue(force = false)` | Swap the token for a new one (`POST /auth/refresh`) so an active player is never signed out; always with `force`. Requests that arrive during a renewal wait for the same one. A failure is left to the request that follows, which shows the usual "session ended" message if the login is really over. |
+
+#### `frontend/social.js`
+
+The friends screen: friend requests (US-26) and duels between friends (US-27).
+
+| Kind | Name | What it does |
+| --- | --- | --- |
+| function | `actionButton(label, action, primary = false)` | A button that runs `action` when clicked. |
+| function | `duelTeamId()` | The team chosen for a duel (the same team list as Play, kept in step by drawTeams). |
+| function | `loadSocial()` | Fetch the friends and the duels, and draw both. |
+| function | `drawDuelTeams()` | The team choice of the duels, kept while the list is redrawn. |
+| function | `socialRow(title, detail, ...buttons)` | One line of a list: a main text, what it means and the buttons. |
+| function | `drawFriends()` | Friend requests received, friends and requests sent. |
+| function | `addFriend()` | Ask a player, by username, to be a friend. |
+| function | `answerFriend(entry)` | Accept a request somebody sent. |
+| function | `removeFriend(entry, message)` | Decline a request, cancel one, or remove a friend. |
+| function | `confirmRemove(entry)` | Removing a friend asks once more, on the same button. |
+| function | `challenge(entry)` | Challenge a friend with the team chosen above. |
+| function | `answerDuel(duel, accept)` | Fight a challenge with the chosen team, or decline it (or cancel one the player sent). |
+| function | `duelRow(duel)` | One line about a duel, from the point of view of the player. |
+| function | `drawDuels()` | The duels of the player, newest first. |
 
 #### `frontend/views.js`
 

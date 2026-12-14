@@ -294,8 +294,8 @@ STORIES = [
             "Given an empty or too long avatar, or an empty body, When I update my profile, Then I get 400. The username itself is immutable by design (it is the login identifier).",
         ],
         "US-01",
-        "players: PATCH /players/me",
-        "Postman players 'profile - *'",
+        "players: PATCH /players/me; frontend: Profile tab (profile_edit.js)",
+        "Postman players 'profile - *'; unit test_faction; Node test frontend_social (profile form)",
         "Done",
     ),
     (
@@ -306,7 +306,7 @@ STORIES = [
             "Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile, and monsters of that element are twice as likely among my encounter rewards."
         ],
         "US-04",
-        "players: PATCH /players/me (faction field)",
+        "players: PATCH /players/me (faction field); encounters: pick_reward (affinity); frontend: Profile tab (profile_edit.js)",
         "Postman players 'profile - update avatar and faction'",
         "Done",
     ),
@@ -334,8 +334,8 @@ STORIES = [
             "Given a monster's XP, When it reaches the next 100, Then its level rises by itself (derived by the database); no request can set an XP or a level, and parallel encounters never lose an XP.",
         ],
         "US-05",
-        "players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team",
-        "Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live",
+        "players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team; frontend: nickname button and XP bar on every monster of My monsters (monster_names.js)",
+        "Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live; Node test frontend_social (nickname)",
         "Done",
     ),
     (
@@ -377,8 +377,8 @@ STORIES = [
             "Given a relationship that does not involve me, When I read, accept or remove it, Then I get 404; asking twice, asking myself or exceeding 50 relationships is refused.",
         ],
         "US-02",
-        "players: /players/me/friends*; db-manager: friend_operations.py; players table friendships",
-        "Postman players 'friends - *'; unit test_friends_service; live test_friends_live",
+        "players: /players/me/friends*; db-manager: friend_operations.py; players table friendships; frontend: Friends tab (social.js)",
+        "Postman players 'friends - *'; unit test_friends_service; live test_friends_live; Node test frontend_social (friend requests)",
         "Done",
     ),
     (
@@ -391,8 +391,8 @@ STORIES = [
             "Given a pending challenge, When either player declines or cancels it, Then it is closed; a settled duel gives 409 and a stranger gets 404.",
         ],
         "US-26",
-        "encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py",
-        "Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live",
+        "encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py; frontend: Friends tab, Duels panel (social.js)",
+        "Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live; Node test frontend_social (duels)",
         "Done",
     ),
 ]

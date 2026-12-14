@@ -502,7 +502,7 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
 | --- | --- | --- |
 | Avviare tutto | `docker compose up` | tredici contenitori "healthy" in esecuzione; `init` termina da solo |
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
-| Test unitari | `python -m pytest -q` | 891 passati, 105 saltati (servono lo stack) |
+| Test unitari | `python -m pytest -q` | 1057 passati, 155 saltati (servono lo stack) |
 | Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 996 passati |
 | Test del frontend | `node --test tests/frontend/*.test.cjs` | 29 passati |
 | Test di componente e integrazione | `newman run ...` (vedi README) | 0 asserzioni fallite |

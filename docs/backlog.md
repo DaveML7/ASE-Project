@@ -289,8 +289,8 @@ integration and acceptance collections, concurrency test).
 - Given an empty or too long avatar, or an empty body, When I update my profile, Then I get 400. The username itself is immutable by design (it is the login identifier).
 
 - **Dependencies:** US-01
-- **Implemented by:** players: PATCH /players/me
-- **Verified by:** Postman players 'profile - *'
+- **Implemented by:** players: PATCH /players/me; frontend: Profile tab (profile_edit.js)
+- **Verified by:** Postman players 'profile - *'; unit test_faction; Node test frontend_social (profile form)
 
 ### US-08 - Choose a faction or equivalent starting affiliation
 
@@ -299,7 +299,7 @@ integration and acceptance collections, concurrency test).
 - Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile, and monsters of that element are twice as likely among my encounter rewards.
 
 - **Dependencies:** US-04
-- **Implemented by:** players: PATCH /players/me (faction field)
+- **Implemented by:** players: PATCH /players/me (faction field); encounters: pick_reward (affinity); frontend: Profile tab (profile_edit.js)
 - **Verified by:** Postman players 'profile - update avatar and faction'
 
 ### US-07 - Choose my first monster
@@ -323,8 +323,8 @@ integration and acceptance collections, concurrency test).
 - Given a monster's XP, When it reaches the next 100, Then its level rises by itself (derived by the database); no request can set an XP or a level, and parallel encounters never lose an XP.
 
 - **Dependencies:** US-05
-- **Implemented by:** players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team
-- **Verified by:** Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live
+- **Implemented by:** players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team; frontend: nickname button and XP bar on every monster of My monsters (monster_names.js)
+- **Verified by:** Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live; Node test frontend_social (nickname)
 
 ### US-21 - Leave or escape an encounter
 
@@ -360,8 +360,8 @@ integration and acceptance collections, concurrency test).
 - Given a relationship that does not involve me, When I read, accept or remove it, Then I get 404; asking twice, asking myself or exceeding 50 relationships is refused.
 
 - **Dependencies:** US-02
-- **Implemented by:** players: /players/me/friends*; db-manager: friend_operations.py; players table friendships
-- **Verified by:** Postman players 'friends - *'; unit test_friends_service; live test_friends_live
+- **Implemented by:** players: /players/me/friends*; db-manager: friend_operations.py; players table friendships; frontend: Friends tab (social.js)
+- **Verified by:** Postman players 'friends - *'; unit test_friends_service; live test_friends_live; Node test frontend_social (friend requests)
 
 ### US-27 - Challenge a friend
 
@@ -372,8 +372,8 @@ integration and acceptance collections, concurrency test).
 - Given a pending challenge, When either player declines or cancels it, Then it is closed; a settled duel gives 409 and a stranger gets 404.
 
 - **Dependencies:** US-26
-- **Implemented by:** encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py
-- **Verified by:** Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live
+- **Implemented by:** encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py; frontend: Friends tab, Duels panel (social.js)
+- **Verified by:** Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live; Node test frontend_social (duels)
 
 ## Optional stories not implemented
 

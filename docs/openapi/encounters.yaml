@@ -546,7 +546,7 @@ components:
           type: array
           description: The latest events of the fight, one object per action.
           items:
-            type: object
+            $ref: '#/components/schemas/BattleLogEntry'
         encounter_id:
           type: integer
           nullable: true
@@ -566,6 +566,56 @@ components:
           - attack
           - capture
           - flee
+    BattleLogEntry:
+      type: object
+      description: 'One action of a battle, as the frontend shows it. `damage` appears with `attack`,
+        `chance` with
+
+        `capture`, `success` with `capture` and `flee`; `wild_strike` appears unless the action ended
+        the battle.
+
+        '
+      required:
+      - turn
+      - action
+      properties:
+        turn:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+          enum:
+          - attack
+          - capture
+          - flee
+        damage:
+          type: integer
+          minimum: 0
+          description: Hit points taken from the wild monster (attack only).
+        chance:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The chance of the capture that was tried (capture only).
+        success:
+          type: boolean
+          description: Whether the capture or the flight worked.
+        wild_strike:
+          type: object
+          description: The counter-attack of the wild monster.
+          required:
+          - target
+          - damage
+          - fainted
+          properties:
+            target:
+              type: string
+              description: Name of the monster that was hit.
+            damage:
+              type: integer
+              minimum: 0
+            fainted:
+              type: boolean
     BattleMember:
       type: object
       required:
