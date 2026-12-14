@@ -291,5 +291,5 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
 * The db-manager runs as two replicas; the shared Redis is a single container, but both users of it fall back to local memory if it is down.
 * A revoked token is refused everywhere within 1 second (at once in the gateway and in auth).
 * A compromised service can still do what its own database role allows.
-* The test stack runs with mutual TLS off (see docs/security.md); the normal stack enforces it.
+* The component-test stack runs with mutual TLS off; the CI job `mtls` runs the gateway suites on the shipped stack, which enforces it (see docs/security.md).
 * The final report is `docs/Monster_Tamers_Final_Report.pdf`; the group completes the member table and the Docker Scout screenshot.

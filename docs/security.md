@@ -122,9 +122,10 @@ encounters) and by the unit tests of the encounters service.
   the shared store, so a replay is caught across processes.
 * Internal services use mutual TLS: certificates carry the clientAuth usage, every internal service
   requires a client certificate signed by the CA (`REQUIRE_CLIENT_CERT=1`) and every caller presents its own.
-  `docker-compose.test.yml` switches the requirement off, because Newman, Bruno and the live tests reach the
-  published service ports without a certificate: mTLS is therefore checked by unit tests and by a manual
-  probe on the normal stack, not by the CI suites.
+  `docker-compose.test.yml` switches the requirement off, because the component tests reach the
+  published service ports without a certificate. The CI job `mtls` starts the shipped Compose file instead,
+  probes every service (`tools/pentest/mtls_probe.py`: no certificate refused, the gateway certificate accepted)
+  and runs the integration collections, the acceptance collection and the gateway-only live tests on it.
 * Rate-limit counters and used service-token ids live in a Redis container (TLS, password, no persistence,
   not published). If Redis is down the components fall back to local memory and log a warning; the counters
   survive a gateway restart, so restart Redis too when you reset them.

@@ -25,7 +25,7 @@ as the cursor for older rows. Details use the stored snapshot, not the live team
   service-token ids; every component falls back to local memory if it is unreachable.
 * The db-manager runs as two replicas behind one DNS name; a live test stops one of them.
 * Internal services require a client certificate (`REQUIRE_CLIENT_CERT=1`) and present their own; the test
-  override turns the requirement off for the published test ports.
+  override turns the requirement off for the published test ports, and the CI job `mtls` checks it on the shipped stack.
 
 ## Persistence: one PostgreSQL server per data owner, plus a db-manager
 

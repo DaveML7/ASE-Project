@@ -74,3 +74,20 @@ def test_the_db_manager_runs_two_replicas_and_redis_is_not_published():
     assert compose["db-manager"]["deploy"]["replicas"] == 2
     assert "ports" not in compose["redis"]
     assert compose["redis"]["user"] == "redis" and compose["redis"]["read_only"] is True
+
+
+def test_ci_runs_the_gateway_suites_on_the_stack_with_mutual_tls_enforced():
+    """The CI has a job that starts the shipped Compose file and probes the client-certificate rule."""
+    import pathlib
+
+    import yaml
+
+    root = pathlib.Path(__file__).resolve().parents[3]
+    ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
+    steps = " ".join(str(s) for s in ci["jobs"]["mtls"]["steps"])
+    assert "docker compose up -d --build --wait" in steps
+    assert "docker-compose.test.yml" not in steps
+    assert "mtls_probe.py" in steps
+    assert (root / "docs/github-actions/ci.yml").read_text() == (
+        root / ".github/workflows/ci.yml"
+    ).read_text()

@@ -9,16 +9,19 @@ docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --
 locust -f tests/locust/locustfile.py --host https://localhost:8443 --headless -u 50 -r 10 -t 40s
 ```
 
-## Measured results (single 4-core machine, all containers on it, production rate limits)
+## Measured results (single 4-core machine, all containers on it)
+
+The 100-user row was measured on the final stack (Redis, two db-manager replicas, mutual TLS, single-use service
+tokens) with the gateway's per-IP limits raised, because all users share one address; the 10 and 50 rows are older.
 
 | Users | Requests | Failures | Median | p95 | p99 | Requests/s |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 10 | 226 | 0 | 17 ms | 45 ms | 990 ms | 5.8 |
 | 50 | 1077 | 0 | 16 ms | 110 ms | 800 ms | 27.6 |
-| 100 | 2001 | 0 | 18 ms | 220 ms | 740 ms | 51.2 |
+| 100 | 2547 | 0 | 16 ms | 220 ms | 850 ms | 56.6 |
 
-Per route at 100 users: reads 7-19 ms median, `POST /encounters` 35 ms median (70 ms p95), `POST /teams`
-29 ms. The long tail is registration only: scrypt is slow and memory-hard on purpose, and hashes
+Per route at 100 users: reads 5-15 ms median, `POST /encounters` 40 ms median (72 ms p95), `POST /teams`
+24 ms. The long tail is registration only: scrypt is slow and memory-hard on purpose, and hashes
 take turns (see below). Peak memory under load: auth 111 MiB, every other container below 95 MiB
 (limit 256 MiB).
 

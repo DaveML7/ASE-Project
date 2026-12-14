@@ -124,3 +124,59 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose -f docker-compose.yml -f docker-compose.test.yml down -v
+
+  mtls:
+    name: Production-mode stack with mutual TLS enforced (only the gateway is published)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # Same stack as shipped; only the gateway's per-IP limits are raised, because the whole suite runs from one address.
+      - name: Start the backend exactly as shipped (every internal service requires a client certificate)
+        env:
+          RATE_LIMIT_REGISTER_PER_IP: "100000"
+          RATE_LIMIT_LOGIN_PER_IP: "100000"
+          RATE_LIMIT_ENCOUNTERS_PER_PLAYER: "100000"
+          RATE_LIMIT_REQUESTS_PER_PLAYER: "100000"
+          RATE_LIMIT_PUBLIC_PER_IP: "100000"
+        run: docker compose up -d --build --wait
+      - name: Install test tools
+        run: |
+          npm install --global newman@6.2.1
+          pip install -r requirements-dev.txt
+      - name: Mutual TLS probe (no certificate refused, gateway certificate accepted)
+        run: docker compose exec -T gateway python - < tools/pentest/mtls_probe.py
+      - name: Integration and acceptance tests through the gateway
+        run: |
+          for c in auth monsters; do
+            newman run docs/postman/$c.postman_collection.json \
+              -e docs/postman/integration.postman_environment.json --insecure
+          done
+          for c in players teams history; do
+            newman run docs/postman/$c.postman_collection.json \
+              -e docs/postman/integration.postman_environment.json --insecure \
+              --folder Setup --folder "Public API"
+          done
+          newman run docs/postman/encounters.postman_collection.json \
+            -e docs/postman/integration.postman_environment.json --insecure \
+            --folder Setup --folder "Public API" \
+            --folder "Interactive battles" --folder "Friendly duels"
+          newman run docs/postman/acceptance.postman_collection.json \
+            -e docs/postman/integration.postman_environment.json --insecure
+      - name: Live tests that only use the gateway
+        run: |
+          GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q \
+            tests/integration/test_account_isolation_live.py tests/integration/test_battles_and_duels_live.py \
+            tests/integration/test_friends_live.py tests/integration/test_gateway_attack_regressions_live.py \
+            tests/integration/test_monster_progress_live.py tests/integration/test_token_refresh_live.py
+      - name: Collect logs
+        if: always()
+        run: docker compose logs --tail 150
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
