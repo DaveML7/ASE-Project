@@ -14,6 +14,7 @@ def profile_view(db, player: dict) -> dict:
     return {
         "player_id": player["id"],
         "username": player["username"],
+        "display_name": player["display_name"],
         "avatar": player["avatar"],
         "faction": player["faction"],
         "level": player["level"],

@@ -204,6 +204,7 @@ components:
           - nature
           - air
           - earth
+          - null
           description: Fire beats nature, nature beats water, water beats fire, air beats earth and earth
             beats air.
         hp:

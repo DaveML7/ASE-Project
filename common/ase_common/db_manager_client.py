@@ -33,7 +33,7 @@ class DB:
             "db-manager",
             method,
             f"{self.base}{path}",
-            headers={SERVICE_HEADER: service_token("db-manager")},
+            headers=lambda: {SERVICE_HEADER: service_token("db-manager")},
             **kwargs,
         )
         if response.status_code == 404 and allow_404:

@@ -23,7 +23,7 @@ from ase_common import (
     peer_session,
     shared_revocations,
 )
-from flask import request
+from flask import redirect, request
 from responses import METHODS, add_cors_headers, rebuild_answer, too_many
 from route_table import allowed_methods, is_public, match
 from throttling import Throttle
@@ -69,6 +69,12 @@ def proxy(service: str, path: str):
     """Forward a documented route: authenticate, rate-limit, call the owning service."""
     if request.method == "OPTIONS":
         return "", 204, {"Access-Control-Max-Age": "600"}  # let the browser reuse the preflight
+
+    if request.path.endswith("/"):  # one canonical spelling: no trailing slash (Lab 3)
+        target = request.path.rstrip("/") + (
+            f"?{request.query_string.decode()}" if request.query_string else ""
+        )
+        return redirect(target, 301 if request.method in {"GET", "HEAD"} else 308)
 
     found, allowed = match(service, request.method, path)
     if not found:

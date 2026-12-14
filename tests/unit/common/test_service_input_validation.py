@@ -94,6 +94,7 @@ class PlayersDb:
         return {
             "id": row_id,
             "username": "ash",
+            "display_name": values.get("display_name"),
             "avatar": values.get("avatar", "x"),
             "faction": values.get("faction"),
             "level": 1,
@@ -128,6 +129,14 @@ def test_players_rejects_bodies_that_are_not_objects(players, body):
         {"faction": ["f"]},
         {"faction": 5},
         {"faction": "f" * 41},
+        {"faction": "Embers"},
+        {"faction": "  "},
+        {"faction": ""},
+        {"display_name": ["n"]},
+        {"display_name": 5},
+        {"display_name": "  "},
+        {"display_name": "n" * 31},
+        {"display_name": "two\nlines"},
         {},
     ],
 )
@@ -145,11 +154,22 @@ def test_a_null_faction_clears_it_instead_of_storing_the_text_none(players):
     assert response.json["faction"] is None
 
 
-def test_values_are_trimmed_and_blank_faction_is_cleared(players):
-    players.app.test_client().patch(
-        "/players/me", json={"avatar": "  wizard ", "faction": "   "}, headers=auth_header()
+def test_values_are_trimmed_and_a_faction_is_one_of_the_elements(players):
+    response = players.app.test_client().patch(
+        "/players/me",
+        json={"avatar": "  wizard ", "display_name": "  Ash ", "faction": "earth"},
+        headers=auth_header(),
     )
-    assert players.db.updated == {"avatar": "wizard", "faction": None}
+    assert response.status_code == 200
+    assert players.db.updated == {"avatar": "wizard", "display_name": "Ash", "faction": "earth"}
+    assert response.json["display_name"] == "Ash"
+
+
+def test_a_null_display_name_clears_it(players):
+    response = players.app.test_client().patch(
+        "/players/me", json={"display_name": None}, headers=auth_header()
+    )
+    assert response.status_code == 200 and players.db.updated == {"display_name": None}
 
 
 # ----------------------------------------------------------------- teams, encounters, history

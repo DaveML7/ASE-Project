@@ -23,6 +23,7 @@ from player_views import (  # noqa: F401 - XP_PER_LEVEL is read by tests
     collection_of,
     profile_view,
 )
+from profile_update import profile_changes
 
 app = create_app("players")
 db = DB()
@@ -86,34 +87,37 @@ def profile():
 @require_jwt
 @with_json_body
 def update_profile(body):
-    """PATCH /players/me: Change the avatar and the faction.
+    """PATCH /players/me: Change the display name, the avatar and the faction.
 
-    Only `avatar` and `faction` can be changed; any other field is ignored. A `faction` of
-    `null` clears it. Level and experience are changed only by encounters.
+    Only those three can be changed (the username is the login and stays fixed); any other field is
+    ignored. `display_name` and `faction` accept `null` to clear them. The faction is one of the five
+    elements and makes monsters of that element likelier as the reward of a win. Level and experience
+    are changed only by encounters.
 
-    :param body: JSON object; optional: avatar, faction
+    :param body: JSON object; optional: display_name, avatar, faction
     :return: 200 OK: The updated profile.
         404 Not Found: The resource does not exist or belongs to another player (the two
             cases are indistinguishable on purpose).
         400, 401 (the usual JSON error: bad input, no token, rate limit)
     """
-    changes = {}
-    if "avatar" in body:
-        avatar = body["avatar"]
-        if not isinstance(avatar, str) or not 1 <= len(avatar.strip()) <= 40:
-            return error(400, "avatar must be a string of 1-40 characters")
-        changes["avatar"] = avatar.strip()
-    if "faction" in body:
-        faction = body["faction"]  # null clears it
-        if faction is not None and (not isinstance(faction, str) or len(faction.strip()) > 40):
-            return error(400, "faction must be null or a string of at most 40 characters")
-        changes["faction"] = (faction or "").strip() or None
-    if not changes:
-        return error(400, "nothing to update")
+    changes, problem = profile_changes(body)
+    if problem:
+        return error(400, problem)
     player = db.update("players", g.player_id, changes)
     if player is None:
         return error(404, "player profile not found")
     return jsonify(profile_view(db, player))
+
+
+@app.get("/internal/players/<player_id>/faction")
+@require_service("encounters")
+@require_jwt
+def internal_faction(player_id: str):
+    """GET /internal/players/<id>/faction: the faction of the player (owner token), for the reward draw."""
+    if g.player_id != player_id:
+        return error(403, "the token does not belong to that player")
+    player = db.get("players", player_id)
+    return jsonify(faction=player["faction"] if player else None)
 
 
 @app.get("/players/me/monsters")
@@ -244,18 +248,24 @@ def add_friend(body):
     return created({"friendship_id": row["id"], "status": "outgoing"}, "/players/me/friends")
 
 
-@app.post("/players/me/friends/<id:friendship_id>/accept")
+@app.patch("/players/me/friends/<id:friendship_id>")
 @require_jwt
-def accept_friend(friendship_id: int):
-    """POST /players/me/friends/<id:friendship_id>/accept: Accept a friend request somebody sent to the player (US-26).
+@with_json_body
+def answer_friend_request(body, friendship_id: int):
+    """PATCH /players/me/friends/<id:friendship_id>: Accept a friend request somebody sent to the player (US-26).
+
+    The only change a client can ask for is `{"status": "accepted"}`; declining is `DELETE`.
 
     :param friendship_id: path parameter, Id of a friendship or friend request of the player.
+    :param body: JSON object; required: status ("accepted")
     :return: 200 OK: You are friends now.
         404 Not Found: The resource does not exist or belongs to another player (the two
             cases are indistinguishable on purpose).
         409 Conflict: The request is valid but the current state of the resource refuses it.
-        401 (the usual JSON error: bad input, no token, rate limit)
+        400, 401 (the usual JSON error: bad input, no token, rate limit)
     """
+    if body.get("status") != "accepted" or set(body) != {"status"}:
+        return error(400, 'the only change allowed is {"status": "accepted"}')
     row = db.get("friendships", friendship_id)
     if row is None or not involves(row, g.player_id):
         return error(404, "friend request not found")

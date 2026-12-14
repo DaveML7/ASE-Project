@@ -160,10 +160,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /teams/{team_id}/validate:
+  /teams/{team_id}/validation:
     parameters:
     - $ref: '#/components/parameters/TeamId'
-    post:
+    get:
       tags:
       - Teams
       operationId: validateTeam

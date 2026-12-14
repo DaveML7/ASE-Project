@@ -85,3 +85,17 @@ def load_members(call_service, token: str, player_id: str, team: dict):
             error(422, "team has no usable monsters or contains monsters you do not own"),
         )
     return collection, [by_player_monster[member_id] for member_id in team["member_ids"]], None
+
+
+def player_faction(call_service, token: str, player_id: str) -> str | None:
+    """The faction of the player, which tilts the reward draw. A reward must never fail because
+    of it: when the players service cannot answer, the draw simply has no affinity."""
+    try:
+        response = call_service(
+            "players", "GET", f"/internal/players/{player_id}/faction", user_token=token
+        )
+        body = response.json() if response.status_code == 200 else None
+    except Exception:  # noqa: BLE001 - a bonus, never a reason to refuse the result
+        return None
+    faction = body.get("faction") if isinstance(body, dict) else None
+    return faction if isinstance(faction, str) else None

@@ -175,7 +175,7 @@ def test_other_players_cannot_read_change_validate_or_delete_a_team(teams):
         client.put(f"/teams/{team_id}", json={"member_ids": [1]}, headers=mallory).status_code
         == 404
     )
-    assert client.post(f"/teams/{team_id}/validate", headers=mallory).status_code == 404
+    assert client.get(f"/teams/{team_id}/validation", headers=mallory).status_code == 404
     assert client.delete(f"/teams/{team_id}", headers=mallory).status_code == 404
     assert client.get("/teams", headers=mallory).json == []
 
@@ -183,7 +183,7 @@ def test_other_players_cannot_read_change_validate_or_delete_a_team(teams):
 def test_validate_reports_a_valid_team(teams):
     client = teams.app.test_client()
     team_id = create(client).json["id"]
-    body = client.post(f"/teams/{team_id}/validate", headers=headers(ALICE)).json
+    body = client.get(f"/teams/{team_id}/validation", headers=headers(ALICE)).json
     assert body["valid"] is True and body["violations"] == []
 
 
@@ -221,3 +221,9 @@ def test_the_sql_trigger_and_the_service_agree_on_the_team_limit():
 
     init = (pathlib.Path(__file__).parents[3] / "db" / "schema" / "teams.sql").read_text()
     assert re.search(rf"count\(\*\) FROM teams_data\.teams.*>= {TEAMS_PER_PLAYER} THEN", init)
+
+
+def test_the_validation_is_a_read_not_a_post(teams):
+    client = teams.app.test_client()
+    team_id = create(client).json["id"]
+    assert client.post(f"/teams/{team_id}/validation", headers=headers(ALICE)).status_code == 405

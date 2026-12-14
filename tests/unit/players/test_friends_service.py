@@ -11,6 +11,9 @@ SERVICE = pathlib.Path(__file__).parents[3] / "services" / "players" / "app.py"
 ALICE, BOB, CARL = (f"{c * 8}-0000-0000-0000-000000000001" for c in "abc")
 
 
+ACCEPT = {"status": "accepted"}
+
+
 def row(friendship_id, requester, addressee, status="pending", me=ALICE):
     """A friendship as the db-manager lists it for `me`."""
     mine = requester == me
@@ -135,17 +138,21 @@ def test_only_the_addressee_of_a_pending_request_can_accept(players):
         "status": "pending",
     }
     assert (
-        players.client.post("/players/me/friends/4/accept", headers=header(ALICE)).status_code
+        players.client.patch(
+            "/players/me/friends/4", json=ACCEPT, headers=header(ALICE)
+        ).status_code
         == 409
     )
     assert (
-        players.client.post("/players/me/friends/4/accept", headers=header(CARL)).status_code == 404
+        players.client.patch("/players/me/friends/4", json=ACCEPT, headers=header(CARL)).status_code
+        == 404
     )
-    ok = players.client.post("/players/me/friends/4/accept", headers=header(BOB))
+    ok = players.client.patch("/players/me/friends/4", json=ACCEPT, headers=header(BOB))
     assert ok.status_code == 200 and ok.json["status"] == "friend"
     players.db_mock.get.return_value["status"] = "accepted"
     assert (
-        players.client.post("/players/me/friends/4/accept", headers=header(BOB)).status_code == 409
+        players.client.patch("/players/me/friends/4", json=ACCEPT, headers=header(BOB)).status_code
+        == 409
     )
 
 
@@ -164,7 +171,7 @@ def test_both_sides_can_remove_but_a_stranger_cannot(players):
 
 
 def test_every_friend_route_needs_a_token(players):
-    for method, path in (("get", ""), ("post", ""), ("post", "/4/accept"), ("delete", "/4")):
+    for method, path in (("get", ""), ("post", ""), ("patch", "/4"), ("delete", "/4")):
         assert getattr(players.client, method)(f"/players/me/friends{path}").status_code == 401
 
 
@@ -177,3 +184,16 @@ def test_the_internal_list_is_for_the_owner_and_shows_accepted_friends_only(play
         players.client.get(f"/internal/players/{ALICE}/friends", headers=header()).status_code
         == 403
     )
+
+
+def test_the_only_change_a_client_can_ask_for_is_accepted(players):
+    players.db_mock.get.return_value = {
+        "id": 4,
+        "requester_id": ALICE,
+        "addressee_id": BOB,
+        "status": "pending",
+    }
+    for bad in ({}, {"status": "blocked"}, {"status": "accepted", "extra": 1}, {"status": 1}):
+        answer = players.client.patch("/players/me/friends/4", json=bad, headers=header(BOB))
+        assert answer.status_code == 400, bad
+    players.db_mock.update.assert_not_called()

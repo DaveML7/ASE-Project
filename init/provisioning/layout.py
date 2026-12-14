@@ -19,12 +19,18 @@ DOMAIN_SERVICES = ["auth", "players", "monsters", "teams", "encounters", "histor
 # Every service that owns data has its own PostgreSQL server, `db-<service>`.
 DB_OWNERS = ["auth", "players", "monsters", "teams", "encounters"]
 DB_SERVERS = [f"db-{owner}" for owner in DB_OWNERS]
-TLS_SERVICES = ["gateway", *DOMAIN_SERVICES, "db-manager", *DB_SERVERS]
+# The shared store (Redis) keeps what must be seen by every process: rate-limit counters and the
+# service tokens already used. Every component that checks one of them gets its password.
+SHARED_STORE_CLIENTS = ["gateway", *DOMAIN_SERVICES, "db-manager"]
+TLS_SERVICES = ["gateway", *DOMAIN_SERVICES, "db-manager", *DB_SERVERS, "redis"]
 
 # master secret name -> {service: file name in that service's directory} (least privilege):
 # every server has its own administrator password and its own application password, which only
 # that server and the db-manager receive.
-SECRET_AUDIENCE = {"data_encryption_key": {"db-manager": "data_encryption_key"}}
+SECRET_AUDIENCE = {
+    "data_encryption_key": {"db-manager": "data_encryption_key"},
+    "redis_password": {service: "redis_password" for service in ["redis", *SHARED_STORE_CLIENTS]},
+}
 for _owner in DB_OWNERS:
     SECRET_AUDIENCE[f"postgres_password_{_owner}"] = {f"db-{_owner}": "postgres_password"}
     SECRET_AUDIENCE[f"db_app_password_{_owner}"] = {

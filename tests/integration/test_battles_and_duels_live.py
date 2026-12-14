@@ -11,6 +11,7 @@ from database_access import scalar
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 GATEWAY = os.getenv("GATEWAY_URL", "").rstrip("/")
+DECLINE = {"status": "declined"}
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(not GATEWAY, reason="stack not running"),
@@ -67,8 +68,10 @@ def act(http, player, battle_id, action):
 def befriend(http, a, b):
     sent = http.post(f"{GATEWAY}/players/me/friends", headers=a["h"], json={"username": b["name"]})
     assert sent.status_code == 201
-    accepted = http.post(
-        f"{GATEWAY}/players/me/friends/{sent.json()['friendship_id']}/accept", headers=b["h"]
+    accepted = http.patch(
+        f"{GATEWAY}/players/me/friends/{sent.json()['friendship_id']}",
+        headers=b["h"],
+        json={"status": "accepted"},
     )
     assert accepted.status_code == 200
 
@@ -187,17 +190,32 @@ def test_a_duel_between_friends_gives_no_experience_and_hides_the_first_team(htt
     )
     assert again.status_code == 409
 
-    accept = f"{GATEWAY}/encounters/duels/{duel['id']}/accept"
-    assert http.post(accept, headers=a["h"], json={"team_id": a["team"]}).status_code == 403
+    accept = f"{GATEWAY}/encounters/duels/{duel['id']}"
+    assert (
+        http.patch(
+            accept, headers=a["h"], json={"status": "accepted", "team_id": a["team"]}
+        ).status_code
+        == 403
+    )
     # another player's team is "not found", like a missing one
-    assert http.post(accept, headers=b["h"], json={"team_id": a["team"]}).status_code == 404
-    fought = http.post(accept, headers=b["h"], json={"team_id": b["team"]})
+    assert (
+        http.patch(
+            accept, headers=b["h"], json={"status": "accepted", "team_id": a["team"]}
+        ).status_code
+        == 404
+    )
+    fought = http.patch(accept, headers=b["h"], json={"status": "accepted", "team_id": b["team"]})
     assert fought.status_code == 200, fought.text
     assert fought.json()["status"] == "resolved" and fought.json()["winner"] in {"you", "opponent"}
     from_a = http.get(f"{GATEWAY}/encounters/duels/{duel['id']}", headers=a["h"]).json()
     assert {from_a["winner"], fought.json()["winner"]} == {"you", "opponent"}
     assert from_a["details"]["teams"]["challenger"]
-    assert http.post(accept, headers=b["h"], json={"team_id": b["team"]}).status_code == 409
+    assert (
+        http.patch(
+            accept, headers=b["h"], json={"status": "accepted", "team_id": b["team"]}
+        ).status_code
+        == 409
+    )
     assert me(http, a)["xp"] == 0 and me(http, b)["xp"] == 0
 
 
@@ -217,10 +235,10 @@ def test_only_friends_can_be_challenged_and_strangers_see_nothing(http):
     ).json()
     path = f"{GATEWAY}/encounters/duels/{duel['id']}"
     assert http.get(path, headers=stranger["h"]).status_code == 404
-    assert http.post(f"{path}/decline", headers=stranger["h"]).status_code == 404
+    assert http.patch(path, headers=stranger["h"], json=DECLINE).status_code == 404
     assert http.get(f"{GATEWAY}/encounters/duels", headers=stranger["h"]).json() == []
-    assert http.post(f"{path}/decline", headers=b["h"]).json()["status"] == "declined"
-    assert http.post(f"{path}/decline", headers=a["h"]).status_code == 409
+    assert http.patch(path, headers=b["h"], json=DECLINE).json()["status"] == "declined"
+    assert http.patch(path, headers=a["h"], json=DECLINE).status_code == 409
     assert http.get(path).status_code == 401
 
 

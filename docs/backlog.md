@@ -31,8 +31,8 @@ integration and acceptance collections, concurrency test).
 | US-24 | Mandatory (red) | View the details of a previous encounter | US-23 | Done |
 | US-25 | Mandatory (yellow) | Have my collection, history and progress protected from tampering or loss | US-05, US-12, US-19 | Done |
 | US-28 | Mandatory (red) | Perform the main game actions through a simple interface | US-02 | Done |
-| US-04 | Optional (green) | Choose or update my player name and avatar | US-01 | Partial (avatar and faction; username fixed) |
-| US-08 | Optional (green) | Choose a faction or equivalent starting affiliation | US-04 | Partial (stored, no gameplay effect) |
+| US-04 | Optional (green) | Choose or update my player name and avatar | US-01 | Done |
+| US-08 | Optional (green) | Choose a faction or equivalent starting affiliation | US-04 | Done |
 | US-07 | Optional (green) | Choose my first monster | US-01 | Done |
 | US-13 | Optional (green) | Improve or customize my monsters | US-05 | Done |
 | US-21 | Optional (green) | Leave or escape an encounter | US-18 | Done |
@@ -179,11 +179,11 @@ integration and acceptance collections, concurrency test).
 
 *Mandatory (red)* - **Done**
 
-- Given a stored team, When I POST /teams/{id}/validate, Then I get valid=true or the list of violations.
+- Given a stored team, When I GET /teams/{id}/validation, Then I get valid=true or the list of violations.
 - Given the rules (1-3 monsters, all owned, no duplicates), When I create or update a team, Then both apply exactly the same checks.
 
 - **Dependencies:** US-14
-- **Implemented by:** teams: POST /teams/{id}/validate; team_rules.validate_team
+- **Implemented by:** teams: GET /teams/{id}/validation; team_rules.validate_team
 - **Verified by:** Postman teams 'validate team - *'; test_team_rules
 
 ### US-17 - View available encounters and their characteristics
@@ -283,23 +283,23 @@ integration and acceptance collections, concurrency test).
 
 ### US-04 - Choose or update my player name and avatar
 
-*Optional (green)* - **Partial (avatar and faction; username fixed)**
+*Optional (green)* - **Done**
 
-- Given I am logged in, When I PATCH /players/me with an avatar of 1-40 characters or a faction up to 40 characters, Then the change is saved and returned.
+- Given I am logged in, When I PATCH /players/me with a display_name of 1-30 printable characters, an avatar of 1-40 characters or a faction, Then the change is saved and returned.
 - Given an empty or too long avatar, or an empty body, When I update my profile, Then I get 400. The username itself is immutable by design (it is the login identifier).
 
 - **Dependencies:** US-01
-- **Implemented by:** players: PATCH /players/me
-- **Verified by:** Postman players 'profile - *'
+- **Implemented by:** players: PATCH /players/me; frontend: Profile tab (profile_edit.js)
+- **Verified by:** Postman players 'profile - *'; unit test_faction; Node test frontend_social (profile form)
 
 ### US-08 - Choose a faction or equivalent starting affiliation
 
-*Optional (green)* - **Partial (stored, no gameplay effect)**
+*Optional (green)* - **Done**
 
-- Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile (it does not yet change gameplay).
+- Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile, and monsters of that element are twice as likely among my encounter rewards.
 
 - **Dependencies:** US-04
-- **Implemented by:** players: PATCH /players/me (faction field)
+- **Implemented by:** players: PATCH /players/me (faction field); encounters: pick_reward (affinity); frontend: Profile tab (profile_edit.js)
 - **Verified by:** Postman players 'profile - update avatar and faction'
 
 ### US-07 - Choose my first monster
@@ -323,8 +323,8 @@ integration and acceptance collections, concurrency test).
 - Given a monster's XP, When it reaches the next 100, Then its level rises by itself (derived by the database); no request can set an XP or a level, and parallel encounters never lose an XP.
 
 - **Dependencies:** US-05
-- **Implemented by:** players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team
-- **Verified by:** Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live
+- **Implemented by:** players: PATCH /players/me/monsters/{id}; db-manager: encounter_results.py applies the XP to the monsters of the team; frontend: nickname button and XP bar on every monster of My monsters (monster_names.js)
+- **Verified by:** Postman players 'monster - nickname/*' and 'monster xp - *'; unit test_player_monsters_service, test_encounter_results; live test_monster_progress_live; Node test frontend_social (nickname)
 
 ### US-21 - Leave or escape an encounter
 
@@ -360,8 +360,8 @@ integration and acceptance collections, concurrency test).
 - Given a relationship that does not involve me, When I read, accept or remove it, Then I get 404; asking twice, asking myself or exceeding 50 relationships is refused.
 
 - **Dependencies:** US-02
-- **Implemented by:** players: /players/me/friends*; db-manager: friend_operations.py; players table friendships
-- **Verified by:** Postman players 'friends - *'; unit test_friends_service; live test_friends_live
+- **Implemented by:** players: /players/me/friends*; db-manager: friend_operations.py; players table friendships; frontend: Friends tab (social.js)
+- **Verified by:** Postman players 'friends - *'; unit test_friends_service; live test_friends_live; Node test frontend_social (friend requests)
 
 ### US-27 - Challenge a friend
 
@@ -372,8 +372,8 @@ integration and acceptance collections, concurrency test).
 - Given a pending challenge, When either player declines or cancels it, Then it is closed; a settled duel gives 409 and a stranger gets 404.
 
 - **Dependencies:** US-26
-- **Implemented by:** encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py
-- **Verified by:** Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live
+- **Implemented by:** encounters: /encounters/duels*; duel_rules.py; db-manager: duel_operations.py; frontend: Friends tab, Duels panel (social.js)
+- **Verified by:** Postman encounters 'duels - *'; unit test_battles_duels_service; live test_battles_and_duels_live; Node test frontend_social (duels)
 
 ## Optional stories not implemented
 

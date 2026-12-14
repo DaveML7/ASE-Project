@@ -19,6 +19,14 @@ writes. Both list and detail queries filter by the signed-in player before data 
 persistence. List pages sort by creation time and then ID, using the last encounter ID
 as the cursor for older rows. Details use the stored snapshot, not the live team.
 
+## Shared store, replicas and mutual TLS
+
+* A Redis container (TLS, password, no persistence, not published) keeps the rate-limit counters and the used
+  service-token ids; every component falls back to local memory if it is unreachable.
+* The db-manager runs as two replicas behind one DNS name; a live test stops one of them.
+* Internal services require a client certificate (`REQUIRE_CLIENT_CERT=1`) and present their own; the test
+  override turns the requirement off for the published test ports, and the CI job `mtls` checks it on the shipped stack.
+
 ## Persistence: one PostgreSQL server per data owner, plus a db-manager
 
 * The course material allows the "Endpoint-based interaction" architectural smell,
@@ -87,7 +95,7 @@ history must survive. The resolved team is snapshotted in `encounters.details`.
 * Logout stores the token id in `revoked_tokens`. Every component that verifies a user token (the
   gateway, players, teams, encounters, history) refuses revoked tokens: `require_jwt` consults a shared
   `RevocationList` (`ase_common/revocation.py`) that each service refreshes from auth's
-  `/internal/revoked` every 5 seconds; auth itself updates its list instantly on logout. If the list
+  `/internal/revoked` every second; auth itself updates its list instantly on logout. If the list
   cannot be loaded the service fails closed (503). Auth reads all pages of active revocations; a
   locally acknowledged logout is kept until its token expires, independently of refreshes.
 * Ownership is enforced server-side from the token subject: teams, encounters and

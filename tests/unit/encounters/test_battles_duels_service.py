@@ -45,6 +45,9 @@ class Response:
         assert self.status_code < 400
 
 
+DECLINE = {"status": "declined"}
+
+
 def battle_row(player=ALICE, status="open", turn=0, hp=1):
     state = {
         "template": {"id": 1, "name": "T", "difficulty": 1},
@@ -327,12 +330,15 @@ def test_a_stranger_sees_a_404(service):
     headers = header(CARL, "carl")
     assert service.client.get("/encounters/duels/8", headers=headers).status_code == 404
     assert (
-        service.client.post(
-            "/encounters/duels/8/accept", json={"team_id": 5}, headers=headers
+        service.client.patch(
+            "/encounters/duels/8", json={"status": "accepted", "team_id": 5}, headers=headers
         ).status_code
         == 404
     )
-    assert service.client.post("/encounters/duels/8/decline", headers=headers).status_code == 404
+    assert (
+        service.client.patch("/encounters/duels/8", json=DECLINE, headers=headers).status_code
+        == 404
+    )
 
 
 def test_the_friend_accepts_with_a_team_and_the_winner_is_named(service):
@@ -341,8 +347,8 @@ def test_the_friend_accepts_with_a_team_and_the_winner_is_named(service):
         **duel_row(status="resolved", details=details, winner=winner),
         "resolved_at": "2026-12-01T10:05:00+00:00",
     }
-    response = service.client.post(
-        "/encounters/duels/8/accept", json={"team_id": 6}, headers=header(BOB, "bob")
+    response = service.client.patch(
+        "/encounters/duels/8", json={"status": "accepted", "team_id": 6}, headers=header(BOB, "bob")
     )
     assert response.status_code == 200
     assert response.json["status"] == "resolved"
@@ -355,15 +361,17 @@ def test_the_friend_accepts_with_a_team_and_the_winner_is_named(service):
 def test_the_challenger_cannot_accept_and_a_settled_duel_cannot_be_answered(service):
     service.db_mock.get.side_effect = lambda table, row_id: duel_row()
     assert (
-        service.client.post(
-            "/encounters/duels/8/accept", json={"team_id": 5}, headers=header()
+        service.client.patch(
+            "/encounters/duels/8", json={"status": "accepted", "team_id": 5}, headers=header()
         ).status_code
         == 403
     )
     service.db_mock.get.side_effect = lambda table, row_id: duel_row(status="resolved")
     assert (
-        service.client.post(
-            "/encounters/duels/8/accept", json={"team_id": 6}, headers=header(BOB, "bob")
+        service.client.patch(
+            "/encounters/duels/8",
+            json={"status": "accepted", "team_id": 6},
+            headers=header(BOB, "bob"),
         ).status_code
         == 409
     )
@@ -373,8 +381,8 @@ def test_the_challenger_cannot_accept_and_a_settled_duel_cannot_be_answered(serv
 def test_a_race_on_the_settlement_is_a_409(service):
     service.db_mock.get.side_effect = lambda table, row_id: duel_row()
     service.db_mock.settle_duel.side_effect = DbError("late", status_code=409)
-    response = service.client.post(
-        "/encounters/duels/8/accept", json={"team_id": 6}, headers=header(BOB, "bob")
+    response = service.client.patch(
+        "/encounters/duels/8", json={"status": "accepted", "team_id": 6}, headers=header(BOB, "bob")
     )
     assert response.status_code == 409
 
@@ -383,14 +391,16 @@ def test_either_player_can_decline_a_pending_duel(service):
     service.db_mock.get.side_effect = lambda table, row_id: duel_row()
     service.db_mock.settle_duel.side_effect = lambda *a: duel_row(status="declined")
     for player, name in ((ALICE, "alice"), (BOB, "bob")):
-        response = service.client.post("/encounters/duels/8/decline", headers=header(player, name))
+        response = service.client.patch(
+            "/encounters/duels/8", json=DECLINE, headers=header(player, name)
+        )
         assert response.status_code == 200 and response.json["status"] == "declined"
 
 
 def test_an_accept_needs_a_team_id(service):
     service.db_mock.get.side_effect = lambda table, row_id: duel_row()
-    response = service.client.post(
-        "/encounters/duels/8/accept", json={}, headers=header(BOB, "bob")
+    response = service.client.patch(
+        "/encounters/duels/8", json={"status": "accepted"}, headers=header(BOB, "bob")
     )
     assert response.status_code == 400
 
@@ -400,7 +410,22 @@ def test_every_duel_route_needs_a_token(service):
         ("get", "/encounters/duels"),
         ("post", "/encounters/duels"),
         ("get", "/encounters/duels/8"),
-        ("post", "/encounters/duels/8/accept"),
-        ("post", "/encounters/duels/8/decline"),
+        ("patch", "/encounters/duels/8"),
     ):
         assert getattr(service.client, method)(path, json={}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"status": "maybe"},
+        {"status": "declined", "team_id": 6},
+        {"status": "accepted", "team_id": "6"},
+    ],
+)
+def test_an_answer_needs_a_known_status_and_a_team_only_when_accepting(service, body):
+    service.db_mock.get.side_effect = lambda table, row_id: duel_row()
+    answer = service.client.patch("/encounters/duels/8", json=body, headers=header(BOB, "bob"))
+    assert answer.status_code == 400
+    service.db_mock.settle_duel.assert_not_called()

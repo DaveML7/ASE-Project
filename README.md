@@ -84,7 +84,22 @@ locust -f tests/locust/locustfile.py --host https://localhost:8443  # performanc
 | A database stays *unhealthy*, or a service logs `password authentication failed` / `could not read` a key | volumes left by an older version or an interrupted first start: `docker compose down -v`, then `docker compose up` (the secrets are generated again) |
 | `exec ... no such file or directory` for `start-db` on Windows | a checkout made before `.gitattributes` existed has Windows line endings: the image now removes them, so rebuild with `docker compose build --no-cache db-auth`; or clone again |
 | The build stops on `apt-get` / `apk` / `pip` | no internet access from the build (proxy, VPN or firewall): Docker must be able to reach Docker Hub, the Debian/Alpine mirrors and PyPI |
-| Containers are killed or restart in a loop on a small machine | give Docker at least 4 GB of memory (Docker Desktop: Settings, Resources); the stack has 13 containers |
+| Containers are killed or restart in a loop on a small machine | give Docker at least 4 GB of memory (Docker Desktop: Settings, Resources); the stack has 15 containers (two db-manager replicas and a Redis) |
+
+### Reset and clean up
+
+```bash
+docker compose down            # stop, keep the data
+docker compose down -v         # stop and delete data AND generated keys (a fresh start)
+# rate-limit counters live in Redis and survive a gateway restart: to clear them restart redis, then the gateway
+docker compose -f frontend/docker-compose.yml down   # stop the standalone frontend
+docker system prune -f         # optional: remove dangling images and build cache
+```
+
+Reset only the test data: `docker compose down -v`, then `docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait`.
+Never remove only some volumes (the keys and the databases belong together). Tools used and checked: Docker 29, Compose v5
+(the minimum is Docker 20.10 with Compose v2), Python 3.12 in the images (3.12 or 3.13 for the tests), Node 22, Newman 6.2.1,
+Bruno CLI 4.4.0.
 
 ### Minimal API walkthrough
 
@@ -208,16 +223,28 @@ reuses the cached layers and rebuilds only what changed.
 Open <http://localhost:8000>. Before the first use open <https://localhost:8443/health>
 once and accept the self-signed certificate, otherwise the browser blocks the API calls
 (the page says so if it cannot reach the gateway).
+
+To avoid that warning for good, make your account trust the project's private CA once. A container cannot
+change the trusted certificates of your computer, so this is a script you run, with the backend up:
+
+```powershell
+.\scripts\trust-gateway-certificate.ps1            # Windows: Edge and Chrome (Windows asks to confirm once)
+.\scripts\trust-gateway-certificate.ps1 -Remove    # undo it
+```
+
+On macOS or Linux: `docker compose cp gateway:/run/app-config/ca.crt ca.crt`, then import `ca.crt` in the
+system or browser certificate store. A new CA is created after `docker compose down -v`: run the script again.
+Do it only on your own machine, and remove it when you are done.
 Stop it with `docker compose -f frontend/docker-compose.yml down`.
 Without Docker any static file server works the same way, for example
 `python3 -m http.server 8000 -d frontend` (the gateway already allows the origin `http://localhost:8000`).
 
-What the page offers, in five tabs after signing in (account creation lets you choose the first monster):
+What the page offers, in seven tabs after signing in (account creation lets you choose the first monster):
 **Play** (pick a team and an opponent, then a *battle* played turn by turn with Attack, Try to capture and Flee,
 or a *quick fight* settled at once; the report says against whom, why you won or lost, the moves used, the XP of
 you and of each monster, level-ups and the reward), **Teams** (create, edit, delete, check against the rules,
-*Use in Play*), **My monsters** (level and XP bar of each), **History** (5 or 10 encounters per page with the
-full record, moves included) and **All monsters** (the catalogue). An open battle is resumed after a reload. The drop-down menus are drawn by `frontend/select.js` over the native `<select>` (keyboard, screen readers and forms keep working). The page holds no game rule: levels, thresholds and team
+*Use in Play*), **My monsters** (level and XP bar of each, and a nickname for each monster, US-13), **Friends** (ask a player by username, accept or decline requests, and duel a friend with a team of yours, US-26 and US-27), **History** (5 or 10 encounters per page with the
+full record, moves included) **All monsters** (the catalogue) and **Profile** (display name, avatar and faction, US-04 and US-08). An open battle is resumed after a reload. The drop-down menus are drawn by `frontend/select.js` over the native `<select>` (keyboard, screen readers and forms keep working). The page holds no game rule: levels, thresholds and team
 validity all come from the API. Mistakes are explained where they happen: under
 the field (username rules, password length, a taken username), in the form (wrong credentials,
 a team the rules refuse) or in the notice at the top (no connection, too many requests).
@@ -271,6 +298,17 @@ players from one address, so raise the limits for it, for example
 (2.2 seconds, at most 27 a minute), so mashing *Quick fight* or *Start a battle* never reaches the limit of 30;
 after a `429` it shows a countdown.
 
+**Bruno** (the course's REST client). Either use the GUI (*Import collection → Postman collection*, pick a file of
+`docs/postman/` and the matching `*.postman_environment.json`; the gateway uses a self-signed certificate, so turn off
+SSL verification for the collection or trust `ca.crt`), or run it from a terminal:
+
+```bash
+npm install --global @usebruno/cli@4.4.0
+python tests/api/run_with_bruno.py component                 # every service on its own port
+python tests/api/run_with_bruno.py integration               # through the gateway
+python tests/api/run_with_bruno.py integration auth teams    # only some collections
+```
+
 Every endpoint has one valid-input and one invalid-input request in `docs/postman/`.
 The collections are generated by `python tests/api/build_collections.py`.
 
@@ -278,11 +316,11 @@ The collections are generated by `python tests/api/build_collections.py`.
 
 | Command | Expected result |
 | --- | --- |
-| `python -m pytest -q` (no stack) | about 915 passed, about 110 skipped (the skipped ones need the stack) |
-| `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` (stack running) | about 1020 passed, none skipped |
+| `python -m pytest -q` (no stack) | 1057 passed, 155 skipped (the skipped ones need the stack) |
+| `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` (stack running) | 1212 passed, none skipped |
 | `newman run ...` | `failed` column `0` in the "assertions" row of the summary table |
-| `node --test tests/frontend/*.test.cjs` | `# pass 29`, `# fail 0` |
-| `python tools/pentest/contract_audit.py` | `77 requests checked, 0 problem(s)` |
+| `node --test tests/frontend/*.test.cjs` | `# pass 51`, `# fail 0` |
+| `python tools/pentest/contract_audit.py` | `79 requests checked, 0 problem(s)` |
 
 Beyond the course tests there are audit scripts (`tools/pentest/`, see its README): black-box attacks,
 fuzzers that send thousands of malformed requests, and concurrency checks. The results and what
@@ -340,6 +378,11 @@ project CA. More design notes: [docs/architecture.md](docs/architecture.md).
 
 All routes are behind `https://localhost:8443/api/v1`. Bearer token required unless marked public.
 
+Conventions (Lab 3): paths are plural nouns in lower case with no trailing slash (`/teams/` answers
+`301` to `/teams`, or `308` for a request with a body); a change of state is a verb on the resource, never an
+action in the path (`PATCH /encounters/duels/{id}`, `GET /teams/{id}/validation`); every error is
+`{"error", "message"}`.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/auth/register` | Create account, returns JWT (public) |
@@ -349,12 +392,12 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 | GET | `/players/me/monsters` | Personal collection |
 | PATCH | `/players/me/monsters/{id}` | Give a monster a nickname (US-13) |
 | GET, POST | `/players/me/friends` | Friends and requests / ask a player by username (US-26) |
-| POST, DELETE | `/players/me/friends/{id}/accept`, `/players/me/friends/{id}` | Accept a request / remove, decline or cancel (US-26) |
+| PATCH, DELETE | `/players/me/friends/{id}` | Accept a request (`{"status":"accepted"}`) / remove, decline or cancel (US-26) |
 | GET | `/monsters`, `/monsters/{id}` | Catalogue and details (public) |
 | GET | `/monsters/{id}/image` | Monster artwork (public) |
 | GET, POST | `/teams` | List / create teams |
 | GET, PUT, DELETE | `/teams/{id}` | Read / modify / delete a team |
-| POST | `/teams/{id}/validate` | Validate a stored team |
+| GET | `/teams/{id}/validation` | Validate a stored team |
 | GET, POST | `/encounters` | Encounter list / start and resolve |
 | GET | `/encounters/{id}` | Encounter details |
 | POST | `/encounters/battles` | Open an interactive battle (US-21/22) |
@@ -362,7 +405,7 @@ All routes are behind `https://localhost:8443/api/v1`. Bearer token required unl
 | POST | `/encounters/battles/{id}/actions` | `attack`, `capture` or `flee` |
 | GET, POST | `/encounters/duels` | Duels sent and received / challenge a friend (US-27) |
 | GET | `/encounters/duels/{id}` | One duel |
-| POST | `/encounters/duels/{id}/accept`, `/encounters/duels/{id}/decline` | Fight a challenge with a team / decline or cancel |
+| PATCH | `/encounters/duels/{id}` | Answer a challenge: `{"status":"accepted","team_id":N}` fights it, `{"status":"declined"}` declines or cancels it |
 | GET | `/history`, `/history/{id}` | Encounter history |
 
 Full specifications: [docs/openapi/](docs/openapi) (`gateway.yaml` for the public API,
@@ -382,6 +425,7 @@ one file per internal microservice).
 | How is it protected, and what could still go wrong? | [docs/security.md](docs/security.md), [THREAT_MODEL.md](THREAT_MODEL.md) |
 | What did the audits find and fix? | [docs/audit-report.md](docs/audit-report.md) |
 | Is it fast? | [docs/performance.md](docs/performance.md) |
+| Where was AI used and how was it checked? | [docs/ai-usage.md](docs/ai-usage.md) |
 | Which user stories are done, and how are they tested? | [docs/backlog.md](docs/backlog.md) |
 
 ## Repository layout
@@ -436,5 +480,5 @@ tools/             generators (OpenAPI, images, database grants, backlog) and to
 All mandatory (red and yellow) user stories are implemented with Given/When/Then
 acceptance criteria, dependencies and the tests that prove them: see
 [docs/backlog.md](docs/backlog.md) (spreadsheet copy:
-`docs/Monster_Tamers_Backlog_completed.xlsx`). Optional US-04 and US-08 are partially
-implemented (avatar and faction); US-07, US-13, US-21, US-22, US-26 and US-27 are implemented too, so every story of the backlog is done.
+`docs/Monster_Tamers_Backlog_completed.xlsx`). Optional US-04 and US-08 are implemented
+(display name, avatar, faction with an effect on reward drops); US-07, US-13, US-21, US-22, US-26 and US-27 are implemented too, so every story of the backlog is done.

@@ -316,23 +316,28 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /encounters/duels/{duel_id}/accept:
-    parameters:
-    - $ref: '#/components/parameters/DuelId'
-    post:
+    patch:
       tags:
       - Encounters
-      operationId: acceptDuel
-      summary: Fight a challenge with one of the player's teams (US-27)
+      operationId: answerDuel
+      summary: Fight a challenge with one of the player's teams, or decline it (US-27)
+      description: '`{"status": "accepted", "team_id": 7}` fights the duel and the answer names the winner.
+
+        `{"status": "declined"}` declines a challenge or cancels one the player sent.
+
+        '
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/DuelAnswer'
+            example:
+              status: accepted
+              team_id: 7
       responses:
         '200':
-          description: The duel was fought; the answer names the winner.
+          description: The duel was fought or declined.
           content:
             application/json:
               schema:
@@ -351,27 +356,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
-  /encounters/duels/{duel_id}/decline:
-    parameters:
-    - $ref: '#/components/parameters/DuelId'
-    post:
-      tags:
-      - Encounters
-      operationId: declineDuel
-      summary: Decline a challenge, or cancel one the player sent (US-27)
-      responses:
-        '200':
-          description: The duel is declined.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Duel'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
 components:
   headers:
     Location:
@@ -562,7 +546,7 @@ components:
           type: array
           description: The latest events of the fight, one object per action.
           items:
-            type: object
+            $ref: '#/components/schemas/BattleLogEntry'
         encounter_id:
           type: integer
           nullable: true
@@ -582,6 +566,56 @@ components:
           - attack
           - capture
           - flee
+    BattleLogEntry:
+      type: object
+      description: 'One action of a battle, as the frontend shows it. `damage` appears with `attack`,
+        `chance` with
+
+        `capture`, `success` with `capture` and `flee`; `wild_strike` appears unless the action ended
+        the battle.
+
+        '
+      required:
+      - turn
+      - action
+      properties:
+        turn:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+          enum:
+          - attack
+          - capture
+          - flee
+        damage:
+          type: integer
+          minimum: 0
+          description: Hit points taken from the wild monster (attack only).
+        chance:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The chance of the capture that was tried (capture only).
+        success:
+          type: boolean
+          description: Whether the capture or the flight worked.
+        wild_strike:
+          type: object
+          description: The counter-attack of the wild monster.
+          required:
+          - target
+          - damage
+          - fainted
+          properties:
+            target:
+              type: string
+              description: Name of the monster that was hit.
+            damage:
+              type: integer
+              minimum: 0
+            fainted:
+              type: boolean
     BattleMember:
       type: object
       required:
@@ -683,13 +717,19 @@ components:
           nullable: true
     DuelAnswer:
       type: object
+      additionalProperties: false
       required:
-      - team_id
+      - status
       properties:
+        status:
+          type: string
+          enum:
+          - accepted
+          - declined
         team_id:
           type: integer
           minimum: 1
-          description: The team of the challenged player.
+          description: The team of the challenged player; required with `accepted`, not allowed with `declined`.
     DuelChallenge:
       type: object
       required:
@@ -881,6 +921,7 @@ components:
           - nature
           - air
           - earth
+          - null
           description: Fire beats nature, nature beats water, water beats fire, air beats earth and earth
             beats air.
         hp:

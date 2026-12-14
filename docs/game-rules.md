@@ -1,9 +1,15 @@
 # Game rules
 
-The rules below are the ones the scaffold implements. Change them here first, then
+The functional requirements leave every gameplay rule to the group (catalogue, teams, encounters, rewards), so the
+rules below, levels and the 10% attack bonus per level included, are our own design choices, not requirements.
+They are the ones the code implements. Change them here first, then
 in the matching pure functions, then in the unit tests.
 
 ## Collection
+
+* A player may set a faction (fire, water, nature, air, earth). In a reward drop, monsters of that element
+  weigh twice as much (`FACTION_AFFINITY`); without a faction nothing changes. A player may also set a
+  display name (1-30 printable characters); the username stays the login.
 
 * A new player receives 3 starter monsters (`source='starter'`): by default the ones with the lowest
   catalogue ids. With `first_monster_id` at registration (US-07) the player picks the first one among the
@@ -38,12 +44,15 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
 
 ## Teams
 
-* Between 1 and 3 monsters (`TEAM_MAX_SIZE`), all from the player's collection.
+* Between 1 and 3 monsters (`TEAM_MAX_SIZE`), all from the player's collection. Why 3 (our choice): a new player
+  owns three starters, so a full team is possible at once; three slots match the fire-nature-water cycle, so a team
+  is a choice about which elements to cover; and the team power is a sum, so a larger limit would need the ten
+  difficulty tables to be calibrated again.
 * At most 20 teams per player (`TEAMS_PER_PLAYER`); a 21st is refused with 409 until one is
   deleted. A team name, when given, must be a non-blank string (max. 40 characters).
 * The same monster cannot appear twice in a team.
 * Validation is a pure function (`services/teams/team_rules.py`) reused by create,
-  update and `POST /teams/{id}/validate`.
+  update and `GET /teams/{id}/validation`.
 
 ## Encounters
 

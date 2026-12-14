@@ -20,6 +20,7 @@ def encounter_history(cursor, player_id: str, before: int | None, limit: int) ->
                        'template', details->'template',
                        'wild_monster', jsonb_build_object('name', details->'wild_monster'->'name'),
                        'reward', jsonb_build_object('name', details->'reward'->'name'),
+                       'xp_gained', details->'xp_gained',
                        'team', CASE WHEN jsonb_typeof(details->'team') = 'array' THEN (
                            SELECT coalesce(jsonb_agg(jsonb_build_object('name', member->'name')),
                                            '[]'::jsonb)

@@ -147,6 +147,21 @@ def test_history_snapshot_survives_team_deletion(http, player):
     assert detail.json()["details"] == encounter.json()["details"]
 
 
+def test_the_history_list_shows_the_experience_the_encounter_gave(http, player):
+    """The list summary and the detail agree with the result (the list once showed 0 XP)."""
+    headers = player["headers"]
+    result = http.post(
+        f"{GATEWAY_URL}/encounters",
+        headers=headers,
+        json={"team_id": player["team_id"], "template_id": 1},
+    ).json()
+    page = http.get(f"{GATEWAY_URL}/history", headers=headers).json()
+    entry = next(e for e in page if e["id"] == result["id"])
+    assert entry["summary"]["xp_gained"] == result["progress"]["xp_gained"] > 0
+    detail = http.get(f"{GATEWAY_URL}/history/{result['id']}", headers=headers).json()
+    assert detail["summary"]["xp_gained"] == detail["details"]["xp_gained"]
+
+
 def test_concurrent_edits_keep_team_names_and_members_together(http):
     _, headers = _register(http)
     collection = http.get(f"{GATEWAY_URL}/players/me/monsters", headers=headers).json()

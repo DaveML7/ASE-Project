@@ -105,13 +105,23 @@ def reward_info(
     return {"reward_status": status, "reward_chance": chance}
 
 
-def pick_reward(catalogue: list[dict], rng=None, chance: float = 1.0) -> dict | None:
+FACTION_AFFINITY = 2.0  # a monster of the player's faction element weighs twice as much
+
+
+def pick_reward(
+    catalogue: list[dict], rng=None, chance: float = 1.0, faction: str | None = None
+) -> dict | None:
     """Rarity-weighted reward, granted with probability `chance`.
 
+    Monsters of the player's `faction` element weigh `FACTION_AFFINITY` times more.
     Returns None when the catalogue is empty or the roll misses.
     """
     rng = rng or _RNG
     if not catalogue or (chance < 1.0 and rng.random() >= chance):
         return None
-    weights = [RARITY_WEIGHTS.get(monster["rarity"], 1.0) for monster in catalogue]
+    weights = [
+        RARITY_WEIGHTS.get(monster["rarity"], 1.0)
+        * (FACTION_AFFINITY if faction and monster.get("element") == faction else 1.0)
+        for monster in catalogue
+    ]
     return rng.choices(catalogue, weights=weights, k=1)[0]

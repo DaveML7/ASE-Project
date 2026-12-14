@@ -106,8 +106,9 @@ def test_writing_requests_stay_within_their_database_budget(player):
         "/encounters",
         json={"team_id": player.team_id, "template_id": player.template_id},
     )
-    # team with its members (one query), template, collection, ONE transaction for the result
-    assert response.status_code == 201 and calls <= 4, f"POST /encounters: {calls} calls"
+    # team with its members (one query), template, collection, the player's faction (a win draws a
+    # reward, US-08) and ONE transaction for the result
+    assert response.status_code == 201 and calls <= 5, f"POST /encounters: {calls} calls"
 
 
 @pytest.mark.parametrize("path", ["/players/me", "/teams", "/history", "/monsters", "/encounters"])

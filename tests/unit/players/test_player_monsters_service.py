@@ -85,6 +85,7 @@ def test_the_profile_has_no_training_points(players):
         "id": ALICE,
         "username": "ash",
         "avatar": "x",
+        "display_name": None,
         "faction": None,
         "level": 4,
         "xp": 300,

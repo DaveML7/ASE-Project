@@ -47,11 +47,15 @@ paths:
       tags:
       - Players
       operationId: updateProfile
-      summary: Change the avatar and the faction
-      description: 'Only `avatar` and `faction` can be changed; any other field is ignored. A `faction`
-        of
+      summary: Change the display name, the avatar and the faction
+      description: 'Only `display_name`, `avatar` and `faction` can be changed (the username is the login
+        and stays
 
-        `null` clears it. Level and experience are changed only by encounters.
+        fixed); any other field is ignored. `display_name` and `faction` accept `null` to clear them.
+
+        The faction is one of the five elements and makes monsters of that element twice as likely as
+
+        the reward of a win. Level and experience are changed only by encounters.
 
         '
       requestBody:
@@ -61,6 +65,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ProfileUpdate'
             example:
+              display_name: Ash the Tamer
               avatar: wizard
               faction: water
       responses:
@@ -202,14 +207,23 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}/accept:
+  /players/me/friends/{friendship_id}:
     parameters:
     - $ref: '#/components/parameters/FriendshipId'
-    post:
+    patch:
       tags:
       - Friends
       operationId: acceptFriend
       summary: Accept a friend request somebody sent to the player (US-26)
+      description: 'The only change allowed is `{"status": "accepted"}`; to decline, use `DELETE`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FriendAnswer'
+            example:
+              status: accepted
       responses:
         '200':
           description: You are friends now.
@@ -217,15 +231,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FriendshipState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}:
-    parameters:
-    - $ref: '#/components/parameters/FriendshipId'
     delete:
       tags:
       - Friends
@@ -385,6 +400,43 @@ paths:
                       format: uuid
                     username:
                       type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /internal/players/{player_id}/faction:
+    get:
+      tags:
+      - Service to service
+      operationId: getFactionOf
+      summary: A player's faction, for the reward draw of the encounters service
+      description: Needs the service token AND the owner's own user token. Monsters of the faction's element
+        are twice as likely as the reward of a win (US-08).
+      security:
+      - serviceToken: []
+        bearerAuth: []
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: The faction, or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - faction
+                properties:
+                  faction:
+                    type: string
+                    nullable: true
+                    enum:
+                    - fire
+                    - water
+                    - nature
+                    - air
+                    - earth
+                    - null
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -552,6 +604,7 @@ components:
             - nature
             - air
             - earth
+            - null
           hp:
             type: integer
           attack:
@@ -579,6 +632,16 @@ components:
           type: string
           description: What went wrong and how to fix it. Never contains internal details.
           example: team not found
+    FriendAnswer:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - accepted
     FriendRequest:
       type: object
       required:
@@ -683,6 +746,7 @@ components:
       required:
       - player_id
       - username
+      - display_name
       - avatar
       - faction
       - level
@@ -697,12 +761,25 @@ components:
         username:
           type: string
           example: ash
+        display_name:
+          type: string
+          nullable: true
+          description: Name shown instead of the username (1-30 printable characters).
+          example: Ash the Tamer
         avatar:
           type: string
           example: default
         faction:
           type: string
           nullable: true
+          enum:
+          - fire
+          - water
+          - nature
+          - air
+          - earth
+          - null
+          description: Makes monsters of this element twice as likely as the reward of a win.
           example: water
         level:
           type: integer
@@ -729,6 +806,12 @@ components:
       type: object
       minProperties: 1
       properties:
+        display_name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 30
+          example: Ash the Tamer
         avatar:
           type: string
           minLength: 1
@@ -737,7 +820,13 @@ components:
         faction:
           type: string
           nullable: true
-          maxLength: 40
+          enum:
+          - fire
+          - water
+          - nature
+          - air
+          - earth
+          - null
           example: water
   securitySchemes:
     bearerAuth:

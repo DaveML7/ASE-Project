@@ -273,10 +273,12 @@ paths:
     patch:
       tags: [Players]
       operationId: updateProfile
-      summary: Change the avatar and the faction
+      summary: Change the display name, the avatar and the faction
       description: |
-        Only `avatar` and `faction` can be changed; any other field is ignored. A `faction` of
-        `null` clears it. Level and experience are changed only by encounters.
+        Only `display_name`, `avatar` and `faction` can be changed (the username is the login and stays
+        fixed); any other field is ignored. `display_name` and `faction` accept `null` to clear them.
+        The faction is one of the five elements and makes monsters of that element twice as likely as
+        the reward of a win. Level and experience are changed only by encounters.
       requestBody:
         required: true
         content:
@@ -284,6 +286,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ProfileUpdate'
             example:
+              display_name: Ash the Tamer
               avatar: wizard
               faction: water
       responses:
@@ -412,13 +415,22 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}/accept:
+  /players/me/friends/{friendship_id}:
     parameters:
       - $ref: '#/components/parameters/FriendshipId'
-    post:
+    patch:
       tags: [Friends]
       operationId: acceptFriend
       summary: Accept a friend request somebody sent to the player (US-26)
+      description: 'The only change allowed is `{"status": "accepted"}`; to decline, use `DELETE`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FriendAnswer'
+            example:
+              status: accepted
       responses:
         '200':
           description: You are friends now.
@@ -426,15 +438,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FriendshipState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /players/me/friends/{friendship_id}:
-    parameters:
-      - $ref: '#/components/parameters/FriendshipId'
     delete:
       tags: [Friends]
       operationId: removeFriend
@@ -650,10 +663,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /teams/{team_id}/validate:
+  /teams/{team_id}/validation:
     parameters:
       - $ref: '#/components/parameters/TeamId'
-    post:
+    get:
       tags: [Teams]
       operationId: validateTeam
       summary: Check a stored team against the game rules
@@ -934,22 +947,25 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /encounters/duels/{duel_id}/accept:
-    parameters:
-      - $ref: '#/components/parameters/DuelId'
-    post:
+    patch:
       tags: [Encounters]
-      operationId: acceptDuel
-      summary: Fight a challenge with one of the player's teams (US-27)
+      operationId: answerDuel
+      summary: Fight a challenge with one of the player's teams, or decline it (US-27)
+      description: |
+        `{"status": "accepted", "team_id": 7}` fights the duel and the answer names the winner.
+        `{"status": "declined"}` declines a challenge or cancels one the player sent.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/DuelAnswer'
+            example:
+              status: accepted
+              team_id: 7
       responses:
         '200':
-          description: The duel was fought; the answer names the winner.
+          description: The duel was fought or declined.
           content:
             application/json:
               schema:
@@ -968,26 +984,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
-  /encounters/duels/{duel_id}/decline:
-    parameters:
-      - $ref: '#/components/parameters/DuelId'
-    post:
-      tags: [Encounters]
-      operationId: declineDuel
-      summary: Decline a challenge, or cancel one the player sent (US-27)
-      responses:
-        '200':
-          description: The duel is declined.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Duel'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /history:
     get:
       tags: [History]
@@ -1387,7 +1383,7 @@ components:
           type: string
     Profile:
       type: object
-      required: [player_id, username, avatar, faction, level, xp, monsters_owned, level_start_xp, next_level_xp]
+      required: [player_id, username, display_name, avatar, faction, level, xp, monsters_owned, level_start_xp, next_level_xp]
       properties:
         player_id:
           type: string
@@ -1395,12 +1391,19 @@ components:
         username:
           type: string
           example: ash
+        display_name:
+          type: string
+          nullable: true
+          description: Name shown instead of the username (1-30 printable characters).
+          example: Ash the Tamer
         avatar:
           type: string
           example: default
         faction:
           type: string
           nullable: true
+          enum: [fire, water, nature, air, earth, null]
+          description: Makes monsters of this element twice as likely as the reward of a win.
           example: water
         level:
           type: integer
@@ -1456,6 +1459,14 @@ components:
           minLength: 1
           maxLength: 40
           example: misty
+    FriendAnswer:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [accepted]
     FriendshipState:
       type: object
       required: [friendship_id, status]
@@ -1492,6 +1503,12 @@ components:
       type: object
       minProperties: 1
       properties:
+        display_name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 30
+          example: Ash the Tamer
         avatar:
           type: string
           minLength: 1
@@ -1500,7 +1517,7 @@ components:
         faction:
           type: string
           nullable: true
-          maxLength: 40
+          enum: [fire, water, nature, air, earth, null]
           example: water
     Monster:
       type: object
@@ -1515,7 +1532,7 @@ components:
           example: Sproutle
         element:
           type: string
-          enum: [fire, water, nature, air, earth]
+          enum: [fire, water, nature, air, earth, null]
           description: Fire beats nature, nature beats water, water beats fire, air beats earth and earth beats air.
         hp:
           type: integer
@@ -1577,7 +1594,7 @@ components:
               type: string
             element:
               type: string
-              enum: [fire, water, nature, air, earth]
+              enum: [fire, water, nature, air, earth, null]
             hp:
               type: integer
             attack:
@@ -1780,6 +1797,44 @@ components:
         action:
           type: string
           enum: [attack, capture, flee]
+    BattleLogEntry:
+      type: object
+      description: |
+        One action of a battle, as the frontend shows it. `damage` appears with `attack`, `chance` with
+        `capture`, `success` with `capture` and `flee`; `wild_strike` appears unless the action ended the battle.
+      required: [turn, action]
+      properties:
+        turn:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+          enum: [attack, capture, flee]
+        damage:
+          type: integer
+          minimum: 0
+          description: Hit points taken from the wild monster (attack only).
+        chance:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The chance of the capture that was tried (capture only).
+        success:
+          type: boolean
+          description: Whether the capture or the flight worked.
+        wild_strike:
+          type: object
+          description: The counter-attack of the wild monster.
+          required: [target, damage, fainted]
+          properties:
+            target:
+              type: string
+              description: Name of the monster that was hit.
+            damage:
+              type: integer
+              minimum: 0
+            fainted:
+              type: boolean
     BattleMember:
       type: object
       required: [player_monster_id, name, level, hp, max_hp]
@@ -1851,7 +1906,7 @@ components:
           type: array
           description: The latest events of the fight, one object per action.
           items:
-            type: object
+            $ref: '#/components/schemas/BattleLogEntry'
         encounter_id:
           type: integer
           nullable: true
@@ -1873,12 +1928,16 @@ components:
           description: The challenger's team.
     DuelAnswer:
       type: object
-      required: [team_id]
+      additionalProperties: false
+      required: [status]
       properties:
+        status:
+          type: string
+          enum: [accepted, declined]
         team_id:
           type: integer
           minimum: 1
-          description: The team of the challenged player.
+          description: The team of the challenged player; required with `accepted`, not allowed with `declined`.
     Duel:
       type: object
       required: [id, status, role, opponent, winner, details, created_at, resolved_at]

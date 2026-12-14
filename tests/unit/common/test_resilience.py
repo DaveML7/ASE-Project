@@ -36,6 +36,9 @@ class FakeResponse:
     def __init__(self, status=200):
         self.status_code = status
 
+    def close(self):
+        pass
+
 
 class ScriptedSession:
     """Answers with the next scripted outcome: a status code or an exception."""
@@ -65,10 +68,10 @@ def test_the_circuit_opens_after_consecutive_failures_and_then_fails_fast(breake
     session = ScriptedSession(*[requests.ConnectionError("down")] * 3)
     for _ in range(3):
         with pytest.raises(requests.ConnectionError):
-            guarded_request(session, "unit-target", "GET", "https://x/y")
+            guarded_request(session, "unit-target", "POST", "https://x/y")
     assert breaker.is_open
     with pytest.raises(CircuitOpen) as refused:
-        guarded_request(session, "unit-target", "GET", "https://x/y")
+        guarded_request(session, "unit-target", "POST", "https://x/y")
     assert len(session.calls) == 3, "an open circuit must not touch the network"
     assert refused.value.retry_after >= 1
 
@@ -79,7 +82,7 @@ def test_a_success_resets_the_failure_count(breaker):
     )
     for _ in range(4):
         try:
-            guarded_request(session, "unit-target", "GET", "https://x/y")
+            guarded_request(session, "unit-target", "POST", "https://x/y")
         except requests.ConnectionError:
             pass
     assert not breaker.is_open
@@ -88,10 +91,10 @@ def test_a_success_resets_the_failure_count(breaker):
 def test_half_open_lets_one_trial_through_and_closes_on_success(breaker):
     session = ScriptedSession(*[503] * 3, 200)
     for _ in range(3):
-        guarded_request(session, "unit-target", "GET", "https://x/y")  # 503 counts as a failure
+        guarded_request(session, "unit-target", "POST", "https://x/y")  # 503 counts as a failure
     assert breaker.is_open
     breaker.clock.now += 11
-    assert guarded_request(session, "unit-target", "GET", "https://x/y").status_code == 200
+    assert guarded_request(session, "unit-target", "POST", "https://x/y").status_code == 200
     assert not breaker.is_open
 
 
@@ -99,12 +102,12 @@ def test_a_failed_trial_reopens_the_circuit(breaker):
     session = ScriptedSession(*[requests.ConnectionError("x")] * 4)
     for _ in range(3):
         with pytest.raises(requests.ConnectionError):
-            guarded_request(session, "unit-target", "GET", "https://x/y")
+            guarded_request(session, "unit-target", "POST", "https://x/y")
     breaker.clock.now += 11
     with pytest.raises(requests.ConnectionError):
-        guarded_request(session, "unit-target", "GET", "https://x/y")  # the trial fails
+        guarded_request(session, "unit-target", "POST", "https://x/y")  # the trial fails
     with pytest.raises(CircuitOpen):
-        guarded_request(session, "unit-target", "GET", "https://x/y")
+        guarded_request(session, "unit-target", "POST", "https://x/y")
 
 
 def test_only_one_trial_runs_while_half_open(breaker):
@@ -119,13 +122,13 @@ def test_only_one_trial_runs_while_half_open(breaker):
 def test_client_errors_never_trip_the_breaker(breaker, status):
     session = ScriptedSession(*[status] * 10)
     for _ in range(10):
-        guarded_request(session, "unit-target", "GET", "https://x/y")
+        guarded_request(session, "unit-target", "POST", "https://x/y")
     assert not breaker.is_open
 
 
 def test_timeouts_are_explicit_and_separate_for_connect_and_read(breaker):
     session = ScriptedSession(200)
-    guarded_request(session, "unit-target", "GET", "https://x/y")
+    guarded_request(session, "unit-target", "POST", "https://x/y")
     connect, read = session.calls[0][2]["timeout"]
     assert 0 < connect <= 3 and read >= connect
 
@@ -144,8 +147,29 @@ def test_the_pooled_session_retries_only_what_is_safe():
     session = resilience.pooled_session()
     retry = session.get_adapter("https://x").max_retries
     assert retry.total == 2 and retry.connect == 2
-    assert set(retry.allowed_methods) == {"GET"}, "a POST must never be replayed after a read error"
-    assert 503 in retry.status_forcelist
+    assert not retry.read and not retry.status, "read errors and 5xx are retried by guarded_request"
+
+
+def test_a_get_is_tried_twice_with_a_new_header_each_time_and_a_post_once(breaker, monkeypatch):
+    monkeypatch.setattr(resilience, "RETRY_BACKOFF", 0)
+    numbers = iter(range(10))
+    session = ScriptedSession(requests.ConnectionError("blip"), 200)
+    response = guarded_request(
+        session, "unit-target", "GET", "https://x/y", headers=lambda: {"X-Try": str(next(numbers))}
+    )
+    assert response.status_code == 200
+    assert [call[2]["headers"]["X-Try"] for call in session.calls] == ["0", "1"]
+    post = ScriptedSession(requests.ConnectionError("blip"), 200)
+    with pytest.raises(requests.ConnectionError):
+        guarded_request(post, "unit-target", "POST", "https://x/y")
+    assert len(post.calls) == 1, "a POST is never sent twice"
+
+
+def test_a_get_answered_503_once_is_retried(breaker, monkeypatch):
+    monkeypatch.setattr(resilience, "RETRY_BACKOFF", 0)
+    session = ScriptedSession(503, 200)
+    assert guarded_request(session, "unit-target", "GET", "https://x/y").status_code == 200
+    assert not breaker.is_open
 
 
 # ------------------------------------------------------------------ catalogue cache
@@ -200,18 +224,22 @@ def test_concurrent_cache_misses_cause_one_refresh():
 
 
 # ------------------------------------------------------------------ service tokens
-def test_service_tokens_are_reused_then_renewed(key_dir, monkeypatch):
-    now = [5000.0]
-    monkeypatch.setattr(service_identity.time, "monotonic", lambda: now[0])
+def test_every_service_token_is_new_and_single_use(key_dir):
     first = service_token("players")
-    assert service_token("players") == first
+    assert service_token("players") != first, "a token is never reused: each carries its own jti"
     assert service_token("teams") != first, "the audience is part of the token"
-    now[0] += service_identity.SERVICE_TOKEN_REUSE + 1
-    assert service_token("players") != first
 
 
-def test_a_reused_token_always_has_enough_life_left():
-    assert service_identity.SERVICE_TOKEN_TTL - service_identity.SERVICE_TOKEN_REUSE >= 15
+def test_the_replay_guard_accepts_a_token_id_once_until_it_expires():
+    now = [1000.0]
+    guard = service_identity.ReplayGuard(clock=lambda: now[0])
+    assert guard.first_use("a", 1060.0)
+    assert not guard.first_use("a", 1060.0), "a second presentation is a replay"
+    assert guard.first_use("b", 1060.0)
+    now[0] = 1061.0
+    assert guard.first_use(
+        "a", 1121.0
+    ), "after expiry the token is invalid anyway and the entry is gone"
 
 
 # ------------------------------------------------------------------ rate limiter memory

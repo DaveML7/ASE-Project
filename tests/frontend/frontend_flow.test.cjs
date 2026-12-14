@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 // The page loads these scripts in this order; the tests evaluate them as one program.
-const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "session.js", "app.js"]
+const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "monster_names.js", "profile_edit.js", "social.js", "session.js", "app.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
   .join("\n");
 
@@ -300,14 +300,14 @@ test("a team row names its members from the collection already on the page", asy
 });
 
 test("checking a team asks the server and shows its answer under the team", async () => {
-  const data = { ...routes(false), "POST /teams/4/validate": { valid: false, violations: ["monster 3 is not yours"], member_ids: [1, 2, 3] } };
+  const data = { ...routes(false), "GET /teams/4/validation": { valid: false, violations: ["monster 3 is not yours"], member_ids: [1, 2, 3] } };
   const { element, requests, ready } = browser(data);
   await ready();
   requests.length = 0;
   const check = element("teams").children[0].children[3].children[2];
   assert.equal(check.textContent, "Check rules");
   await check.handlers.click();
-  assert.deepEqual(requests, ["POST /teams/4/validate"]);
+  assert.deepEqual(requests, ["GET /teams/4/validation"]);
   assert.match(element("teams").textContent, /Not valid: monster 3 is not yours Edit the team to fix it\./);
 });
 

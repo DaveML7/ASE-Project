@@ -9,7 +9,7 @@ import pytest
 import requests
 import urllib3
 from database_access import run_script, scalar
-from test_service_identity_live import DB_MANAGER, register, service_token
+from test_service_identity_live import DB_MANAGER, ServiceHeaders, register
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 pytestmark = [
@@ -27,7 +27,7 @@ def http():
 
 
 def as_service(caller):
-    return {"X-Service-Token": service_token(caller, "db-manager")}
+    return ServiceHeaders(caller, "db-manager")
 
 
 # ------------------------------------------------------- references replace foreign keys

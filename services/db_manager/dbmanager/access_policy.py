@@ -59,8 +59,8 @@ TABLES: dict[str, Table] = {
     "revoked_tokens": _t("auth_data", {"jti", "player_id", "expires_at"}, integer_filters={"id"}),
     "players": _t(
         "players_data",
-        {"id", "username", "avatar", "faction"},
-        updatable={"avatar", "faction"},
+        {"id", "username", "display_name", "avatar", "faction"},
+        updatable={"display_name", "avatar", "faction"},
         incrementable={"xp"},
         returned_on_increment=("id", "xp", "level"),
         extra_filters={"created_at", "level", "xp"},

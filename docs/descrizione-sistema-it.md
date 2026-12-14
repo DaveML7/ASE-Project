@@ -278,7 +278,7 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-09 I miei mostri | `GET /players/me/monsters` | `services/players/` |
 | US-10, US-11 Catalogo e immagine | `GET /monsters`, `/monsters/{id}`, `/monsters/{id}/image`: pubblici, in cache, con `ETag` | `services/monsters/` |
 | US-12 Mostro vinto aggiunto | Una vittoria può aggiungere un mostro non posseduto | `encounter_rules.pick_reward`, `encounter_results.py` |
-| US-14, 15, 16 Squadre | Creare, sostituire, eliminare, validare (`POST /teams/{id}/validate`) | `services/teams/` |
+| US-14, 15, 16 Squadre | Creare, sostituire, eliminare, validare (`GET /teams/{id}/validation`) | `services/teams/` |
 | US-17 Incontri disponibili | `GET /encounters` | `services/encounters/` |
 | US-18, 19 Avviare e risolvere | `POST /encounters`: lo decide il server | `encounter_rules.py`, `encounter_resolution.py` |
 | US-20 Dettagli del risultato | `GET /encounters/{id}` | `services/encounters/` |
@@ -290,7 +290,7 @@ Tutte le story **rosse e gialle** (obbligatorie) sono realizzate: **US-01, 02, 0
 | US-13 (facoltativa) Migliorare o personalizzare | `PATCH /players/me/monsters/{id}` (soprannome); i mostri salgono di livello da soli combattendo (PE e livello in collezione e in `progress.monsters`) | `services/players/app.py`, `monster_training.py` |
 | US-21, US-22 (facoltative) Lasciare un incontro, scegliere le azioni | Battaglia interattiva: `attack`, `capture`, `flee` | `battle_rules.py`, `battle_flow.py`, `battle_operations.py` |
 | US-26 (facoltativa) Amici | `/players/me/friends`: chiedere, accettare, rimuovere | `friend_list.py`, `friend_operations.py` |
-| US-27 (facoltativa) Sfidare un amico | `/encounters/duels`: sfida, accetta, rifiuta; nessuna PE | `duel_rules.py`, `duel_flow.py`, `duel_operations.py` |
+| US-27 (facoltativa) Sfidare un amico | `POST /encounters/duels` per sfidare, `PATCH /encounters/duels/{id}` per accettare o rifiutare; nessuna PE | `duel_rules.py`, `duel_flow.py`, `duel_operations.py` |
 
 ---
 
@@ -502,7 +502,7 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
 | --- | --- | --- |
 | Avviare tutto | `docker compose up` | tredici contenitori "healthy" in esecuzione; `init` termina da solo |
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
-| Test unitari | `python -m pytest -q` | 891 passati, 105 saltati (servono lo stack) |
+| Test unitari | `python -m pytest -q` | 1057 passati, 155 saltati (servono lo stack) |
 | Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 996 passati |
 | Test del frontend | `node --test tests/frontend/*.test.cjs` | 29 passati |
 | Test di componente e integrazione | `newman run ...` (vedi README) | 0 asserzioni fallite |
@@ -523,7 +523,7 @@ soprattutto rami per un database o un servizio che si guasta in un istante preci
 * **Nessuna user story mancante**: sono realizzate tutte, rosse, gialle e verdi.
 * Il **db-manager** è ancora un solo componente da cui passano tutti i servizi (la sua disponibilità è l'ultima
   dipendenza condivisa), anche se i dati stanno su cinque server.
-* Un token revocato è rifiutato ovunque entro 5 secondi (subito in auth e nel gateway); in quella finestra un
+* Un token revocato è rifiutato ovunque entro 1 secondo (subito in auth e nel gateway); in quella finestra un
   token rubato funziona ancora negli altri servizi.
 * I contatori dei limiti di richieste vivono nel processo del gateway; per più repliche servirebbe un archivio
   condiviso (ad esempio Redis).

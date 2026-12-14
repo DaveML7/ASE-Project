@@ -1,0 +1,199 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+// The page loads these scripts in this order; the tests evaluate them as one program.
+const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "monster_names.js", "profile_edit.js", "social.js", "session.js", "app.js"]
+  .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
+  .join("\n");
+
+// A just-enough DOM: elements remember their children and text, nothing is parsed as HTML.
+function node(tag = "div") {
+  const n = {
+    tag, children: [], dataset: {}, style: {}, className: "", hidden: false, disabled: false,
+    value: "", handlers: {}, _text: "",
+    attributes: {},
+    addEventListener(type, handler) { this.handlers[type] = handler; },
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    get textContent() { return this._text + this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join(""); },
+    set textContent(value) { this._text = value; this.children = []; },
+  };
+  return n;
+}
+
+function browser(routes, token = "token") {
+  const elements = new Map();
+  const requests = [];
+  const bodies = {};
+  const element = (id) => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  const fetch = async (url, options = {}) => {
+    const route = url.replace("https://localhost:8443/api/v1", "");
+    const key = `${options.method || "GET"} ${route}`;
+    requests.push(key);
+    if (options.body) bodies[key] = JSON.parse(options.body);
+    const answer = routes[key] ?? routes[route.split("?")[0]];
+    if (answer instanceof Error) throw answer; // the server cannot be reached
+    // `{ status, ...body }`: an error answer with that HTTP status
+    const code = answer?.status && typeof answer.status === "number" ? answer.status : 200;
+    return { ok: code < 400, status: code, headers: { get: () => null }, text: async () => JSON.stringify(answer) };
+  };
+  const context = vm.createContext({
+    fetch,
+    document: { getElementById: element, createElement: node },
+    sessionStorage: { getItem: () => token, setItem() {}, removeItem() {} },
+    Option: function Option(text, value) { return { text, value }; },
+    AbortController, setTimeout, clearTimeout,
+  });
+  vm.runInContext(source, context); // the script boots itself: a stored token triggers loadPlayer()
+  return { context, element, requests, bodies, ready: () => new Promise((done) => setTimeout(done, 20)) };
+}
+
+const monster = (id, extra = {}) => ({
+  id, player_monster_id: id, name: `M${id}`, element: "fire", hp: 10, attack: 5, defence: 3, image_url: `/monsters/${id}/image`, ...extra,
+});
+
+const base = () => ({
+  "/players/me": { username: "ash", display_name: null, avatar: null, faction: null, level: 1, xp: 20, monsters_owned: 2, level_start_xp: 0, next_level_xp: 100 },
+  "/players/me/monsters": [monster(1), monster(2, { nickname: "Rex" })],
+  "/monsters": [monster(1)],
+  "/teams": [{ id: 4, name: "A", member_ids: [1, 2], max_size: 3 }],
+  "/encounters": [],
+  "/history": [],
+});
+
+const run = (context, code) => vm.runInContext(code, context);
+
+test("a nickname is sent, the collection and the teams are read again, and an empty one removes it", async () => {
+  const routes = { ...base(), "PATCH /players/me/monsters/1": { player_monster_id: 1 } };
+  const { context, element, requests, bodies, ready } = browser(routes);
+  await ready();
+  requests.length = 0;
+  await run(context, 'setNickname({ player_monster_id: 1, name: "M1" }, "Blaze")');
+  assert.deepEqual(bodies["PATCH /players/me/monsters/1"], { nickname: "Blaze" });
+  assert.ok(requests.includes("GET /players/me/monsters") && requests.includes("GET /teams"));
+  assert.match(element("status").textContent, /M1 is now called Blaze/);
+  await run(context, 'setNickname({ player_monster_id: 1, name: "M1" }, null)');
+  assert.deepEqual(bodies["PATCH /players/me/monsters/1"], { nickname: null });
+  assert.match(element("status").textContent, /own name back/);
+});
+
+test("every monster of the collection has a nickname button that says what it does", async () => {
+  const { context, ready } = browser(base());
+  await ready();
+  const plain = run(context, 'nicknameEditor({ player_monster_id: 1, name: "M1" })');
+  const named = run(context, 'nicknameEditor({ player_monster_id: 2, name: "M2", nickname: "Rex" })');
+  assert.match(plain.textContent, /Add a nickname/);
+  assert.match(named.textContent, /Change nickname/);
+  assert.match(named.textContent, /Remove/);
+});
+
+test("the profile form sends the display name, the avatar and the faction; empty ones are cleared or left", async () => {
+  const saved = { ...base()["/players/me"], display_name: "Ash the Tamer", avatar: "wizard", faction: "water" };
+  const { context, element, bodies, ready } = browser({ ...base(), "PATCH /players/me": saved });
+  await ready();
+  element("profile-name").value = "  Ash the Tamer ";
+  element("profile-avatar").value = "wizard";
+  element("profile-faction").value = "water";
+  await run(context, "saveProfile()");
+  assert.deepEqual(bodies["PATCH /players/me"], { display_name: "Ash the Tamer", faction: "water", avatar: "wizard" });
+  assert.match(element("profile").textContent, /Ash the Tamer/, "the top bar shows the display name");
+  element("profile-name").value = "";
+  element("profile-avatar").value = "";
+  element("profile-faction").value = "";
+  await run(context, "saveProfile()");
+  assert.deepEqual(bodies["PATCH /players/me"], { display_name: null, faction: null });
+});
+
+test("a display name that is too long is refused on the page, before any request", async () => {
+  const { context, element, requests, ready } = browser(base());
+  await ready();
+  requests.length = 0;
+  element("profile-name").value = "x".repeat(31);
+  await run(context, "saveProfile()");
+  assert.match(element("profile-error").textContent, /at most 30/);
+  assert.deepEqual(requests, []);
+});
+
+const friends = [
+  { friendship_id: 1, player_id: "p-misty", username: "misty", level: 3, status: "friend", since: "2026-01-01T00:00:00Z" },
+  { friendship_id: 2, player_id: "p-brock", username: "brock", level: 2, status: "incoming", since: "2026-01-02T00:00:00Z" },
+  { friendship_id: 3, player_id: "p-gary", username: "gary", level: 1, status: "outgoing", since: "2026-01-03T00:00:00Z" },
+];
+
+test("the friends screen lists friends, received and sent requests, and the duels", async () => {
+  const duels = [
+    { id: 7, status: "pending", role: "challenged", opponent: { player_id: "p-misty", username: "misty" }, winner: null, details: null },
+    { id: 6, status: "resolved", role: "challenger", opponent: { player_id: "p-misty", username: "misty" }, winner: "you", details: { scores: { challenger: 81.4, challenged: 60.2 } } },
+  ];
+  const { context, element, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": duels });
+  await ready();
+  await run(context, "loadSocial()");
+  const shown = element("friends").textContent;
+  assert.match(shown, /misty \(level 3\)/);
+  assert.match(shown, /brock \(level 2\)wants to be your friend/);
+  assert.match(shown, /waiting for an answer/);
+  const duelsText = element("duels").textContent;
+  assert.match(duelsText, /misty.*challenged you/);
+  assert.match(duelsText, /You won against misty.*score 81 to 60/);
+});
+
+test("friend requests: send by username, accept, decline and remove (the second click confirms)", async () => {
+  const { context, element, requests, bodies, ready } = browser({
+    ...base(), "/players/me/friends": friends, "/encounters/duels": [],
+    "POST /players/me/friends": { friendship_id: 9, status: "outgoing" },
+    "PATCH /players/me/friends/2": { friendship_id: 2, status: "friend" },
+    "DELETE /players/me/friends/2": null, "DELETE /players/me/friends/1": null,
+  });
+  await ready();
+  element("friend-name").value = " pikachu ";
+  await run(context, "addFriend()");
+  assert.deepEqual(bodies["POST /players/me/friends"], { username: "pikachu" });
+  assert.match(element("status").textContent, /Request sent to pikachu/);
+  element("friend-name").value = "";
+  await run(context, "addFriend()");
+  assert.match(element("friend-error").textContent, /Type the username/);
+  await run(context, 'answerFriend({ friendship_id: 2, username: "brock" })');
+  assert.deepEqual(bodies["PATCH /players/me/friends/2"], { status: "accepted" });
+  await run(context, 'removeFriend({ friendship_id: 2, username: "brock" }, "declined")');
+  assert.ok(requests.includes("DELETE /players/me/friends/2"));
+  const first = await run(context, 'confirmRemove({ friendship_id: 1, username: "misty" })');
+  assert.equal(first, "", "the first click only asks");
+  assert.ok(!requests.includes("DELETE /players/me/friends/1"));
+  await run(context, 'confirmRemove({ friendship_id: 1, username: "misty" })');
+  assert.ok(requests.includes("DELETE /players/me/friends/1"));
+});
+
+test("a duel is sent with the chosen team and fought with the chosen team", async () => {
+  const duel = { id: 7, opponent: { username: "misty" } };
+  const { context, element, bodies, ready } = browser({
+    ...base(), "/players/me/friends": friends, "/encounters/duels": [],
+    "POST /encounters/duels": { id: 8 },
+    "PATCH /encounters/duels/7": { id: 7, status: "resolved", winner: "opponent" },
+  });
+  await ready();
+  await run(context, "loadSocial()");
+  element("duel-team").value = "4";
+  await run(context, `challenge({ player_id: "p-misty", username: "misty" })`);
+  assert.deepEqual(bodies["POST /encounters/duels"], { friend_id: "p-misty", team_id: 4 });
+  const message = await run(context, `answerDuel(${JSON.stringify(duel)}, true)`);
+  assert.deepEqual(bodies["PATCH /encounters/duels/7"], { status: "accepted", team_id: 4 });
+  assert.match(message, /You lost the duel against misty/);
+  await run(context, `answerDuel(${JSON.stringify(duel)}, false)`);
+  assert.deepEqual(bodies["PATCH /encounters/duels/7"], { status: "declined" });
+});
+
+test("a duel without a team asks for one and sends nothing", async () => {
+  const { context, element, requests, ready } = browser({ ...base(), "/teams": [], "/players/me/friends": friends, "/encounters/duels": [] });
+  await ready();
+  await run(context, "loadSocial()");
+  requests.length = 0;
+  await assert.rejects(run(context, 'challenge({ player_id: "p-misty", username: "misty" })'), /Choose a team/);
+  assert.ok(!requests.some((r) => r.startsWith("POST")));
+});

@@ -11,7 +11,7 @@ import uuid
 import pytest
 import requests
 import urllib3
-from test_service_identity_live import DB_MANAGER, PLAYERS, register, service_token
+from test_service_identity_live import DB_MANAGER, PLAYERS, ServiceHeaders, register
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -45,7 +45,7 @@ def http():
 
 
 def ask(http, caller, method, path, **kwargs):
-    headers = {"X-Service-Token": service_token(caller, "db-manager")}
+    headers = ServiceHeaders(caller, "db-manager")
     return http.request(method, f"{DB_MANAGER}{path}", headers=headers, **kwargs)
 
 
@@ -172,7 +172,7 @@ def test_an_encounter_gives_xp_only_to_the_monsters_of_its_own_player(http):
 
 
 def provision(http, body):
-    headers = {"X-Service-Token": service_token("auth", "players")}
+    headers = ServiceHeaders("auth", "players")
     return http.post(f"{PLAYERS}/internal/players", headers=headers, json=body)
 
 

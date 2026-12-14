@@ -24,5 +24,9 @@ RUN rm -f /usr/local/bin/gosu
 # Pick up Alpine security fixes published after the base image was built (the image scan
 # fails the build on any fixable HIGH/CRITICAL, e.g. libxml2 CVE-2026-86144).
 RUN apk upgrade --no-cache
+
+# Never root: the compose file already says `user: postgres`; the image says it too, so a plain
+# `docker run` of it is unprivileged as well (Trivy rule DS002).
+USER postgres
 ENTRYPOINT ["start-db"]
 CMD ["postgres"]

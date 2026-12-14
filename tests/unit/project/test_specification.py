@@ -362,19 +362,21 @@ def throttle():
 
 
 @pytest.mark.parametrize(
-    "path", ["", "battles", "duels", "duels/7/accept"], ids=["instant", "battle", "duel", "answer"]
+    ("method", "path"),
+    [("POST", ""), ("POST", "battles"), ("POST", "duels"), ("PATCH", "duels/7")],
+    ids=["instant", "battle", "duel", "answer"],
 )
-def test_every_way_to_start_an_encounter_counts_against_the_same_limit(throttle, path):
+def test_every_way_to_start_an_encounter_counts_against_the_same_limit(throttle, method, path):
     """Battles and duels are encounters too: they cannot be used to get around the limit."""
     other = "battles" if path != "battles" else ""
     assert throttle.retry_after("encounters", "POST", other, "1.1.1.1", PLAYER, None) == 0
-    assert throttle.retry_after("encounters", "POST", path, "1.1.1.1", PLAYER, None) == 0
-    assert throttle.retry_after("encounters", "POST", path, "1.1.1.1", PLAYER, None) > 0
+    assert throttle.retry_after("encounters", method, path, "1.1.1.1", PLAYER, None) == 0
+    assert throttle.retry_after("encounters", method, path, "1.1.1.1", PLAYER, None) > 0
 
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [("POST", "battles/7/actions"), ("POST", "duels/7/decline"), ("GET", ""), ("GET", "duels")],
+    [("POST", "battles/7/actions"), ("GET", ""), ("GET", "duels"), ("GET", "duels/7")],
 )
 def test_reading_and_playing_turns_only_count_against_the_baseline(throttle, method, path):
     for _ in range(10):

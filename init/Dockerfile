@@ -22,7 +22,7 @@ RUN useradd --uid 10001 --create-home appuser \
     && mkdir -p /runtime/.master /runtime/gateway /runtime/auth /runtime/players \
         /runtime/monsters /runtime/teams /runtime/encounters /runtime/history \
         /runtime/db-manager /runtime/db-auth /runtime/db-players /runtime/db-monsters \
-        /runtime/db-teams /runtime/db-encounters \
+        /runtime/db-teams /runtime/db-encounters /runtime/redis \
     && chown -R appuser /runtime
 COPY init.py /opt/init.py
 COPY provisioning /opt/provisioning

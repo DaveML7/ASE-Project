@@ -60,7 +60,11 @@ def world(http):
     sent = http.post(f"{GATEWAY}/players/me/friends", headers=a["h"], json={"username": b["name"]})
     friendship = sent.json()["friendship_id"]
     assert (
-        http.post(f"{GATEWAY}/players/me/friends/{friendship}/accept", headers=b["h"]).status_code
+        http.patch(
+            f"{GATEWAY}/players/me/friends/{friendship}",
+            headers=b["h"],
+            json={"status": "accepted"},
+        ).status_code
         == 200
     )
     encounter = http.post(
@@ -94,7 +98,7 @@ def attempts(a: dict, c: dict) -> list[tuple[str, str, dict | None]]:
         ("GET", f"/teams/{a['team']}", None),
         ("PUT", f"/teams/{a['team']}", {"name": "stolen", "member_ids": [c["monster"]]}),
         ("DELETE", f"/teams/{a['team']}", None),
-        ("POST", f"/teams/{a['team']}/validate", None),
+        ("GET", f"/teams/{a['team']}/validation", None),
         ("POST", "/encounters", {"team_id": a["team"], "template_id": 1}),
         ("POST", "/encounters/battles", {"team_id": a["team"], "template_id": 1}),
         ("GET", f"/encounters/{a['encounter']}", None),
@@ -102,10 +106,10 @@ def attempts(a: dict, c: dict) -> list[tuple[str, str, dict | None]]:
         ("GET", f"/encounters/battles/{a['battle']}", None),
         ("POST", f"/encounters/battles/{a['battle']}/actions", {"action": "flee"}),
         ("GET", f"/encounters/duels/{a['duel']}", None),
-        ("POST", f"/encounters/duels/{a['duel']}/accept", {"team_id": c["team"]}),
-        ("POST", f"/encounters/duels/{a['duel']}/decline", None),
+        ("PATCH", f"/encounters/duels/{a['duel']}", {"status": "accepted", "team_id": c["team"]}),
+        ("PATCH", f"/encounters/duels/{a['duel']}", {"status": "declined"}),
         ("PATCH", f"/players/me/monsters/{a['monster']}", {"nickname": "stolen"}),
-        ("POST", f"/players/me/friends/{a['friendship']}/accept", None),
+        ("PATCH", f"/players/me/friends/{a['friendship']}", {"status": "accepted"}),
         ("DELETE", f"/players/me/friends/{a['friendship']}", None),
     ]
 

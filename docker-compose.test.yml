@@ -12,15 +12,19 @@ services:
       RATE_LIMIT_ENCOUNTERS_PER_PLAYER: "100000"
       RATE_LIMIT_REQUESTS_PER_PLAYER: "100000"
       RATE_LIMIT_PUBLIC_PER_IP: "100000"
-  auth:       {ports: ["127.0.0.1:5001:5001"]}
-  players:    {ports: ["127.0.0.1:5002:5002"]}
-  monsters:   {ports: ["127.0.0.1:5003:5003"]}
-  teams:      {ports: ["127.0.0.1:5004:5004"]}
-  encounters: {ports: ["127.0.0.1:5005:5005"]}
-  history:    {ports: ["127.0.0.1:5006:5006"]}
+  # The published ports are reached by Newman, Bruno and the live tests, which hold no service
+  # certificate: so the test stack does NOT ask callers for one (REQUIRE_CLIENT_CERT=0). The normal
+  # stack does (mutual TLS between services); services still present their own certificate here.
+  auth:       {ports: ["127.0.0.1:5001:5001"], environment: {REQUIRE_CLIENT_CERT: "0"}}
+  players:    {ports: ["127.0.0.1:5002:5002"], environment: {REQUIRE_CLIENT_CERT: "0"}}
+  monsters:   {ports: ["127.0.0.1:5003:5003"], environment: {REQUIRE_CLIENT_CERT: "0"}}
+  teams:      {ports: ["127.0.0.1:5004:5004"], environment: {REQUIRE_CLIENT_CERT: "0"}}
+  encounters: {ports: ["127.0.0.1:5005:5005"], environment: {REQUIRE_CLIENT_CERT: "0"}}
+  history:    {ports: ["127.0.0.1:5006:5006"], environment: {REQUIRE_CLIENT_CERT: "0"}}
   # the recovery of interrupted two-phase commits runs every few seconds, so tests can watch it
   db-manager:
-    ports: ["127.0.0.1:5010:5010"]
+    ports: ["127.0.0.1:5010-5011:5010"]   # one host port per replica
     environment:
+      REQUIRE_CLIENT_CERT: "0"
       RECOVERY_INTERVAL_SECONDS: "2"
       RECOVERY_MIN_AGE_SECONDS: "3"

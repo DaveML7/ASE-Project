@@ -99,19 +99,19 @@ each are in [backlog.md](backlog.md).
 | US-09 My monsters | `GET /players/me/monsters`, each with its characteristics and level | `services/players/app.py` |
 | US-10, US-11 Catalogue, image | `GET /monsters`, `/monsters/{id}`, `/monsters/{id}/image`; public, cached, with `ETag` and `304` | `services/monsters/app.py`, `common/ase_common/http_cache.py`, `catalogue.py` |
 | US-12 Earned monster added | A winning encounter may add a monster the player does not own; no duplicates (unique constraint) | `encounter_rules.pick_reward`, `dbmanager/operations/encounter_results.py` |
-| US-14, US-15, US-16 Teams | Create (1-3 monsters, all owned, no repeats, at most 20 teams), replace members, delete, and `POST /teams/{id}/validate` | `services/teams/team_rules.py` (pure rules), `team_store.py`, `dbmanager/operations/team_operations.py` |
+| US-14, US-15, US-16 Teams | Create (1-3 monsters, all owned, no repeats, at most 20 teams), replace members, delete, and `GET /teams/{id}/validation` | `services/teams/team_rules.py` (pure rules), `team_store.py`, `dbmanager/operations/team_operations.py` |
 | US-17 Available encounters | `GET /encounters`: templates with their wild monster | `services/encounters/app.py` |
 | US-18, US-19 Start and resolve | `POST /encounters`: the server computes the result; the client cannot send an outcome | `encounter_rules.py` (rules), `encounter_resolution.py` (flow) |
 | US-20 Result details | The stored snapshot: team, wild monster, score against threshold, XP, reward | `GET /encounters/{id}` |
 | US-23, US-24 History | `GET /history` (keyset pages, newest first, `Link` header) and `GET /history/{id}` | `services/history/app.py`, `dbmanager/operations/encounter_history.py` |
 | US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/operations/encounter_results.py`, `db/schema/*.sql`; `tests/integration/`, `concurrency_races.py` |
-| US-28 Simple interface | A static page with five tabs: Play (opponents with their wild monster, interactive battles with attack, capture and flee, quick fights, a report with the reason of the result, the moves, the XP of the player and of each monster), Teams (create, edit, check against the rules, delete, use in Play), My monsters (level and experience), History (pages of 5 or 10 with the details and moves of each encounter) and All monsters; sign in and registration with first monster choice and errors under the fields | `frontend/` |
-| US-04, US-08 (optional) | Avatar and faction via `PATCH /players/me` (the username is the login identifier and is immutable) | `services/players/app.py` |
+| US-28 Simple interface | A static page with seven tabs (Play, Teams, My monsters with nicknames, Friends with duels, History, All monsters, Profile): Play (opponents with their wild monster, interactive battles with attack, capture and flee, quick fights, a report with the reason of the result, the moves, the XP of the player and of each monster), Teams (create, edit, check against the rules, delete, use in Play), My monsters (level and experience), History (pages of 5 or 10 with the details and moves of each encounter) and All monsters; sign in and registration with first monster choice and errors under the fields | `frontend/` |
+| US-04, US-08 (optional) | Avatar, display name and faction via `PATCH /players/me`; the faction (fire, water, nature, air, earth) doubles the weight of its element in reward drops (the username is the login identifier and is immutable) | `services/players/app.py` |
 | US-07 (optional) Choose the first monster | `first_monster_id` at registration, one of the common monsters; the two others are the default starters | `services/players/player_creation.py` (`choose_starters`), `services/auth/account_registration.py` |
 | US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname); monsters level up on their own: the monsters of the team earn the XP of every encounter (`xp`, `level` in the collection and in `progress.monsters`) | `services/players/app.py`, `dbmanager/operations/encounter_results.py` |
 | US-21, US-22 (optional) Leave an encounter, choose actions | `POST /encounters/battles`, then `POST /encounters/battles/{id}/actions` with `attack`, `capture` or `flee`; the state is saved after every action | `services/encounters/battle_rules.py` (rules), `battle_flow.py` (flow), `dbmanager/operations/battle_operations.py` |
-| US-26 (optional) Friends | `/players/me/friends`: ask by username, accept, remove, cancel; visible only to the two sides | `services/players/friend_list.py`, `dbmanager/operations/friend_operations.py` |
-| US-27 (optional) Challenge a friend | `POST /encounters/duels`, `accept`, `decline`; the challenger's team stays hidden until the answer; no XP | `services/encounters/duel_rules.py`, `duel_flow.py`, `dbmanager/operations/duel_operations.py` |
+| US-26 (optional) Friends | `/players/me/friends`: ask by username, accept (`PATCH` with `accepted`), remove, cancel; visible only to the two sides | `services/players/friend_list.py`, `dbmanager/operations/friend_operations.py` |
+| US-27 (optional) Challenge a friend | `POST /encounters/duels`, then `PATCH /encounters/duels/{id}` with `accepted` or `declined`; the challenger's team stays hidden until the answer; no XP | `services/encounters/duel_rules.py`, `duel_flow.py`, `dbmanager/operations/duel_operations.py` |
 
 ### 4.2 The game rules ([game-rules.md](game-rules.md))
 
@@ -146,7 +146,7 @@ each are in [backlog.md](backlog.md).
 | Static analysis and dependency scans | Ruff, bandit, pip-audit (exact pins), Trivy on every image, Dependabot, all in CI |
 | Backlog completed | [backlog.md](backlog.md) and the spreadsheet, generated from one data table |
 | GitHub Actions workflow copy | `docs/github-actions/ci.yml`, identical to `.github/workflows/ci.yml` (tested) |
-| Final report (PDF) | Not in the repository: it needs the course template |
+| Final report (PDF) | `docs/Monster_Tamers_Final_Report.pdf` (source `docs/report/`); member details and the Docker Scout screenshot are filled in by the group |
 
 ## 5. The data
 
@@ -281,16 +281,15 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
 * **Form checks are only a convenience.** Lengths and required fields are checked in the page to show the
   mistake under the field; the server checks everything again and its `{"error", "message"}` answer is what
   the page shows (with the field it names, or the `Retry-After` delay on a 429).
-* **Nothing is decided in the page.** Team validity comes from `POST /teams/{id}/validate`, levels and the XP
+* **Nothing is decided in the page.** Team validity comes from `GET /teams/{id}/validation`, levels and the XP
   needed for the next level from `/players/me`, the result of an encounter from `POST /encounters`; the
   history is paged with the server's cursor (`before`), 5 or 10 entries at a time.
 
 ## 10. Known limits and choices
 
 * There is no known functional gap: every story of the backlog is implemented. Open points are operational.
-* The five database servers remove the single shared server, but the db-manager is still one component
-  that every service goes through; its availability is the remaining shared dependency.
-* A revoked token is refused everywhere within 5 seconds (at once in the gateway and in auth); during that
-  window a stolen token still works in the other services.
-* Rate-limit counters live in the gateway process (one process, no shared store).
-* The final report PDF needs the course template and is not in the repository.
+* The db-manager runs as two replicas; the shared Redis is a single container, but both users of it fall back to local memory if it is down.
+* A revoked token is refused everywhere within 1 second (at once in the gateway and in auth).
+* A compromised service can still do what its own database role allows.
+* The component-test stack runs with mutual TLS off; the CI job `mtls` runs the gateway suites on the shipped stack, which enforces it (see docs/security.md).
+* The final report is `docs/Monster_Tamers_Final_Report.pdf`; the group completes the member table and the Docker Scout screenshot.

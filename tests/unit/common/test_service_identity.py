@@ -54,6 +54,15 @@ def test_allowed_caller_is_identified(callee):
     assert response.status_code == 200 and response.json == {"caller": "encounters"}
 
 
+def test_a_captured_service_token_cannot_be_replayed(callee):
+    client, sign_as, _ = callee
+    token = sign_as("encounters")
+    assert call(client, token).status_code == 200
+    replay = call(client, token)
+    assert replay.status_code == 403 and replay.json["message"] == "service token already used"
+    assert call(client, sign_as("encounters")).status_code == 200, "a new token is accepted"
+
+
 def test_missing_or_garbage_token_is_refused(callee):
     client, _, _ = callee
     assert call(client).status_code == 403
@@ -123,19 +132,24 @@ def test_internal_route_also_needs_the_owners_user_token(callee):
     from ase_common import issue_token
 
     client, sign_as, _ = callee
-    service = sign_as("encounters")
     alice, mallory = issue_token("alice", "a"), issue_token("mallory", "m")
-    headers = {"X-Service-Token": service}
-    assert client.get("/internal/owned/alice", headers=headers).status_code == 401  # no user token
+
+    def headers():
+        """A single-use service token: each request needs a new one."""
+        return {"X-Service-Token": sign_as("encounters")}
+
+    assert (
+        client.get("/internal/owned/alice", headers=headers()).status_code == 401
+    )  # no user token
     assert (
         client.get(
-            "/internal/owned/alice", headers={**headers, "Authorization": f"Bearer {mallory}"}
+            "/internal/owned/alice", headers={**headers(), "Authorization": f"Bearer {mallory}"}
         ).status_code
         == 403
     )
     assert (
         client.get(
-            "/internal/owned/alice", headers={**headers, "Authorization": f"Bearer {alice}"}
+            "/internal/owned/alice", headers={**headers(), "Authorization": f"Bearer {alice}"}
         ).status_code
         == 200
     )

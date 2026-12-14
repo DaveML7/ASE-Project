@@ -34,9 +34,14 @@ def call_service(
     `user_token` forwards the end user's own JWT: the callee verifies it itself, so a
     service can only act on behalf of a player whose token it actually holds.
     """
-    headers = {SERVICE_HEADER: service_token(service)}
-    if user_token:
-        headers["Authorization"] = f"Bearer {user_token}"
+
+    def headers() -> dict:
+        """Headers of one attempt: a new single-use service token every time."""
+        found = {SERVICE_HEADER: service_token(service)}
+        if user_token:
+            found["Authorization"] = f"Bearer {user_token}"
+        return found
+
     return guarded_request(
         peer_session(),
         service,

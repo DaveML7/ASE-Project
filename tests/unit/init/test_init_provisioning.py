@@ -31,9 +31,13 @@ def names(directory):
 def test_every_service_gets_only_what_it_needs(provisioned):
     _, root = provisioned
     tls = {"tls.crt", "tls.key", "ca.crt"}
-    assert names(root / "gateway") == tls | {"service.key", "jwt_public.pem"}
-    assert names(root / "monsters") == tls | {"service.key"}  # public catalogue: no user-token key
-    assert names(root / "auth") == tls | {
+    store = {"redis_password"}  # every component that checks a counter or a used token
+    assert names(root / "gateway") == tls | store | {"service.key", "jwt_public.pem"}
+    assert names(root / "monsters") == tls | store | {
+        "service.key"
+    }  # public catalogue: no user-token key
+    assert names(root / "redis") == tls | store
+    assert names(root / "auth") == tls | store | {
         "service.key",
         "jwt_public.pem",
         "jwt_private.pem",
@@ -43,8 +47,12 @@ def test_every_service_gets_only_what_it_needs(provisioned):
         "encounters.pub",
         "history.pub",  # every service that verifies user tokens reads the revocation list
     }
-    assert names(root / "teams") == tls | {"service.key", "jwt_public.pem", "encounters.pub"}
-    assert names(root / "db-manager") == tls | {
+    assert names(root / "teams") == tls | store | {
+        "service.key",
+        "jwt_public.pem",
+        "encounters.pub",
+    }
+    assert names(root / "db-manager") == tls | store | {
         "data_encryption_key",
         *(f"db_app_password_{owner}" for owner in OWNERS),
         "auth.pub",
@@ -145,3 +153,15 @@ def test_certificates_chain_to_the_ca_and_name_the_service(provisioned, service)
     assert service in san.get_values_for_type(x509.DNSName)
     assert "localhost" in san.get_values_for_type(x509.DNSName)
     assert isinstance(ca.public_key(), ec.EllipticCurvePublicKey)
+
+
+def test_every_certificate_can_also_be_shown_as_a_client_certificate(provisioned):
+    """Mutual TLS between services: the same certificate serves as server and as client identity."""
+    from cryptography import x509
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    _, root = provisioned
+    for service in ["gateway", "players", "db-manager", "redis"]:
+        certificate = x509.load_pem_x509_certificate((root / service / "tls.crt").read_bytes())
+        usage = certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+        assert ExtendedKeyUsageOID.SERVER_AUTH in usage and ExtendedKeyUsageOID.CLIENT_AUTH in usage

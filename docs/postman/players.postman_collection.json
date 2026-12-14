@@ -188,7 +188,7 @@
           }
         },
         {
-          "name": "profile - update avatar and faction",
+          "name": "profile - update display name, avatar and faction",
           "event": [
             {
               "listen": "test",
@@ -196,7 +196,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"changes are returned\", function () { const b = pm.response.json(); pm.expect(b.avatar).to.equal('wizard'); pm.expect(b.faction).to.equal('Embers'); });"
+                  "pm.test(\"changes are returned\", function () { const b = pm.response.json(); pm.expect(b.avatar).to.equal('wizard'); pm.expect(b.faction).to.equal('fire'); pm.expect(b.display_name).to.equal('Ash the Tamer'); pm.expect(b.username).to.not.equal(b.display_name); });"
                 ]
               }
             }
@@ -231,7 +231,111 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"avatar\": \"wizard\", \"faction\": \"Embers\"}",
+              "raw": "{\"display_name\": \"Ash the Tamer\", \"avatar\": \"wizard\", \"faction\": \"fire\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "profile - faction must be one of the five elements",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{players_url}}/players/me",
+              "host": [
+                "{{players_url}}"
+              ],
+              "path": [
+                "players",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"faction\": \"Embers\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "profile - display name of 31 characters is refused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{players_url}}/players/me",
+              "host": [
+                "{{players_url}}"
+              ],
+              "path": [
+                "players",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"display_name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1520,10 +1624,15 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{players_url}}/players/me/friends/{{friendAB}}/accept",
+              "raw": "{{players_url}}/players/me/friends/{{friendAB}}",
               "host": [
                 "{{players_url}}"
               ],
@@ -1531,8 +1640,7 @@
                 "players",
                 "me",
                 "friends",
-                "{{friendAB}}",
-                "accept"
+                "{{friendAB}}"
               ]
             },
             "auth": {
@@ -1544,6 +1652,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"accepted\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -1562,10 +1679,15 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{players_url}}/players/me/friends/{{friendAB}}/accept",
+              "raw": "{{players_url}}/players/me/friends/{{friendAB}}",
               "host": [
                 "{{players_url}}"
               ],
@@ -1573,8 +1695,7 @@
                 "players",
                 "me",
                 "friends",
-                "{{friendAB}}",
-                "accept"
+                "{{friendAB}}"
               ]
             },
             "auth": {
@@ -1586,6 +1707,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"accepted\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -1643,10 +1773,15 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{players_url}}/players/me/friends/{{friendAB}}/accept",
+              "raw": "{{players_url}}/players/me/friends/{{friendAB}}",
               "host": [
                 "{{players_url}}"
               ],
@@ -1654,8 +1789,7 @@
                 "players",
                 "me",
                 "friends",
-                "{{friendAB}}",
-                "accept"
+                "{{friendAB}}"
               ]
             },
             "auth": {
@@ -1667,6 +1801,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"accepted\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -1883,6 +2026,60 @@
           }
         },
         {
+          "name": "friends - accept with an unknown status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{players_url}}/players/me/friends/{{friendAB}}",
+              "host": [
+                "{{players_url}}"
+              ],
+              "path": [
+                "players",
+                "me",
+                "friends",
+                "{{friendAB}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"blocked\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "friends - accept an unknown request",
           "event": [
             {
@@ -1896,10 +2093,15 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{players_url}}/players/me/friends/999999999/accept",
+              "raw": "{{players_url}}/players/me/friends/999999999",
               "host": [
                 "{{players_url}}"
               ],
@@ -1907,8 +2109,7 @@
                 "players",
                 "me",
                 "friends",
-                "999999999",
-                "accept"
+                "999999999"
               ]
             },
             "auth": {
@@ -1920,6 +2121,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"accepted\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -2012,10 +2222,15 @@
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{players_url}}/players/me/friends/1/accept",
+              "raw": "{{players_url}}/players/me/friends/1",
               "host": [
                 "{{players_url}}"
               ],
@@ -2023,9 +2238,17 @@
                 "players",
                 "me",
                 "friends",
-                "1",
-                "accept"
+                "1"
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"accepted\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },

@@ -272,3 +272,28 @@ def test_unknown_template_is_reported_as_a_missing_template(module, monkeypatch)
     client, headers = _client(module, monkeypatch, FakeDb())
     response = client.post("/encounters", json={"team_id": 5, "template_id": 99}, headers=headers)
     assert response.status_code == 404 and "template" in response.json["message"]
+
+
+# ------------------------------------------------------------------ faction (US-08)
+def test_the_faction_is_read_and_a_failure_means_no_affinity():
+    from encounter_inputs import player_faction
+
+    class Answer:
+        def __init__(self, status, body):
+            self.status_code, self._body = status, body
+
+        def json(self):
+            return self._body
+
+    def call(status, body):
+        return lambda *args, **kwargs: Answer(status, body)
+
+    assert player_faction(call(200, {"faction": "fire"}), "t", "p") == "fire"
+    assert player_faction(call(200, {"faction": None}), "t", "p") is None
+    assert player_faction(call(200, ["not", "a", "dict"]), "t", "p") is None
+    assert player_faction(call(500, {}), "t", "p") is None
+
+    def broken(*args, **kwargs):
+        raise ConnectionError("players is down")
+
+    assert player_faction(broken, "t", "p") is None, "a bonus must never fail the result"
