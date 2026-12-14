@@ -7,8 +7,9 @@ CREATE SCHEMA IF NOT EXISTS players_data;
 CREATE TABLE players_data.players (
     id          uuid PRIMARY KEY,
     username    text NOT NULL UNIQUE CHECK (username = lower(username)),
+    display_name text CHECK (display_name IS NULL OR char_length(display_name) BETWEEN 1 AND 30),
     avatar      text NOT NULL DEFAULT 'default',
-    faction     text,
+    faction     text CHECK (faction IN ('fire', 'water', 'nature', 'air', 'earth')),
     xp          integer NOT NULL DEFAULT 0 CHECK (xp >= 0),
     -- Derived, never written by services: level and xp cannot drift apart.
     level       integer GENERATED ALWAYS AS (1 + xp / 100) STORED,

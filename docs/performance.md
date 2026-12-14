@@ -33,7 +33,7 @@ take turns (see below). Peak memory under load: auth 111 MiB, every other contai
   can use an index; with sequential scans disabled none of them falls back to a `Seq Scan`.
 * `tests/integration/test_request_cost_live.py`: database calls per API request, counted from the
   db-manager access log through the request id (`GET /players/me` 2, `GET /teams` 2, a team 1,
-  `GET /history` 1, `GET /monsters` 0, `POST /teams` 2, `POST /encounters` 4) and a p95 latency
+  `GET /history` 1, `GET /monsters` 0, `POST /teams` 2, `POST /encounters` 5, the faction read of US-08 included) and a p95 latency
   budget of 250 ms for the common reads.
 
 ## What the load test found

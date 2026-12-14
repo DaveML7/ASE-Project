@@ -28,7 +28,7 @@ class RevocationList:
     def __init__(
         self,
         fetch: Callable[[], list[str]],
-        refresh_seconds: float = 5.0,
+        refresh_seconds: float = 1.0,
         clock=time.monotonic,
         wall_clock=time.time,
     ):
@@ -124,7 +124,7 @@ def shared_revocations() -> RevocationList:
     with _shared_lock:
         if _shared is None:
             _shared = RevocationList(
-                fetch_from_auth_service, float(os.getenv("REVOKED_REFRESH_SECONDS", "5"))
+                fetch_from_auth_service, float(os.getenv("REVOKED_REFRESH_SECONDS", "1"))
             )
         return _shared
 

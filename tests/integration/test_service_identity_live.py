@@ -12,6 +12,7 @@ import pathlib
 import subprocess
 import time
 import uuid
+from collections.abc import Mapping
 from urllib.parse import urljoin
 
 import jwt
@@ -52,6 +53,32 @@ def service_token(caller: str, audience: str) -> str:
     now = int(time.time())
     claims = {"iss": caller, "aud": audience, "iat": now, "exp": now + 60, "jti": uuid.uuid4().hex}
     return jwt.encode(claims, private_key(caller), algorithm="EdDSA")
+
+
+class ServiceHeaders(Mapping):
+    """Headers that carry a NEW service token every time they are read.
+
+    A service token is single use (the callee refuses a second presentation), so a header dict kept
+    for several requests would fail from the second one on; requests reads this mapping once per request.
+    """
+
+    def __init__(self, caller: str, audience: str):
+        """Remember who signs and for whom."""
+        self.caller, self.audience = caller, audience
+
+    def __getitem__(self, key):
+        """The one header, with a freshly signed token."""
+        if key != "X-Service-Token":
+            raise KeyError(key)
+        return service_token(self.caller, self.audience)
+
+    def __iter__(self):
+        """The only name."""
+        return iter(["X-Service-Token"])
+
+    def __len__(self):
+        """One header."""
+        return 1
 
 
 @pytest.fixture(scope="module")
@@ -194,7 +221,7 @@ def test_revocation_survives_a_gateway_restart_cycle(http):
 
 
 def test_db_manager_rolls_back_the_first_insert_if_the_second_fails(http):
-    headers = {"X-Service-Token": service_token("players", "db-manager")}
+    headers = ServiceHeaders("players", "db-manager")
     player_id = str(uuid.uuid4())
     operation = {
         "op": "insert",
@@ -211,7 +238,7 @@ def test_db_manager_rolls_back_the_first_insert_if_the_second_fails(http):
 
 def test_db_manager_enforces_profile_columns_on_both_write_routes(http):
     player_id, _ = register(http)
-    headers = {"X-Service-Token": service_token("players", "db-manager")}
+    headers = ServiceHeaders("players", "db-manager")
     profile_url = f"{DB_MANAGER}/db/players/{player_id}"
     assert http.patch(profile_url, headers=headers, json={"avatar": "test"}).status_code == 200
     assert http.patch(profile_url, headers=headers, json={"xp": 99}).status_code == 400
@@ -229,7 +256,7 @@ def test_db_manager_enforces_profile_columns_on_both_write_routes(http):
 def test_history_pages_are_stable_and_owner_scoped(http):
     player_id, owner = register(http)
     _, other = register(http)
-    service_headers = {"X-Service-Token": service_token("encounters", "db-manager")}
+    service_headers = ServiceHeaders("encounters", "db-manager")
     details = {"team": [{"name": "Cinderpup"}]}
 
     def insert_encounters(count):
@@ -271,7 +298,7 @@ def test_history_pages_are_stable_and_owner_scoped(http):
 def test_encounters_cannot_write_player_data_except_through_the_resolution(http):
     """The encounters service has no write path to the players' tables of its own."""
     player_id, owner = register(http)
-    headers = {"X-Service-Token": service_token("encounters", "db-manager")}
+    headers = ServiceHeaders("encounters", "db-manager")
     for operation, status in (
         # no generic route increments anything: only the resolution changes the experience
         ({"op": "increment", "table": "players", "id": player_id, "column": "xp", "by": 9999}, 400),
@@ -314,7 +341,7 @@ def test_encounters_cannot_write_player_data_except_through_the_resolution(http)
         ).status_code
         == 400
     )
-    other = {"X-Service-Token": service_token("teams", "db-manager")}
+    other = ServiceHeaders("teams", "db-manager")
     assert (
         http.post(
             resolution, headers=other, json={"encounter": encounter, "member_ids": [1]}
@@ -327,3 +354,33 @@ def test_encounters_cannot_write_player_data_except_through_the_resolution(http)
     assert done.status_code == 201, done.text
     assert done.json()["player"]["xp"] == 5, "the amount comes from the players' side"
     assert http.get(f"{GATEWAY}/players/me", headers=owner).json()["xp"] == 5
+
+
+def test_a_captured_service_token_cannot_be_replayed(http):
+    """Every service token is single use: the second presentation of the same one is a 403."""
+    player_id, user = register(http)
+    token = service_token("encounters", "players")
+    url = f"{PLAYERS}/internal/players/{player_id}/monsters"
+    headers = {"X-Service-Token": token, **user}
+    assert http.get(url, headers=headers).status_code == 200
+    replay = http.get(url, headers=headers)
+    assert replay.status_code == 403 and replay.json()["message"] == "service token already used"
+
+
+def test_the_display_name_and_the_faction_are_part_of_the_profile(http):
+    player_id, user = register(http)
+    done = http.patch(
+        f"{GATEWAY}/players/me", headers=user, json={"display_name": " Ash ", "faction": "fire"}
+    )
+    assert done.status_code == 200
+    assert done.json()["display_name"] == "Ash" and done.json()["faction"] == "fire"
+    assert done.json()["username"] != "Ash", "the username is the login and never changes"
+    assert (
+        http.patch(f"{GATEWAY}/players/me", headers=user, json={"faction": "sand"}).status_code
+        == 400
+    )
+    internal = http.get(
+        f"{PLAYERS}/internal/players/{player_id}/faction",
+        headers={"X-Service-Token": service_token("encounters", "players"), **user},
+    )
+    assert internal.status_code == 200 and internal.json() == {"faction": "fire"}

@@ -36,19 +36,38 @@ def players_collection():
         ),
         no_token("profile - missing token", "GET", "players", "/players/me"),
         request(
-            "profile - update avatar and faction",
+            "profile - update display name, avatar and faction",
             "PATCH",
             "players",
             "/players/me",
             token="tokenA",
-            body={"avatar": "wizard", "faction": "Embers"},
+            body={"display_name": "Ash the Tamer", "avatar": "wizard", "faction": "fire"},
             tests=[
                 status(200),
                 body_check(
                     "changes are returned",
-                    "pm.expect(b.avatar).to.equal('wizard'); pm.expect(b.faction).to.equal('Embers');",
+                    "pm.expect(b.avatar).to.equal('wizard'); pm.expect(b.faction).to.equal('fire'); "
+                    "pm.expect(b.display_name).to.equal('Ash the Tamer'); pm.expect(b.username).to.not.equal(b.display_name);",
                 ),
             ],
+        ),
+        request(
+            "profile - faction must be one of the five elements",
+            "PATCH",
+            "players",
+            "/players/me",
+            token="tokenA",
+            body={"faction": "Embers"},
+            tests=[status(400)],
+        ),
+        request(
+            "profile - display name of 31 characters is refused",
+            "PATCH",
+            "players",
+            "/players/me",
+            token="tokenA",
+            body={"display_name": "x" * 31},
+            tests=[status(400)],
         ),
         request(
             "profile - update persists",

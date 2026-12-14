@@ -231,6 +231,39 @@ INTERNAL = {
                 },
             }
         },
+        "/internal/players/{player_id}/faction": {
+            "get": {
+                "tags": ["Service to service"],
+                "operationId": "getFactionOf",
+                "summary": "A player's faction, for the reward draw of the encounters service",
+                "description": "Needs the service token AND the owner's own user token. Monsters of "
+                "the faction's element are twice as likely as the reward of a win (US-08).",
+                "security": [{"serviceToken": [], "bearerAuth": []}],
+                "parameters": [PLAYER_ID],
+                "responses": {
+                    "200": {
+                        "description": "The faction, or null.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["faction"],
+                                    "properties": {
+                                        "faction": {
+                                            "type": "string",
+                                            "nullable": True,
+                                            "enum": ["fire", "water", "nature", "air", "earth"],
+                                        }
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "401": {"$ref": "#/components/responses/Unauthorized"},
+                    "403": {"$ref": "#/components/responses/Forbidden"},
+                },
+            }
+        },
     },
     "teams": {
         "/internal/teams/{team_id}": {

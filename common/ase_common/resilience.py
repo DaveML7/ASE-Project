@@ -21,6 +21,7 @@ from .config import BREAKER_FAILURES, BREAKER_RESET, CA_CERT, HTTP_TIMEOUT
 from .request_context import context_headers
 
 TRANSIENT_STATUS = (502, 503, 504)
+RETRY_BACKOFF = 0.1  # seconds between the two attempts of a GET
 log = logging.getLogger("ase.resilience")
 
 
@@ -111,19 +112,17 @@ def pooled_session() -> requests.Session:
     """HTTPS session that verifies the project CA, keeps connections alive and retries.
 
     Reusing connections avoids a TCP + TLS handshake on every service-to-service call.
-    Connection errors are retried for every method (nothing was sent); GET is also
-    retried on read errors and 502/503/504.
+    Connection errors are retried for every method (nothing was sent). A GET is also retried on a
+    read error or 502/503/504, by `guarded_request`, so that each attempt can sign a new token.
     """
     session = requests.Session()
     session.verify = CA_CERT
     retry = Retry(
         total=2,
         connect=2,
-        read=1,
-        status=1,
+        read=0,
+        status=0,
         backoff_factor=0.1,
-        allowed_methods=frozenset({"GET"}),
-        status_forcelist=TRANSIENT_STATUS,
         raise_on_status=False,
     )
     session.mount("https://", HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=retry))
@@ -133,19 +132,39 @@ def pooled_session() -> requests.Session:
 def guarded_request(
     session: requests.Session, target: str, method: str, url: str, timeout=None, **kwargs
 ):
-    """One outgoing call: circuit breaker, timeouts and failure accounting in one place."""
+    """One outgoing call: circuit breaker, timeouts, failure accounting and a bounded retry.
+
+    A GET is tried once more after a network error or a 502/503/504. `headers` may be a function:
+    it is called for every attempt, so each attempt can carry a fresh single-use service token.
+    """
     breaker = breaker_for(target)
     breaker.before_call()
-    headers = {**context_headers(), **kwargs.pop("headers", {})}
-    try:
-        response = session.request(
-            method, url, headers=headers, timeout=timeout or HTTP_TIMEOUT, **kwargs
-        )
-    except Exception:
-        # ANY failure (not only requests' own) must be accounted: otherwise a failed
-        # half-open trial would leave the circuit open for ever.
-        breaker.failure()
-        raise
+    make_headers = kwargs.pop("headers", {})
+    attempts = 2 if method.upper() == "GET" else 1
+    for attempt in range(attempts):
+        last = attempt == attempts - 1
+        headers = {
+            **context_headers(),
+            **(make_headers() if callable(make_headers) else make_headers),
+        }
+        try:
+            response = session.request(
+                method, url, headers=headers, timeout=timeout or HTTP_TIMEOUT, **kwargs
+            )
+        except requests.RequestException:
+            if last:
+                breaker.failure()
+                raise
+        except Exception:
+            # ANY failure (not only requests' own) must be accounted: otherwise a failed
+            # half-open trial would leave the circuit open for ever.
+            breaker.failure()
+            raise
+        else:
+            if response.status_code not in TRANSIENT_STATUS or last:
+                break
+            response.close()
+        time.sleep(RETRY_BACKOFF)
     if response.status_code in TRANSIENT_STATUS:
         breaker.failure()
     else:

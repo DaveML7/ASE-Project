@@ -68,6 +68,25 @@ def test_reward_chance_controls_how_often_a_win_pays_out():
     assert all(pick_reward(catalogue, chance=1.0) is not None for _ in range(50))
 
 
+def test_a_faction_makes_monsters_of_its_element_twice_as_likely():
+    import random
+
+    catalogue = [
+        {"id": 1, "rarity": "common", "element": "fire"},
+        {"id": 2, "rarity": "common", "element": "water"},
+    ]
+    rng = random.Random(11)
+    fire = sum(pick_reward(catalogue, rng=rng, faction="fire")["id"] == 1 for _ in range(6000))
+    assert 3800 < fire < 4200, "two thirds fire with the faction, a half without"
+    none = sum(pick_reward(catalogue, rng=rng)["id"] == 1 for _ in range(6000))
+    assert 2800 < none < 3200
+
+
+def test_an_unknown_faction_changes_nothing():
+    catalogue = [{"id": 1, "rarity": "common", "element": "fire"}]
+    assert pick_reward(catalogue, faction="sand")["id"] == 1
+
+
 def test_default_generator_is_not_a_seedable_mersenne_twister():
     import random
 

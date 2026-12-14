@@ -17,6 +17,9 @@ class FakeResponse:
     content = b"{}"
     headers = {"Content-Type": "application/json"}
 
+    def close(self):
+        pass
+
 
 class FakeSession:
     def __init__(self):

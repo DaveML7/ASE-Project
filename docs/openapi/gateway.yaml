@@ -273,10 +273,12 @@ paths:
     patch:
       tags: [Players]
       operationId: updateProfile
-      summary: Change the avatar and the faction
+      summary: Change the display name, the avatar and the faction
       description: |
-        Only `avatar` and `faction` can be changed; any other field is ignored. A `faction` of
-        `null` clears it. Level and experience are changed only by encounters.
+        Only `display_name`, `avatar` and `faction` can be changed (the username is the login and stays
+        fixed); any other field is ignored. `display_name` and `faction` accept `null` to clear them.
+        The faction is one of the five elements and makes monsters of that element twice as likely as
+        the reward of a win. Level and experience are changed only by encounters.
       requestBody:
         required: true
         content:
@@ -284,6 +286,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ProfileUpdate'
             example:
+              display_name: Ash the Tamer
               avatar: wizard
               faction: water
       responses:
@@ -1380,7 +1383,7 @@ components:
           type: string
     Profile:
       type: object
-      required: [player_id, username, avatar, faction, level, xp, monsters_owned, level_start_xp, next_level_xp]
+      required: [player_id, username, display_name, avatar, faction, level, xp, monsters_owned, level_start_xp, next_level_xp]
       properties:
         player_id:
           type: string
@@ -1388,12 +1391,19 @@ components:
         username:
           type: string
           example: ash
+        display_name:
+          type: string
+          nullable: true
+          description: Name shown instead of the username (1-30 printable characters).
+          example: Ash the Tamer
         avatar:
           type: string
           example: default
         faction:
           type: string
           nullable: true
+          enum: [fire, water, nature, air, earth]
+          description: Makes monsters of this element twice as likely as the reward of a win.
           example: water
         level:
           type: integer
@@ -1493,6 +1503,12 @@ components:
       type: object
       minProperties: 1
       properties:
+        display_name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 30
+          example: Ash the Tamer
         avatar:
           type: string
           minLength: 1
@@ -1501,7 +1517,7 @@ components:
         faction:
           type: string
           nullable: true
-          maxLength: 40
+          enum: [fire, water, nature, air, earth]
           example: water
     Monster:
       type: object

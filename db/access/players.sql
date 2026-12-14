@@ -73,8 +73,8 @@ GRANT USAGE ON SEQUENCE players_data.player_monsters_id_seq TO svc_players;
 GRANT UPDATE (nickname) ON players_data.player_monsters TO svc_players;
 GRANT UPDATE (xp) ON players_data.player_monsters TO svc_players;
 GRANT SELECT ON players_data.players TO svc_players;
-GRANT INSERT (avatar, faction, id, username) ON players_data.players TO svc_players;
-GRANT UPDATE (avatar, faction) ON players_data.players TO svc_players;
+GRANT INSERT (avatar, display_name, faction, id, username) ON players_data.players TO svc_players;
+GRANT UPDATE (avatar, display_name, faction) ON players_data.players TO svc_players;
 GRANT UPDATE (xp) ON players_data.players TO svc_players;
 
 -- monsters

@@ -10,7 +10,7 @@ import logging
 
 from ase_common import DbError, bearer_token, error, log_event, monster_public, retry_on_conflict
 from battle_rules import BattleRuleError, available_actions, perform, start_state
-from encounter_inputs import load_members, progress_view
+from encounter_inputs import load_members, player_faction, progress_view
 from encounter_resolution import snapshot
 from encounter_rules import pick_reward, reward_info
 
@@ -121,7 +121,8 @@ def _finish(db, call_service, player_id, row, state, ended, reward_chance, publi
         if ended["captured"]:
             reward = None if wild["id"] in owned else wild
         else:
-            reward = pick_reward(left, chance=reward_chance)
+            faction = player_faction(call_service, bearer_token(), player_id)
+            reward = pick_reward(left, chance=reward_chance, faction=faction)
     members = [{**member, "hp": member["max_hp"]} for member in state["team"]]
     template = {"name": state["template"]["name"], "difficulty": state["template"]["difficulty"]}
     details = snapshot(

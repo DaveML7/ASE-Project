@@ -5,8 +5,10 @@ whose public key the init job handed to it.
 """
 
 import os
+import threading
 import time
 import uuid
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
@@ -18,35 +20,52 @@ from .key_store import peer_public_key, service_private_key
 from .user_tokens import JWT_ALGORITHM, VERIFY_ERRORS
 
 SERVICE_TOKEN_TTL = 60
-SERVICE_TOKEN_REUSE = 40  # reuse a token for this long (< TTL: the callee always sees >= 20 s left)
 SERVICE_HEADER = "X-Service-Token"
-_service_tokens: dict[tuple, tuple[float, str, object]] = {}
 
 
 def service_token(audience: str) -> str:
-    """Short-lived token proving which service is calling `audience`.
+    """Single-use token proving which service is calling `audience`.
 
-    A token is valid for 60 s and is reused for 40 s per audience, so a request that
-    makes several internal calls signs once. The cache key includes the identity of the
-    private key object, so a key reload never serves a token signed with an old key (the cache
-    keeps the key alive, so its `id` cannot be handed to a different key object).
+    Every call signs a new token (an Ed25519 signature costs microseconds) with its own `jti`,
+    valid for 60 s; the callee refuses a `jti` it has already seen, so a captured token cannot
+    be replayed.
     """
-    issuer, key = os.environ["SERVICE_NAME"], service_private_key()
-    cache_key = (issuer, audience, id(key))
-    cached = _service_tokens.get(cache_key)
-    if cached and cached[0] > time.monotonic():
-        return cached[1]
     now = datetime.now(timezone.utc)
     payload = {
-        "iss": issuer,
+        "iss": os.environ["SERVICE_NAME"],
         "aud": audience,
         "iat": now,
         "exp": now + timedelta(seconds=SERVICE_TOKEN_TTL),
         "jti": uuid.uuid4().hex,
     }
-    token = jwt.encode(payload, key, algorithm=JWT_ALGORITHM)
-    _service_tokens[cache_key] = (time.monotonic() + SERVICE_TOKEN_REUSE, token, key)
-    return token
+    return jwt.encode(payload, service_private_key(), algorithm=JWT_ALGORITHM)
+
+
+class ReplayGuard:
+    """Remembers the service tokens already used until they expire (in memory, per process)."""
+
+    def __init__(self, clock=time.time):
+        """Create an empty guard.
+
+        :param clock: wall-time source, replaceable in tests
+        """
+        self._seen: OrderedDict[str, float] = OrderedDict()  # jti -> expiry, oldest expiry first
+        self._lock = threading.Lock()
+        self._clock = clock
+
+    def first_use(self, jti: str, expires_at: float) -> bool:
+        """True the first time a token id is presented, False for every later presentation."""
+        now = self._clock()
+        with self._lock:
+            while self._seen and next(iter(self._seen.values())) <= now:
+                self._seen.popitem(last=False)
+            if jti in self._seen:
+                return False
+            self._seen[jti] = expires_at
+            return True
+
+
+_replay_guard = ReplayGuard()
 
 
 def require_service(*allowed_callers: str):
@@ -65,16 +84,18 @@ def require_service(*allowed_callers: str):
                 caller = jwt.decode(token, options={"verify_signature": False}).get("iss")
                 if caller not in allowed_callers:
                     raise ValueError("caller not allowed")
-                jwt.decode(
+                claims = jwt.decode(
                     token,
                     peer_public_key(caller),
                     algorithms=[JWT_ALGORITHM],
                     audience=os.environ["SERVICE_NAME"],
                     issuer=caller,
-                    options={"require": ["exp", "iss", "aud"]},
+                    options={"require": ["exp", "iss", "aud", "jti"]},
                 )
             except VERIFY_ERRORS:
                 return error(403, "invalid service identity")
+            if not _replay_guard.first_use(str(claims["jti"]), claims["exp"]):
+                return error(403, "service token already used")
             g.caller = caller
             return view(*args, **kwargs)
 
