@@ -25,11 +25,33 @@ const socialAction = once("social", async (action) => {
   }
 });
 
-// Fetch the friends and the duels, and draw both.
+// Fetch the friends and the duels, and draw both (only when something changed, so a click is never lost
+// to a redraw).
 async function loadSocial() {
-  [social.friends, social.duels] = await Promise.all([api("/players/me/friends"), api("/encounters/duels")]);
+  const [friends, duels] = await Promise.all([api("/players/me/friends"), api("/encounters/duels")]);
+  const same = JSON.stringify([friends, duels]) === JSON.stringify([social.friends, social.duels]);
+  [social.friends, social.duels] = [friends, duels];
+  if (same && $("friends").children.length) return;
   drawFriends();
   drawDuels();
+}
+
+// While the Friends tab is open the lists are read again every few seconds, so a request or a challenge
+// sent by somebody else, or an answer to one of ours, shows up without leaving the tab.
+const SOCIAL_REFRESH_MS = 5000;
+let socialTimer = null;
+function watchSocial() {
+  if (socialTimer) return;
+  socialTimer = setInterval(() => {
+    const open = $("tab-friends").getAttribute("aria-pressed") === "true";
+    if (!state.token || !open) {
+      clearInterval(socialTimer);
+      socialTimer = null;
+    } else if (!busy.has("social")) {
+      loadSocial().catch(() => {}); // a failed refresh is silent: the next one tries again
+    }
+  }, SOCIAL_REFRESH_MS);
+  socialTimer.unref?.();
 }
 
 // The team choice of the duels, kept while the list is redrawn.

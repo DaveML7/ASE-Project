@@ -527,7 +527,10 @@ $("team-select").addEventListener("change", drawTeamSummary);
 for (const name of TABS) {
   $(`tab-${name}`).addEventListener("click", () => {
     showTab(name);
-    if (name === "friends") return loadSocial().catch((error) => status(error.message));
+    if (name === "friends") {
+      watchSocial();
+      return loadSocial().catch((error) => status(error.message));
+    }
     return name === "history" && historyStale ? loadHistory(0) : undefined;
   });
 }

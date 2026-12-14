@@ -92,3 +92,14 @@ def test_the_battle_log_fields_the_frontend_reads_are_documented():
         assert field in entry, f"{field} is not in BattleLogEntry"
         assert field in code, f"{field} is not used by battle.js any more"
     assert set(entry["wild_strike"]["properties"]) == {"target", "damage", "fainted"}
+
+
+def test_the_level_bonus_shown_by_the_frontend_is_the_one_the_server_uses():
+    """A level up must change the attack on the page by the same share the fights count."""
+    server = re.search(
+        r"^LEVEL_BONUS = ([0-9.]+)",
+        (ROOT / "services/encounters/encounter_rules.py").read_text(),
+        re.M,
+    )
+    page = re.search(r"^const LEVEL_BONUS = ([0-9.]+);", (FRONTEND / "views.js").read_text(), re.M)
+    assert server and page and float(server.group(1)) == float(page.group(1))

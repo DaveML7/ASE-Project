@@ -333,7 +333,7 @@ test("the battle report names the team that fought", async () => {
   await ready();
   element("team-select").value = "4";
   await vm.runInContext("startEncounter()", context);
-  assert.match(element("encounter-result").textContent, /Your team: Pyrelisk \(level 2, attack 30\)\. Team power 70/);
+  assert.match(element("encounter-result").textContent, /Your team: Pyrelisk \(level 2, attack 33\)\. Team power 70/);
 });
 
 test("a past encounter opens its full record once and closes again", async () => {
@@ -565,4 +565,11 @@ test("mashing a start button sends one request, so the server's limit on starts 
   vm.runInContext("startsResumeAt = 0", context); // the pause is over
   await click();
   assert.equal(requests.filter((r) => r === "POST /encounters").length, 2);
+});
+
+test("a level up changes the attack shown: 10% more for every level, as the server counts it", () => {
+  const { context } = browser(routes(false));
+  const at = (level) => vm.runInContext(`attackAtLevel({ attack: 30, level: ${level} })`, context);
+  assert.deepEqual([at(1), at(2), at(3), at(10)], [30, 33, 36, 57]);
+  assert.equal(vm.runInContext("attackAtLevel({ attack: 30 })", context), 30); // a catalogue monster has no level
 });
