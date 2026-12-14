@@ -34,7 +34,7 @@ met and how it is checked. `tests/unit/project/test_course_requirements.py` keep
 | HTTPS between all services, self-signed certificates | the `init` job issues a CA and one certificate per service; TLS 1.3 only; certificates always verified | `test_tls_verification_is_never_switched_off...`, `test_gateway_attack_regressions_live` |
 | Inputs sanitised, sensitive data encrypted in the database | validation in every service, AES-256-GCM columns, scrypt hashes | `test_service_input_validation`, `test_specification` (every endpoint), `test_crypto`, `tools/pentest/*` |
 | OAuth2 with JWT; password credentials as in the Access Security lab | `/auth/login` is the OAuth2 token endpoint: the standard password grant form (`grant_type=password`, RFC 6749 4.3) or JSON; answer `access_token`/`token_type: Bearer`/`expires_in`, never cached; RFC 6749 error codes (`invalid_request`, `unsupported_grant_type`, `invalid_grant`); EdDSA JWT (iss, aud, sub, exp, jti) verified by every service with the public key; `WWW-Authenticate: Bearer` on 401; logout revokes; passwords sent only over TLS, stored as scrypt hashes encrypted at rest, compared in constant time | `test_auth_service` (password grant, error codes, forged and expired tokens), `test_gateway_hardening`, `test_service_identity`, Postman auth and acceptance |
-| Automatic static and dependency analysis; images without critical or high findings | Ruff, bandit, pip-audit (every requirements file), Trivy on all 11 images, Dependabot | CI jobs `quality` and `stack` |
+| Automatic static and dependency analysis; images without critical or high findings | Ruff, bandit, pip-audit (every requirements file), Trivy on all 12 images, Dependabot | CI jobs `quality` and `stack` |
 
 ## User stories
 

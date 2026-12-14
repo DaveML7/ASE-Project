@@ -1,9 +1,8 @@
-"""Sliding-window rate limiter (in memory, no dependency).
+"""Sliding-window rate limiter.
 
-Counters live in process memory and are protected by a lock, so they are exact
-as long as the service runs as ONE process with several threads (the gateway is
-deployed that way). A shared store (Redis) would be needed to scale it to several
-processes or hosts.
+With the shared store (Redis) configured, the counters live there, so every gateway process and
+host counts together. Without it, or while it does not answer, they live in process memory,
+protected by a lock: exact for ONE process with several threads, which is how a single gateway runs.
 
 Memory is bounded twice: expired keys are swept about once per window (so the table
 holds only clients active in the last minute) and a hard cap protects against floods.
@@ -13,17 +12,21 @@ import threading
 import time
 from collections import deque
 
+from .shared_store import shared_store
+
 MAX_KEYS = 50_000  # hard cap: an attacker cannot grow the table forever
 
 
 class RateLimiter:
     """Sliding-window counter per key, in memory and bounded."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, shared=shared_store):
         """Create an empty limiter.
 
         :param clock: monotonic time source (replaced in tests)
+        :param shared: function returning the shared store, or None to count in memory only
         """
+        self._shared = shared
         self._hits: dict[str, deque] = {}
         self._lock = threading.Lock()
         self._clock = clock
@@ -31,6 +34,11 @@ class RateLimiter:
 
     def check(self, key: str, limit: int, window: float = 60.0) -> float:
         """Record a hit. Return 0 if allowed, else the seconds until a slot frees up."""
+        store = self._shared()
+        if store is not None:
+            waited = store.rate_check(key, limit, window)
+            if waited is not None:
+                return waited
         now = self._clock()
         with self._lock:
             if now - self._last_sweep >= window or len(self._hits) >= MAX_KEYS:

@@ -112,7 +112,7 @@ jobs:
 
       - name: Image scan (Trivy) - no fixable HIGH/CRITICAL vulnerability, no embedded secret
         run: |
-          for image in auth players monsters teams encounters history gateway db-manager init db frontend; do
+          for image in auth players monsters teams encounters history gateway db-manager init db redis frontend; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 image \
               --severity HIGH,CRITICAL --ignore-unfixed --scanners vuln,secret \
               --exit-code 1 --no-progress monster-tamers-$image

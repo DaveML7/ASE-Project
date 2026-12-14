@@ -99,6 +99,44 @@ services:
       - config_db_monsters:/runtime/db-monsters
       - config_db_teams:/runtime/db-teams
       - config_db_encounters:/runtime/db-encounters
+      - config_redis:/runtime/redis
+
+  # ------------------------------------------------------------------------------ shared store
+
+  # Redis over TLS with a password: the rate-limit counters and the service tokens already used,
+  # shared by every process. Optional at run time: a component that cannot reach it falls back to
+  # its own memory. No persistence, no published port.
+  redis:
+    build: {context: ./redis}
+    image: monster-tamers-redis
+    restart: unless-stopped
+    user: redis
+    networks: [backend]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 64
+    logging: *logging
+    volumes: [config_redis:/run/app-config:ro]
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --port 0 --tls-port 6379
+        --tls-cert-file /run/app-config/tls.crt --tls-key-file /run/app-config/tls.key
+        --tls-ca-cert-file /run/app-config/ca.crt --tls-auth-clients no
+        --requirepass "$$(cat /run/app-config/redis_password)"
+        --save "" --appendonly no --maxmemory 64mb --maxmemory-policy volatile-ttl
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/app-config/redis_password)\" redis-cli --tls --cacert /run/app-config/ca.crt -p 6379 ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      init: {condition: service_completed_successfully}
 
   # ----------------------------------------------------------------------------------- databases
 
@@ -147,6 +185,8 @@ services:
     build: {context: ., dockerfile: services/db_manager/Dockerfile}
     environment:
       SERVICE_NAME: db-manager
+      REDIS_HOST: redis
+      REDIS_PASSWORD_FILE: /run/app-config/redis_password
       PORT: 5010
       HEALTH_PATH: /ready                     # healthy only when all five servers answer
       DATA_ENCRYPTION_KEY_FILE: /run/app-config/data_encryption_key
@@ -174,42 +214,42 @@ services:
   auth:
     <<: *app
     build: {context: ., dockerfile: services/auth/Dockerfile}
-    environment: {SERVICE_NAME: auth, PORT: 5001}
+    environment: {SERVICE_NAME: auth, PORT: 5001, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_auth:/run/app-config:ro]
     healthcheck: *service_health
 
   players:
     <<: *app
     build: {context: ., dockerfile: services/players/Dockerfile}
-    environment: {SERVICE_NAME: players, PORT: 5002}
+    environment: {SERVICE_NAME: players, PORT: 5002, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_players:/run/app-config:ro]
     healthcheck: *service_health
 
   monsters:
     <<: *app
     build: {context: ., dockerfile: services/monsters/Dockerfile}
-    environment: {SERVICE_NAME: monsters, PORT: 5003}
+    environment: {SERVICE_NAME: monsters, PORT: 5003, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_monsters:/run/app-config:ro]
     healthcheck: *service_health
 
   teams:
     <<: *app
     build: {context: ., dockerfile: services/teams/Dockerfile}
-    environment: {SERVICE_NAME: teams, PORT: 5004}
+    environment: {SERVICE_NAME: teams, PORT: 5004, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_teams:/run/app-config:ro]
     healthcheck: *service_health
 
   encounters:
     <<: *app
     build: {context: ., dockerfile: services/encounters/Dockerfile}
-    environment: {SERVICE_NAME: encounters, PORT: 5005}
+    environment: {SERVICE_NAME: encounters, PORT: 5005, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_encounters:/run/app-config:ro]
     healthcheck: *service_health
 
   history:
     <<: *app
     build: {context: ., dockerfile: services/history/Dockerfile}
-    environment: {SERVICE_NAME: history, PORT: 5006}
+    environment: {SERVICE_NAME: history, PORT: 5006, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_history:/run/app-config:ro]
     healthcheck: *service_health
 
@@ -222,12 +262,14 @@ services:
     build: {context: ., dockerfile: services/gateway/Dockerfile}
     environment:
       SERVICE_NAME: gateway
+      REDIS_HOST: redis
+      REDIS_PASSWORD_FILE: /run/app-config/redis_password
       PORT: 8443
-      # ONE process with many threads: the rate-limit counters live in process memory, so they
-      # are exact (several workers would each count separately).
+      # The rate-limit counters live in Redis (shared by every process); if it does not answer the
+      # gateway counts in its own memory, which is exact only for ONE process, so it runs as one.
       WORKERS: "1"
       THREADS: "16"
-      MAX_REQUESTS: "0"                       # never recycle the process (it would reset them)
+      MAX_REQUESTS: "0"                       # never recycle the process (it would reset the fallback counters)
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8000}   # the page allowed by CORS
       # Abuse limits per minute (see docs/security.md); raise them for a load test, for example
       # RATE_LIMIT_REGISTER_PER_IP=100000 docker compose up -d gateway
@@ -275,3 +317,4 @@ volumes:
   config_db_monsters:
   config_db_teams:
   config_db_encounters:
+  config_redis:

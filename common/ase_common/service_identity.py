@@ -17,6 +17,7 @@ from flask import g, request
 
 from .api_responses import error
 from .key_store import peer_public_key, service_private_key
+from .shared_store import shared_store
 from .user_tokens import JWT_ALGORITHM, VERIFY_ERRORS
 
 SERVICE_TOKEN_TTL = 60
@@ -54,7 +55,11 @@ class ReplayGuard:
         self._clock = clock
 
     def first_use(self, jti: str, expires_at: float) -> bool:
-        """True the first time a token id is presented, False for every later presentation."""
+        """True the first time a token id is presented, False for every later presentation.
+
+        The local memory answers for this process; the shared store (when it answers) extends the
+        check to every other process, so a replay is caught wherever it lands.
+        """
         now = self._clock()
         with self._lock:
             while self._seen and next(iter(self._seen.values())) <= now:
@@ -62,7 +67,9 @@ class ReplayGuard:
             if jti in self._seen:
                 return False
             self._seen[jti] = expires_at
-            return True
+        store = shared_store()
+        shared = store.first_use(jti, max(expires_at - now, 1.0)) if store is not None else None
+        return shared is not False
 
 
 _replay_guard = ReplayGuard()
