@@ -206,3 +206,44 @@ test("a duel without a team asks for one and sends nothing", async () => {
   await assert.rejects(run(context, 'challenge({ player_id: "p-misty", username: "misty" })'), /Choose a team/);
   assert.ok(!requests.some((r) => r.startsWith("POST")));
 });
+
+test("a friend request that cannot work is explained on the page, with no request sent", async () => {
+  const { context, element, requests, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": [] });
+  await ready();
+  await run(context, "loadSocial()");
+  const cases = [
+    ["", /Type the username/],
+    ["a!", /3 to 20 letters/],
+    ["ASH", /your own username/],
+    ["misty", /already your friend/],
+    ["brock", /wait for the answer|accept the request/],
+  ];
+  for (const [name, message] of cases) {
+    requests.length = 0;
+    element("friend-name").value = name;
+    await run(context, "addFriend()");
+    assert.match(element("friend-error").textContent, message, `"${name}"`);
+    assert.ok(!requests.some((r) => r.startsWith("POST")), `no request for "${name}"`);
+  }
+});
+
+test("at most 50 friends and open requests: the page says so before asking", async () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({ friendship_id: i + 1, player_id: `p${i}`, username: `user_${i}`, level: 1, status: "friend", since: "2026-01-01T00:00:00Z" }));
+  const { context, element, requests, ready } = browser({ ...base(), "/players/me/friends": many, "/encounters/duels": [] });
+  await ready();
+  await run(context, "loadSocial()");
+  element("friend-name").value = "somebody";
+  await run(context, "addFriend()");
+  assert.match(element("friend-error").textContent, /at most 50/);
+  assert.ok(!requests.some((r) => r.startsWith("POST")));
+});
+
+test("a second challenge to the same friend is refused on the page while the first waits", async () => {
+  const waiting = [{ id: 3, status: "pending", role: "challenger", opponent: { username: "misty" } }];
+  const { context, requests, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": waiting });
+  await ready();
+  await run(context, "loadSocial()");
+  requests.length = 0;
+  await assert.rejects(run(context, 'challenge({ username: "misty", player_id: "p-misty" })'), /already a duel waiting/);
+  assert.ok(!requests.some((r) => r.startsWith("POST")));
+});

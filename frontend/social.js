@@ -95,14 +95,28 @@ function drawFriends() {
   $("friends").replaceChildren(...(rows.length ? rows : [el("li", "empty", "No friends yet. Ask a player by username.")]));
 }
 
+// The server allows at most this many friends and open requests together.
+const MAX_FRIEND_RELATIONS = 50;
+
+// What stops a request before it is sent (empty when it can go): the server checks the same things,
+// but saying so here costs no request and names the cause.
+function friendProblem(username) {
+  const known = social.friends.find((entry) => entry.username.toLowerCase() === username.toLowerCase());
+  if (!username) return "Type the username of the player.";
+  if (!USERNAME_RULE.test(username)) return "A username has 3 to 20 letters, digits or underscores.";
+  if (username.toLowerCase() === cache.profile?.username?.toLowerCase()) return "That is your own username.";
+  if (known?.status === "friend") return `${known.username} is already your friend.`;
+  if (known?.status === "outgoing") return `You already asked ${known.username}: wait for the answer.`;
+  if (known?.status === "incoming") return `${known.username} already asked you: accept the request below.`;
+  if (social.friends.length >= MAX_FRIEND_RELATIONS) return `You can have at most ${MAX_FRIEND_RELATIONS} friends and open requests.`;
+  return "";
+}
+
 // Ask a player, by username, to be a friend.
 async function addFriend() {
   const username = $("friend-name").value.trim();
-  $("friend-error").textContent = "";
-  if (!username) {
-    $("friend-error").textContent = "Type the username of the player.";
-    return;
-  }
+  $("friend-error").textContent = friendProblem(username);
+  if ($("friend-error").textContent) return;
   try {
     const answer = await api("/players/me/friends", { method: "POST", body: { username } });
     $("friend-name").value = "";
@@ -138,6 +152,9 @@ async function confirmRemove(entry) {
 
 // Challenge a friend with the team chosen above.
 async function challenge(entry) {
+  if (social.duels.some((duel) => duel.status === "pending" && duel.opponent.username === entry.username)) {
+    throw new ApiError(`There is already a duel waiting with ${entry.username}.`);
+  }
   const teamId = duelTeamId();
   if (!teamId) throw new ApiError("Choose a team for the duel first: create one in Teams if you have none.");
   await api("/encounters/duels", { method: "POST", body: { friend_id: entry.player_id, team_id: teamId } });

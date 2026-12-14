@@ -1047,6 +1047,7 @@ The friends screen: friend requests (US-26) and duels between friends (US-27).
 | function | `drawDuelTeams()` | The team choice of the duels, kept while the list is redrawn. |
 | function | `socialRow(title, detail, ...buttons)` | One line of a list: a main text, what it means and the buttons. |
 | function | `drawFriends()` | Friend requests received, friends and requests sent. |
+| function | `friendProblem(username)` | What stops a request before it is sent (empty when it can go): the server checks the same things, but saying so here costs no request and names the cause. |
 | function | `addFriend()` | Ask a player, by username, to be a friend. |
 | function | `answerFriend(entry)` | Accept a request somebody sent. |
 | function | `removeFriend(entry, message)` | Decline a request, cancel one, or remove a friend. |
