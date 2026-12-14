@@ -100,7 +100,7 @@ encounters) and by the unit tests of the encounters service.
 ## Image scanning notes
 
 * Python images are scanned with `--ignore-unfixed`: Debian ships a number of
-  util-linux/`libacl` HIGH findings with *no* fixed package yet; those cannot be removed
+  util-linux/`libacl`/`perl` HIGH findings with *no* fixed package yet (Docker Scout on the gateway image: 0 critical, 1 high in `perl`, 6 medium, 28 low; the bare `python:3.12-slim` base has 6 high); those cannot be removed
   by the project and disappear when Debian publishes fixes (the base image is rebuilt on
   every CI run). Fixable findings (e.g. `zlib1g`) are removed by the `apt-get
   --only-upgrade` step in the Dockerfile.

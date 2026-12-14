@@ -206,14 +206,20 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <section>
 <h2>10. Security: analyses</h2>
 <figure><img src="figures/bandit.svg" alt="bandit"><figcaption>Figure 6. Static analysis: bandit on <code>common</code>, <code>services</code>, <code>init</code>, 6671 lines, no issue at any severity (command run for this report).</figcaption></figure>
-<figure><img src="figures/docker-scout-placeholder.svg" alt="Docker Scout"><figcaption>Figure 7. Docker Scout overview of the images. <span class="fill">Replace with the real screenshot before delivery.</span></figcaption></figure>
+<figure><pre>$ docker scout quickview local://monster-tamers-gateway:latest
+  Target             | local://monster-tamers-gateway:latest | 0C   1H   6M   28L
+  Base image         | python:3.12-slim                      | 0C   6H  11M   41L
+
+$ docker scout cves local://monster-tamers-gateway:latest --only-severity high,critical
+  0C 1H 0M 0L  perl 5.40.1-6+deb13u1   (Debian base package)
+    x HIGH CVE-2026-148636   Fixed version: not fixed</pre><figcaption>Figure 7. Docker Scout on the gateway image, which shares its base and build with the other Python services. Our build (<code>apt-get upgrade</code>) removes 5 of the 6 HIGH findings of the base image; the one left is in Debian's <code>perl</code> and has no fixed version yet.</figcaption></figure>
 <table><tr><th>Tool</th><th>Scope</th><th>Result</th><th>Automatic in GitHub Actions</th></tr>
 <tr><td>Ruff</td><td>style and docstrings</td><td>clean</td><td>job <code>quality</code></td></tr>
 <tr><td>bandit</td><td>Python security</td><td>0 issues</td><td>job <code>quality</code></td></tr>
 <tr><td>pip-audit (+ Dependabot pull requests)</td><td>pinned dependencies</td><td>no finding on production requirements; the dev-only pytest 8.3.4 has a known advisory, not shipped in any image</td><td>job <code>quality</code></td></tr>
-<tr><td>Trivy (images)</td><td>all images, <code>--ignore-unfixed</code>, fails on HIGH/CRITICAL</td><td>no fixable high/critical; unfixable Debian util-linux findings are listed in <code>docs/security.md</code></td><td>job <code>stack</code></td></tr>
+<tr><td>Trivy (images)</td><td>all images, <code>--ignore-unfixed</code>, fails on HIGH/CRITICAL</td><td>no fixable high/critical; unfixable Debian findings (util-linux, perl) are listed in <code>docs/security.md</code></td><td>job <code>stack</code></td></tr>
 <tr><td>Trivy config</td><td>Dockerfiles</td><td>one HIGH found (<code>db/Dockerfile</code> without <code>USER</code>) and fixed</td><td>job <code>stack</code></td></tr>
-<tr><td>Docker Scout</td><td>images</td><td><span class="fill">fill in from the screenshot</span></td><td>manual</td></tr>
+<tr><td>Docker Scout</td><td>gateway image (same base as the other services)</td><td>0 critical, 1 high (Debian <code>perl</code>, no fixed version), 6 medium, 28 low; the base image alone has 6 high</td><td>manual</td></tr>
 <tr><td>Own penetration scripts</td><td>running stack</td><td>6 findings, one critical (path traversal reaching internal routes), all fixed with regression tests</td><td>job <code>stack</code></td></tr></table>
 <p>Run results are in the Actions tab of the repository; the commands to reproduce each check are in the README. Remaining issues: see Limitations.</p>
 
@@ -252,7 +258,7 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td>Two-phase commit across servers</td><td>Result, reward and XP never half applied</td><td>db-manager, background recovery of in-doubt transactions</td></tr></table>
 
 <h2 style="margin-top:14pt">14. Limitations and optional features</h2>
-<p><b>Remaining security finding.</b> The Docker requirement is met for every <i>fixable</i> critical or high vulnerability (Trivy with <code>--ignore-unfixed</code> in CI). A scan without that option still lists HIGH findings in the Debian base of some images (package <code>util-linux</code>: nsenter, mount helpers) with status <i>affected</i> and no fixed version published. We cannot patch them; the affected tools are never run by our code and the containers are non-root, read-only and without capabilities.</p>
+<p><b>Remaining security finding.</b> The Docker requirement is met for every <i>fixable</i> critical or high vulnerability (Trivy with <code>--ignore-unfixed</code> in CI). A scan without that option still lists HIGH findings in the Debian base of the images with status <i>affected</i> and no fixed version published: <code>util-linux</code> (nsenter, mount helpers) in some, and <code>perl</code> (Docker Scout, one HIGH on the gateway image) in the Python ones. We cannot patch them; the affected tools are never run by our code and the containers are non-root, read-only and without capabilities.</p>
 <p><b>Important limitations</b></p>
 <ul>
 <li>A compromised service can still do what its own database role allows (for example <code>encounters</code> can record an encounter for any player). Roles are minimal, but a service has to write its own data.</li>
