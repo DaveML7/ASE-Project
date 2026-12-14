@@ -7,9 +7,9 @@ function el(tag, className, text) {
 }
 
 // The catalogue is public: it stays on the page when nobody is signed in.
-const PLAYER_SECTIONS = ["player", "team", "encounter", "collection", "history"];
+const PLAYER_SECTIONS = ["player", "team", "encounter", "collection", "history", "friends", "profile"];
 // The screens a signed-in player moves between (the tab buttons are `tab-<name>`).
-const TABS = ["play", "team", "monsters", "history", "bestiary"];
+const TABS = ["play", "team", "monsters", "friends", "history", "bestiary", "profile"];
 let currentTab = "play";
 
 // Show one screen of the game; the page CSS hides the sections of the others.
@@ -100,8 +100,10 @@ function monsterXp(monster) {
 
 // The trainer chip of the top bar: initial, name, level and the progress to the next level.
 function renderProfile(profile) {
-  const avatar = el("span", "avatar", (profile.username || "?").charAt(0).toUpperCase());
-  const name = el("span", "name", profile.username);
+  const shown = profile.display_name || profile.username || "?";
+  const avatar = el("span", "avatar", shown.charAt(0).toUpperCase());
+  const name = el("span", "name", shown);
+  if (profile.display_name) name.title = `Username: ${profile.username}`;
   const level = el("span", "level", `Lv ${profile.level}`);
   // The server says where the current level started and where the next one begins.
   const start = profile.level_start_xp ?? 0;

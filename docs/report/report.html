@@ -116,7 +116,7 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td>US-21, 22</td><td>Flee; choose actions</td><td>POST /encounters/battles, /battles/{id}/actions</td><td>encounters</td></tr>
 <tr><td>US-26, 27</td><td>Friends; duels</td><td>/players/me/friends*, /encounters/duels*</td><td>players, encounters</td></tr>
 <tr><td>US-04, 08</td><td>Display name, avatar, faction (affects reward drops)</td><td>PATCH /players/me</td><td>players</td></tr></table>
-<p>All user stories are done. US-04 adds an editable display name next to avatar and faction (the username is the login and stays fixed); US-08: the faction doubles the drop weight of monsters of its element.</p>
+<p>All user stories are done, and every one has a screen in the standalone frontend: the register form (US-01, US-07), Play (US-17 to US-22), Teams, My monsters with the nickname button (US-13), Friends with duels (US-26, US-27), History and Profile (US-04, US-08). US-04 adds an editable display name next to avatar and faction (the username is the login and stays fixed); US-08: the faction doubles the drop weight of monsters of its element.</p>
 <h3>Interpretation choices</h3>
 <ul>
 <li>A monster has no level in the requirements; levels come from the optional US-13 and are derived from XP by the database.</li>
@@ -166,7 +166,7 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <li><b>Component tests.</b> Each of the six services has its own Bruno/Postman collection, sent <i>directly to that service's own port</i> (<code>docker-compose.test.yml</code> publishes every service on loopback; <code>component.postman_environment.json</code>), so the service's own validation, 401 and ownership checks are exercised without the gateway. The services it depends on are the real ones of the same stack, not stubs; the unit tests (no Docker) are where dependencies are replaced by fakes. Requests/assertions: auth 30/43, players 51/77, monsters 9/14, teams 31/41, encounters 67/95, history 17/25.</li>
 <li><b>Integration through the gateway.</b> The same collections plus the <b>acceptance</b> collection (one folder per story, 29 assertions) run against the full stack with <code>integration.postman_environment.json</code>.</li>
 <li><b>Design.</b> Every endpoint has a valid, an invalid (validation, boundary such as the 3-monster team limit and name length), a 401 and an ownership test; tests assert body, schema and state change, not only the status (a 2xx alone is never enough). <code>tests/api/build_collections.py</code> generates the JSON from one source and CI fails if <code>docs/postman</code> is out of date.</li>
-<li><b>Other suites.</b> 1053 unit tests (no Docker), 165 live pytest tests (IDOR with a stranger's token on every route, two-phase commit, 12 simultaneous encounters, revocation), 43 frontend tests, and attack scripts in <code>tools/pentest/</code> (contract audit of 80 requests against the OpenAPI file, 158 black-box checks, business-logic, race and fuzz tests).</li>
+<li><b>Other suites.</b> 1053 unit tests (no Docker), 165 live pytest tests (IDOR with a stranger's token on every route, two-phase commit, 12 simultaneous encounters, revocation), 51 frontend tests, and attack scripts in <code>tools/pentest/</code> (contract audit of 80 requests against the OpenAPI file, 158 black-box checks, business-logic, race and fuzz tests).</li>
 <li><b>Bruno.</b> The exported collections import into Bruno and run with real assertions; <code>python tests/api/run_with_bruno.py component|integration</code> does it with the Bruno CLI. All collections were run green in Bruno.</li>
 </ul>
 <h3>Performance (Locust)</h3>
@@ -242,7 +242,7 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <h2 style="margin-top:14pt">13. Additional features</h2>
 <table><tr><th>Feature</th><th>What and why</th><th>How and where used</th></tr>
 <tr><td>Interactive battles</td><td>Play turn by turn (attack, capture, flee) instead of a single roll</td><td><code>/encounters/battles*</code>; state saved with a <code>turn</code> counter (compare-and-set); Play tab (quick fight or battle)</td></tr>
-<tr><td>Friends and duels</td><td>Social play between players</td><td><code>/players/me/friends*</code>, <code>/encounters/duels*</code>; API only (the frontend has no friends or duel screen)</td></tr>
+<tr><td>Friends and duels</td><td>Social play between players</td><td><code>/players/me/friends*</code>, <code>/encounters/duels*</code>; Friends tab of the frontend (requests, accept, decline, remove, challenge, fight)</td></tr>
 <tr><td>Monster XP and nicknames</td><td>Monsters grow with use</td><td>XP applied in the same transaction as the result; <code>PATCH /players/me/monsters/{id}</code></td></tr>
 <tr><td>10 difficulty levels</td><td>A real progression curve</td><td>calibrated tables, replayed by a unit test</td></tr>
 <tr><td>Token refresh and session timer</td><td>Longer sessions without a long-lived token</td><td><code>POST /auth/refresh</code>; frontend warning and countdown on 429</td></tr>

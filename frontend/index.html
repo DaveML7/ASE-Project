@@ -165,6 +165,8 @@
       .page[data-tab="play"] [data-view]:not([data-view="play"]),
       .page[data-tab="team"] [data-view]:not([data-view="team"]),
       .page[data-tab="monsters"] [data-view]:not([data-view="monsters"]),
+      .page[data-tab="friends"] [data-view]:not([data-view="friends"]),
+      .page[data-tab="profile"] [data-view]:not([data-view="profile"]),
       .page[data-tab="history"] [data-view]:not([data-view="history"]),
       .page[data-tab="bestiary"] [data-view]:not([data-view="bestiary"]) { display: none; }
       .tabs { display: flex; gap: 0.2rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 999px; background: var(--ink); overflow-x: auto; scrollbar-width: none; }
@@ -343,6 +345,14 @@
       .stat .bar > span { background: var(--tint); transition: none; }
       .card-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
       .hint-inline { color: var(--muted); font-size: 0.8rem; }
+      .nickname-form { display: flex; flex-wrap: wrap; gap: 0.4rem; flex: 1 1 100%; }
+      .nickname-form input { flex: 1 1 8rem; min-width: 0; }
+      .nickname-form[hidden] { display: none; }
+      .profile-form { max-width: 28rem; }
+      .friends-view { display: grid; gap: 1rem; }
+      .profile-form .row { margin-top: 1rem; }
+      #add-friend-form input { flex: 1 1 12rem; min-width: 0; }
+      .friends-view .form-error:empty { display: none; }
 
       .colophon { margin-top: 3rem; color: #6f878e; font-size: 0.8rem; }
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
@@ -363,8 +373,10 @@
           <button type="button" id="tab-play" data-tab="play" aria-pressed="true">Play</button>
           <button type="button" id="tab-team" data-tab="team" aria-pressed="false">Teams</button>
           <button type="button" id="tab-monsters" data-tab="monsters" aria-pressed="false">My monsters</button>
+          <button type="button" id="tab-friends" data-tab="friends" aria-pressed="false">Friends</button>
           <button type="button" id="tab-history" data-tab="history" aria-pressed="false">History</button>
           <button type="button" id="tab-bestiary" data-tab="bestiary" aria-pressed="false">All monsters</button>
+          <button type="button" id="tab-profile" data-tab="profile" aria-pressed="false">Profile</button>
         </nav>
         <div id="player-section" class="player" hidden>
           <div id="profile"></div>
@@ -502,6 +514,60 @@
           <div id="collection" class="grid"></div>
         </section>
 
+        <section id="friends-section" class="friends-view" data-view="friends" hidden>
+          <article class="panel">
+            <div class="section-head"><h2>Friends</h2></div>
+            <p class="hint">Ask a player by username. When they accept, you can challenge each other to a duel.</p>
+            <form id="add-friend-form" class="row" novalidate>
+              <label class="sr-only" for="friend-name">Username of the player</label>
+              <input id="friend-name" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Username" />
+              <button type="submit" id="add-friend" class="primary small">Send request</button>
+            </form>
+            <p id="friend-error" class="form-error" role="alert"></p>
+            <ul id="friends" class="team-list"></ul>
+          </article>
+          <article class="panel duel-panel">
+            <div class="section-head"><h2>Duels</h2></div>
+            <p class="hint">One scored fight between two teams: the higher score wins. A duel gives no XP and no reward.</p>
+            <div class="field">
+              <label class="label" for="duel-team">Team for duels</label>
+              <select id="duel-team"></select>
+            </div>
+            <ul id="duels" class="team-list"></ul>
+          </article>
+        </section>
+
+        <section id="profile-section" class="panel" data-view="profile" hidden>
+          <div class="section-head"><h2>Your profile</h2></div>
+          <p class="hint">
+            Your username (<b id="profile-username"></b>) is your login and cannot change. The display name and the
+            avatar are how you appear to yourself; a faction makes monsters of its element twice as likely among your rewards.
+          </p>
+          <form id="profile-form" class="profile-form" novalidate>
+            <div class="field">
+              <label class="label" for="profile-name">Display name</label>
+              <input id="profile-name" maxlength="30" autocomplete="off" placeholder="Same as your username" />
+            </div>
+            <div class="field">
+              <label class="label" for="profile-avatar">Avatar</label>
+              <input id="profile-avatar" maxlength="40" autocomplete="off" placeholder="For example: wizard" />
+            </div>
+            <div class="field">
+              <label class="label" for="profile-faction">Faction</label>
+              <select id="profile-faction">
+                <option value="">No faction</option>
+                <option value="fire">Fire</option>
+                <option value="water">Water</option>
+                <option value="nature">Nature</option>
+                <option value="air">Air</option>
+                <option value="earth">Earth</option>
+              </select>
+            </div>
+            <p id="profile-error" class="form-error" role="alert"></p>
+            <div class="row"><button type="submit" id="save-profile" class="primary">Save profile</button></div>
+          </form>
+        </section>
+
         <section id="history-section" class="panel" data-view="history" hidden>
           <div class="section-head">
             <h2>Encounter history</h2>
@@ -543,6 +609,9 @@
     <script src="history.js"></script>
     <script src="select.js"></script>
     <script src="battle.js"></script>
+    <script src="monster_names.js"></script>
+    <script src="profile_edit.js"></script>
+    <script src="social.js"></script>
     <script src="session.js"></script>
     <script src="app.js"></script>
   </body>

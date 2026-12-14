@@ -187,11 +187,18 @@ function drawOpponent() {
 async function loadProfile() {
   cache.profile = await api("/players/me");
   $("profile").replaceChildren(...renderProfile(cache.profile));
+  drawProfileForm();
 }
 
 // Draw the player's own monsters, each with its experience.
 function drawCollection() {
-  $("collection").replaceChildren(...cache.collection.map((entry) => renderMonster(entry)));
+  $("collection").replaceChildren(
+    ...cache.collection.map((entry) => {
+      const card = renderMonster(entry);
+      card.append(nicknameEditor(entry));
+      return card;
+    }),
+  );
 }
 
 // Fetch and show the player's own monsters.
@@ -520,9 +527,18 @@ $("team-select").addEventListener("change", drawTeamSummary);
 for (const name of TABS) {
   $(`tab-${name}`).addEventListener("click", () => {
     showTab(name);
+    if (name === "friends") return loadSocial().catch((error) => status(error.message));
     return name === "history" && historyStale ? loadHistory(0) : undefined;
   });
 }
+$("add-friend-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  once("add-friend", addFriend)();
+});
+$("profile-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  once("save-profile", saveProfile)();
+});
 $("session-stay").addEventListener("click", once("session-stay", () => renewLoginIfDue(true)));
 $("encounter-select").addEventListener("change", drawOpponent);
 $("history-size").addEventListener("change", (event) => {
