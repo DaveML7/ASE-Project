@@ -146,7 +146,7 @@ each are in [backlog.md](backlog.md).
 | Static analysis and dependency scans | Ruff, bandit, pip-audit (exact pins), Trivy on every image, Dependabot, all in CI |
 | Backlog completed | [backlog.md](backlog.md) and the spreadsheet, generated from one data table |
 | GitHub Actions workflow copy | `docs/github-actions/ci.yml`, identical to `.github/workflows/ci.yml` (tested) |
-| Final report (PDF) | Not in the repository: it needs the course template |
+| Final report (PDF) | `docs/Monster_Tamers_Final_Report.pdf` (source `docs/report/`); member details and the Docker Scout screenshot are filled in by the group |
 
 ## 5. The data
 
@@ -293,4 +293,4 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
 * A revoked token is refused everywhere within 5 seconds (at once in the gateway and in auth); during that
   window a stolen token still works in the other services.
 * Rate-limit counters live in the gateway process (one process, no shared store).
-* The final report PDF needs the course template and is not in the repository.
+* The final report is `docs/Monster_Tamers_Final_Report.pdf`; the group completes the member table and the Docker Scout screenshot.

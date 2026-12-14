@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11.5">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+<rect x="8" y="104" width="744" height="396" rx="10" fill="#eef3f7" stroke="#9fb0c0" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="20" y="121" text-anchor="start" font-size="10.5" fill="#5b6b7b" font-weight="600" >docker compose up</text>
+<rect x="20" y="14" width="230" height="54" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="135.0" y="38.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">Browser frontend</text>
+<text x="135.0" y="52.0" text-anchor="middle" font-size="10" fill="#5b6b7b">separate container, :8000, no game logic</text>
+<rect x="300" y="14" width="250" height="54" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="425.0" y="38.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">Bruno · Newman · Locust · curl</text>
+<text x="425.0" y="52.0" text-anchor="middle" font-size="10" fill="#5b6b7b">any HTTPS REST client</text>
+<text x="655" y="36" text-anchor="middle" font-size="10" fill="#5b6b7b" font-weight="400" >outside the backend</text>
+<text x="655" y="50" text-anchor="middle" font-size="10" fill="#5b6b7b" font-weight="400" >Compose network</text>
+<polyline points="135,68 135,84 380,84 380,134" fill="none" stroke="#0f766e" stroke-width="1.8" marker-end="url(#a)"/>
+<polyline points="425,68 425,134" fill="none" stroke="#0f766e" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="240" y="80" text-anchor="middle" font-size="10" fill="#0f766e" font-weight="600" >HTTPS (TLS 1.3) + bearer JWT</text>
+<rect x="300" y="134" width="250" height="46" rx="6" fill="#e3f3f1" stroke="#0f766e" stroke-width="2"/>
+<text x="425.0" y="154.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">API gateway :8443</text>
+<text x="425.0" y="168.0" text-anchor="middle" font-size="10" fill="#5b6b7b">route table · JWT check · rate limit · CORS</text>
+<polyline points="425,180 425,196" fill="none" stroke="#9fb0c0" stroke-width="1.6"/>
+<polyline points="76.0,196 686.0,196" fill="none" stroke="#9fb0c0" stroke-width="1.6"/>
+<polyline points="76.0,196 76.0,214" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="20" y="214" width="112" height="44" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="76.0" y="233.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">auth</text>
+<text x="76.0" y="247.0" text-anchor="middle" font-size="10" fill="#5b6b7b">credentials</text>
+<polyline points="198.0,196 198.0,214" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="142" y="214" width="112" height="44" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="198.0" y="233.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">players</text>
+<text x="198.0" y="247.0" text-anchor="middle" font-size="10" fill="#5b6b7b">profile · collection</text>
+<polyline points="320.0,196 320.0,214" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="264" y="214" width="112" height="44" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="320.0" y="233.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">monsters</text>
+<text x="320.0" y="247.0" text-anchor="middle" font-size="10" fill="#5b6b7b">catalogue</text>
+<polyline points="442.0,196 442.0,214" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="386" y="214" width="112" height="44" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="442.0" y="233.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">teams</text>
+<text x="442.0" y="247.0" text-anchor="middle" font-size="10" fill="#5b6b7b">teams</text>
+<polyline points="564.0,196 564.0,214" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="508" y="214" width="112" height="44" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="564.0" y="233.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">encounters</text>
+<text x="564.0" y="247.0" text-anchor="middle" font-size="10" fill="#5b6b7b">results · battles</text>
+<polyline points="686.0,196 686.0,214" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="630" y="214" width="112" height="44" rx="6" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="686.0" y="233.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">history</text>
+<text x="686.0" y="247.0" text-anchor="middle" font-size="10" fill="#5b6b7b">read model</text>
+<text x="740" y="207" text-anchor="end" font-size="10" fill="#5b6b7b" font-weight="400" >HTTPS</text>
+<polyline points="528,258 528,272 426,272 426,260" fill="none" stroke="#b45309" stroke-width="1.5" marker-end="url(#a)"/>
+<polyline points="558,258 558,284 212,284 212,260" fill="none" stroke="#b45309" stroke-width="1.5" marker-end="url(#a)"/>
+<polyline points="406,258 406,296 232,296 232,260" fill="none" stroke="#b45309" stroke-width="1.5" marker-end="url(#a)"/>
+<polyline points="76,258 76,308 182,308 182,260" fill="none" stroke="#b45309" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="669" y="276" text-anchor="middle" font-size="10" fill="#b45309" font-weight="600" >service-to-service</text>
+<text x="669" y="289" text-anchor="middle" font-size="10" fill="#b45309" font-weight="400" >calls (amber): service</text>
+<text x="669" y="302" text-anchor="middle" font-size="10" fill="#b45309" font-weight="400" >token + player's token</text>
+<polyline points="120,258 120,322 730,322" fill="none" stroke="#9fb0c0" stroke-width="1.4"/>
+<polyline points="242,258 242,322" fill="none" stroke="#9fb0c0" stroke-width="1.4"/>
+<polyline points="364,258 364,322" fill="none" stroke="#9fb0c0" stroke-width="1.4"/>
+<polyline points="486,258 486,322" fill="none" stroke="#9fb0c0" stroke-width="1.4"/>
+<polyline points="608,258 608,322" fill="none" stroke="#9fb0c0" stroke-width="1.4"/>
+<polyline points="730,258 730,322" fill="none" stroke="#9fb0c0" stroke-width="1.4"/>
+<polyline points="425,322 425,340" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="285" y="340" width="280" height="44" rx="6" fill="#fff7ed" stroke="#b45309" stroke-width="2"/>
+<text x="425.0" y="359.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">db-manager</text>
+<text x="425.0" y="373.0" text-anchor="middle" font-size="10" fill="#5b6b7b">the only SQL component · one database role per caller</text>
+<text x="120" y="335" text-anchor="start" font-size="10" fill="#5b6b7b" font-weight="400" >every service reaches its data only here</text>
+<polyline points="425,384 425,402" fill="none" stroke="#9fb0c0" stroke-width="1.6"/>
+<polyline points="81,402 673,402" fill="none" stroke="#9fb0c0" stroke-width="1.6"/>
+<polyline points="81,402 81,420" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M20 428 v28 a61 8 0 0 0 122 0 v-28" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/><ellipse cx="81" cy="428" rx="61" ry="8" fill="#eef3f7" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="81" y="450" text-anchor="middle" font-size="11" fill="#1d2b3a" font-weight="600" >db-auth</text>
+<polyline points="229,402 229,420" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M168 428 v28 a61 8 0 0 0 122 0 v-28" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/><ellipse cx="229" cy="428" rx="61" ry="8" fill="#eef3f7" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="229" y="450" text-anchor="middle" font-size="11" fill="#1d2b3a" font-weight="600" >db-players</text>
+<polyline points="377,402 377,420" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M316 428 v28 a61 8 0 0 0 122 0 v-28" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/><ellipse cx="377" cy="428" rx="61" ry="8" fill="#eef3f7" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="377" y="450" text-anchor="middle" font-size="11" fill="#1d2b3a" font-weight="600" >db-encounters</text>
+<polyline points="525,402 525,420" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M464 428 v28 a61 8 0 0 0 122 0 v-28" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/><ellipse cx="525" cy="428" rx="61" ry="8" fill="#eef3f7" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="525" y="450" text-anchor="middle" font-size="11" fill="#1d2b3a" font-weight="600" >db-teams</text>
+<polyline points="673,402 673,420" fill="none" stroke="#9fb0c0" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M612 428 v28 a61 8 0 0 0 122 0 v-28" fill="#ffffff" stroke="#1d2b3a" stroke-width="1.4"/><ellipse cx="673" cy="428" rx="61" ry="8" fill="#eef3f7" stroke="#1d2b3a" stroke-width="1.4"/>
+<text x="673" y="450" text-anchor="middle" font-size="11" fill="#1d2b3a" font-weight="600" >db-monsters</text>
+<text x="673" y="470" text-anchor="middle" font-size="10" fill="#5b6b7b" font-weight="400" ></text>
+<path d="M198 468 v8 H408 v-8" fill="none" stroke="#b45309" stroke-width="1.5"/>
+<text x="303.0" y="489" text-anchor="middle" font-size="10" fill="#b45309" font-weight="600" >two-phase commit: reward + XP, and the encounter row</text>
+<text x="673" y="489" text-anchor="middle" font-size="10" fill="#5b6b7b" font-weight="400" ></text>
+<text x="81" y="489" text-anchor="middle" font-size="10" fill="#5b6b7b" font-weight="400" >5 PostgreSQL servers</text>
+<rect x="626" y="340" width="118" height="44" rx="6" fill="#ffffff" stroke="#5b6b7b" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="685.0" y="359.0" text-anchor="middle" font-weight="600" fill="#1d2b3a">init (one-shot)</text>
+<text x="685.0" y="373.0" text-anchor="middle" font-size="10" fill="#5b6b7b">keys · CA · certificates</text>
+</svg>
