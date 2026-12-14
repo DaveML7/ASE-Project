@@ -247,14 +247,14 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td>Standalone frontend with trust script</td><td>Run the client outside the backend Compose</td><td><code>frontend/docker-compose.yml</code>; README "Frontend"</td></tr>
 <tr><td>Two-phase commit across servers</td><td>Result, reward and XP never half applied</td><td>db-manager, background recovery of in-doubt transactions</td></tr></table>
 
-<h2 style="margin-top:14pt">14. Limitations and honest status</h2>
+<h2 style="margin-top:14pt">14. Limitations and optional features</h2>
+<p><b>Important limitations</b></p>
 <ul>
-<li>The db-manager runs as two replicas behind one name (tested by stopping one); Redis, which holds rate-limit counters and used service-token ids, is a single container and both uses fall back to local memory if it is down.</li>
-<li>Revocation reaches every service within 1 s (at once at the gateway and in auth). Service tokens are single-use, so a replay is refused.</li>
-<li>Internal services require a client certificate (mutual TLS) in the normal Compose file. The test override turns this off only for the component tests, which call the published test ports without a certificate; a separate CI job runs the shipped Compose file, probes every service for the rule and runs the integration, acceptance and gateway-only live suites on it.</li>
-<li>A compromised service can do what its own database role allows.</li>
-<li>Performance figures come from one machine; the Docker Scout screenshot and any remaining fill-in fields of this report are the group's to complete.</li>
-<li>Every user story of the backlog, optional ones included, is implemented and tested.</li>
+<li>A compromised service can still do what its own database role allows (for example <code>encounters</code> can record an encounter for any player). Roles are minimal, but a service has to write its own data.</li>
+<li>Redis, which holds rate-limit counters and used service-token ids, is a single container. If it is down, each process counts locally and logs a warning, so limits and replay protection are then per process.</li>
+<li>The component tests call the services on their published test ports and therefore run with mutual TLS off. A separate CI job runs the shipped Compose file with it on, probes every service and runs the integration and acceptance suites.</li>
+<li>Performance figures come from one machine, with all containers on it.</li>
 </ul>
+<p><b>Optional features implemented</b>: every optional story of the backlog (US-04 display name and avatar, US-07, US-08 faction with an effect on drops, US-13, US-21, US-22, US-26, US-27), and beyond the course requirements: two db-manager replicas, single-use service tokens, revocation within 1 s, a shared Redis store and mutual TLS between services.</p>
 </section>
 </body></html>
