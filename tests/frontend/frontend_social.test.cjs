@@ -247,3 +247,31 @@ test("a second challenge to the same friend is refused on the page while the fir
   await assert.rejects(run(context, 'challenge({ username: "misty", player_id: "p-misty" })'), /already a duel waiting/);
   assert.ok(!requests.some((r) => r.startsWith("POST")));
 });
+
+test("after a logout nothing of the player is left on the page: lists, form, screen and data", async () => {
+  const { context, element, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": [] });
+  await ready();
+  await run(context, "showTab('friends')");
+  await run(context, "loadSocial()");
+  await run(context, "chooseAvatar('monster-2')");
+  assert.ok(element("friends").children.length > 0, "the friends were drawn");
+  await run(context, "logout()");
+  assert.equal(element("friends").children.length, 0, "no friend of the old player");
+  assert.equal(element("duels").children.length, 0);
+  assert.equal(element("profile").children.length, 0, "no trainer chip");
+  assert.equal(element("profile-name").value, "");
+  assert.equal(await run(context, "cache.profile"), null);
+  assert.equal(await run(context, "currentTab"), "play", "the next player starts on Play, not on the last screen of this one");
+  assert.equal(await run(context, "avatarChoice"), "default");
+});
+
+test("an answer that arrives after the player has changed is dropped, not drawn", async () => {
+  const { context, element, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": [] });
+  await ready();
+  await run(context, "resetPlayerView()");
+  const late = run(context, "loadSocial()"); // fetched for the old session...
+  await run(context, "state.generation++"); // ...which ends before the answer is read
+  await late;
+  assert.equal(element("friends").children.length, 0, "the old player's friends are not drawn");
+  assert.equal(await run(context, "social.friends.length"), 0);
+});

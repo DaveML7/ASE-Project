@@ -3,7 +3,9 @@ const API_BASE = "https://localhost:8443/api/v1";
 // The game has ten difficulties (the encounters schema allows 1 to 10) and a login lasts 30 minutes
 // until the server says otherwise (`expires_in` of the login answer).
 const MAX_DIFFICULTY = 10;
-const state = { token: sessionStorage.getItem("token") || "", loginSeconds: 1800 };
+// `generation` counts the sessions of this page: an answer that arrives after the player has changed
+// (logout, another login) belongs to the old session and is dropped instead of being drawn.
+const state = { token: sessionStorage.getItem("token") || "", loginSeconds: 1800, generation: 0 };
 
 const $ = (id) => document.getElementById(id);
 

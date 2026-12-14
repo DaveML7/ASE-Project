@@ -37,6 +37,16 @@ function chooseAvatar(value) {
   drawAvatarPicker();
 }
 
+// Empty the form (nobody is signed in, or another player is about to be).
+function resetProfileForm() {
+  avatarChoice = AVATAR_DEFAULT;
+  $("profile-username").textContent = "";
+  $("profile-name").value = "";
+  $("profile-faction").value = "";
+  $("profile-error").textContent = "";
+  $("profile-avatar").replaceChildren();
+}
+
 // Fill the form with what the server knows about the player.
 function drawProfileForm() {
   const profile = cache.profile;
@@ -60,8 +70,11 @@ async function saveProfile() {
   $("profile-error").textContent = problem;
   if (problem) return;
   const body = { display_name: name || null, faction: $("profile-faction").value || null, avatar: avatarChoice };
+  const generation = state.generation;
   try {
-    cache.profile = await api("/players/me", { method: "PATCH", body });
+    const saved = await api("/players/me", { method: "PATCH", body });
+    if (generation !== state.generation) return;
+    cache.profile = saved;
     $("profile").replaceChildren(...renderProfile(cache.profile));
     drawProfileForm();
     status("Profile saved.", false);

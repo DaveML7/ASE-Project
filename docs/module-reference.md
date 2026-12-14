@@ -934,6 +934,7 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `setAuthMode(mode)` | Switch the sign-in form between logging in and creating an account. |
 | function | `credentialProblems(username, password, register)` | The problems of the typed credentials, per field (empty when they can be sent). |
 | function | `login(register = authMode === "register")` | Register or sign in, keep the token for this tab and show the player's data. |
+| function | `resetPlayerView()` | Forget everything of the player who was signed in: what the screens show, what was fetched and the screen that was open. Used when the player leaves (logout, expired login) and before another one signs in, so nobody ever sees the previous player's data, not even for a moment. |
 | function | `logout()` | Revoke the token on the server and clear everything the page shows. |
 | function | `onSessionEnded()` | A request answered 401 with a token: the login is over. Leave the game screens at once, so nobody keeps playing on a page that can no longer save anything. |
 | function | `renderCatalogue()` | Draw the catalogue, only the monsters of the chosen element (a view filter, nothing is asked to the server). |
@@ -1003,6 +1004,7 @@ The profile screen (US-04, US-08): display name, avatar and faction of the playe
 | --- | --- | --- |
 | function | `drawAvatarPicker()` | The avatar picker: the player's initial, or the portrait of any monster of the catalogue. |
 | function | `chooseAvatar(value)` | Pick an avatar in the form (it is saved with the rest of the form). |
+| function | `resetProfileForm()` | Empty the form (nobody is signed in, or another player is about to be). |
 | function | `drawProfileForm()` | Fill the form with what the server knows about the player. |
 | function | `profileProblem(name)` | What is wrong with the form, as a sentence for the player (empty when it is fine). |
 | function | `saveProfile()` | Send the form: an empty name or faction clears it. |
@@ -1044,6 +1046,7 @@ The friends screen: friend requests (US-26) and duels between friends (US-27).
 | function | `actionButton(label, action, primary = false)` | A button that runs `action` when clicked. |
 | function | `duelTeamId()` | The team chosen for a duel (the same team list as Play, kept in step by drawTeams). |
 | function | `loadSocial()` | Fetch the friends and the duels, and draw both (only when something changed, so a click is never lost to a redraw). |
+| function | `resetSocial()` | Forget everything of the previous player: the lists, the typed username, the half-made removal. |
 | function | `watchSocial()` | (no description) |
 | function | `drawDuelTeams()` | The team choice of the duels, kept while the list is redrawn. |
 | function | `socialRow(title, detail, ...buttons)` | One line of a list: a main text, what it means and the buttons. |

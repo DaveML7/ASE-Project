@@ -28,12 +28,27 @@ const socialAction = once("social", async (action) => {
 // Fetch the friends and the duels, and draw both (only when something changed, so a click is never lost
 // to a redraw).
 async function loadSocial() {
+  const generation = state.generation;
   const [friends, duels] = await Promise.all([api("/players/me/friends"), api("/encounters/duels")]);
+  if (generation !== state.generation) return; // the player changed meanwhile: not this session's data
   const same = JSON.stringify([friends, duels]) === JSON.stringify([social.friends, social.duels]);
   [social.friends, social.duels] = [friends, duels];
   if (same && $("friends").children.length) return;
   drawFriends();
   drawDuels();
+}
+
+// Forget everything of the previous player: the lists, the typed username, the half-made removal.
+function resetSocial() {
+  social.friends = [];
+  social.duels = [];
+  social.confirmingRemove = null;
+  $("friends").replaceChildren();
+  $("duels").replaceChildren();
+  $("friend-name").value = "";
+  $("friend-error").textContent = "";
+  if (socialTimer) clearInterval(socialTimer);
+  socialTimer = null;
 }
 
 // While the Friends tab is open the lists are read again every few seconds, so a request or a challenge
