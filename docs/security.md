@@ -99,6 +99,11 @@ encounters) and by the unit tests of the encounters service.
 
 ## Image scanning notes
 
+* Why `python:3.12-slim` (Debian) for the Python services: it is the maintained reference image and uses glibc, so the pinned
+  `cryptography` and `psycopg2-binary` install from ready-made wheels. Alpine is used where it fits (frontend nginx, PostgreSQL,
+  Redis). `python:alpine` (suggested by Docker Scout, fewer findings) uses musl and was not built or validated; the residual
+  Debian findings have no fix and low exposure (see the report, section 10).
+
 * Python images are scanned with `--ignore-unfixed`: Debian ships a number of
   util-linux/`libacl`/`perl` HIGH findings with *no* fixed package yet (Docker Scout on the gateway image: 0 critical, 1 high in `perl`, 6 medium, 28 low; the bare `python:3.12-slim` base has 6 high); those cannot be removed
   by the project and disappear when Debian publishes fixes (the base image is rebuilt on
