@@ -290,25 +290,25 @@ STORIES = [
         O,
         "Choose or update my player name and avatar",
         [
-            "Given I am logged in, When I PATCH /players/me with an avatar of 1-40 characters or a faction up to 40 characters, Then the change is saved and returned.",
+            "Given I am logged in, When I PATCH /players/me with a display_name of 1-30 printable characters, an avatar of 1-40 characters or a faction, Then the change is saved and returned.",
             "Given an empty or too long avatar, or an empty body, When I update my profile, Then I get 400. The username itself is immutable by design (it is the login identifier).",
         ],
         "US-01",
         "players: PATCH /players/me",
         "Postman players 'profile - *'",
-        "Partial (avatar and faction; username fixed)",
+        "Done",
     ),
     (
         "US-08",
         O,
         "Choose a faction or equivalent starting affiliation",
         [
-            "Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile (it does not yet change gameplay)."
+            "Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile, and monsters of that element are twice as likely among my encounter rewards."
         ],
         "US-04",
         "players: PATCH /players/me (faction field)",
         "Postman players 'profile - update avatar and faction'",
-        "Partial (stored, no gameplay effect)",
+        "Done",
     ),
     (
         "US-07",

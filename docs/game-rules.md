@@ -5,6 +5,10 @@ in the matching pure functions, then in the unit tests.
 
 ## Collection
 
+* A player may set a faction (fire, water, nature, air, earth). In a reward drop, monsters of that element
+  weigh twice as much (`FACTION_AFFINITY`); without a faction nothing changes. A player may also set a
+  display name (1-30 printable characters); the username stays the login.
+
 * A new player receives 3 starter monsters (`source='starter'`): by default the ones with the lowest
   catalogue ids. With `first_monster_id` at registration (US-07) the player picks the first one among the
   common monsters (`GET /internal/starter-candidates` is the list the players service accepts); the other

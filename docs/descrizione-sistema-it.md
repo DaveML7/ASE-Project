@@ -523,7 +523,7 @@ soprattutto rami per un database o un servizio che si guasta in un istante preci
 * **Nessuna user story mancante**: sono realizzate tutte, rosse, gialle e verdi.
 * Il **db-manager** è ancora un solo componente da cui passano tutti i servizi (la sua disponibilità è l'ultima
   dipendenza condivisa), anche se i dati stanno su cinque server.
-* Un token revocato è rifiutato ovunque entro 5 secondi (subito in auth e nel gateway); in quella finestra un
+* Un token revocato è rifiutato ovunque entro 1 secondo (subito in auth e nel gateway); in quella finestra un
   token rubato funziona ancora negli altri servizi.
 * I contatori dei limiti di richieste vivono nel processo del gateway; per più repliche servirebbe un archivio
   condiviso (ad esempio Redis).

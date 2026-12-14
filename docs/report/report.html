@@ -103,8 +103,8 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td>US-13</td><td>Monster nickname and XP</td><td>PATCH /players/me/monsters/{id}</td><td>players, db-manager</td></tr>
 <tr><td>US-21, 22</td><td>Flee; choose actions</td><td>POST /encounters/battles, /battles/{id}/actions</td><td>encounters</td></tr>
 <tr><td>US-26, 27</td><td>Friends; duels</td><td>/players/me/friends*, /encounters/duels*</td><td>players, encounters</td></tr>
-<tr><td>US-04, 08</td><td>Name/avatar, faction</td><td>PATCH /players/me</td><td>players</td></tr></table>
-<p><span class="part">Partial:</span> US-04 (avatar and faction are editable, the username is fixed) and US-08 (the faction is stored but has no gameplay effect). All mandatory red and yellow stories are done.</p>
+<tr><td>US-04, 08</td><td>Display name, avatar, faction (affects reward drops)</td><td>PATCH /players/me</td><td>players</td></tr></table>
+<p>All user stories are done. US-04 adds an editable display name next to avatar and faction (the username is the login and stays fixed); US-08: the faction doubles the drop weight of monsters of its element.</p>
 <h3>Interpretation choices</h3>
 <ul>
 <li>A monster has no level in the requirements; levels come from the optional US-13 and are derived from XP by the database.</li>
@@ -237,13 +237,12 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 
 <h2 style="margin-top:14pt">14. Limitations and honest status</h2>
 <ul>
-<li>The db-manager is a single access component: a bottleneck and single point of failure by design.</li>
-<li>Rate-limit counters live in one gateway process; several gateways would need a shared store.</li>
-<li>Revocation takes up to 5 s to reach every service (at once at the gateway and in auth).</li>
-<li>Service tokens are not tracked for replay within their 60 s lifetime; mTLS is the next step.</li>
+<li>The db-manager runs as two replicas behind one name (tested by stopping one); Redis, which holds rate-limit counters and used service-token ids, is a single container and both uses fall back to local memory if it is down.</li>
+<li>Revocation reaches every service within 1 s (at once at the gateway and in auth). Service tokens are single-use, so a replay is refused.</li>
+<li>Internal services require a client certificate (mutual TLS) in the normal Compose file. The test override turns this off, because Newman, Bruno and the live suites call the published test ports without a certificate; mTLS is checked by unit tests and by a manual probe, not by the CI suites.</li>
 <li>A compromised service can do what its own database role allows.</li>
 <li>Performance figures come from one machine; the Docker Scout screenshot and any remaining fill-in fields of this report are the group's to complete.</li>
-<li>US-04 and US-08 are partial (see section 4). Everything else listed above is implemented and tested.</li>
+<li>Every user story of the backlog, optional ones included, is implemented and tested.</li>
 </ul>
 </section>
 </body></html>

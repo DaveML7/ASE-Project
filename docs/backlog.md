@@ -31,8 +31,8 @@ integration and acceptance collections, concurrency test).
 | US-24 | Mandatory (red) | View the details of a previous encounter | US-23 | Done |
 | US-25 | Mandatory (yellow) | Have my collection, history and progress protected from tampering or loss | US-05, US-12, US-19 | Done |
 | US-28 | Mandatory (red) | Perform the main game actions through a simple interface | US-02 | Done |
-| US-04 | Optional (green) | Choose or update my player name and avatar | US-01 | Partial (avatar and faction; username fixed) |
-| US-08 | Optional (green) | Choose a faction or equivalent starting affiliation | US-04 | Partial (stored, no gameplay effect) |
+| US-04 | Optional (green) | Choose or update my player name and avatar | US-01 | Done |
+| US-08 | Optional (green) | Choose a faction or equivalent starting affiliation | US-04 | Done |
 | US-07 | Optional (green) | Choose my first monster | US-01 | Done |
 | US-13 | Optional (green) | Improve or customize my monsters | US-05 | Done |
 | US-21 | Optional (green) | Leave or escape an encounter | US-18 | Done |
@@ -283,9 +283,9 @@ integration and acceptance collections, concurrency test).
 
 ### US-04 - Choose or update my player name and avatar
 
-*Optional (green)* - **Partial (avatar and faction; username fixed)**
+*Optional (green)* - **Done**
 
-- Given I am logged in, When I PATCH /players/me with an avatar of 1-40 characters or a faction up to 40 characters, Then the change is saved and returned.
+- Given I am logged in, When I PATCH /players/me with a display_name of 1-30 printable characters, an avatar of 1-40 characters or a faction, Then the change is saved and returned.
 - Given an empty or too long avatar, or an empty body, When I update my profile, Then I get 400. The username itself is immutable by design (it is the login identifier).
 
 - **Dependencies:** US-01
@@ -294,9 +294,9 @@ integration and acceptance collections, concurrency test).
 
 ### US-08 - Choose a faction or equivalent starting affiliation
 
-*Optional (green)* - **Partial (stored, no gameplay effect)**
+*Optional (green)* - **Done**
 
-- Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile (it does not yet change gameplay).
+- Given I am logged in, When I set a faction through PATCH /players/me, Then it is stored and shown in my profile, and monsters of that element are twice as likely among my encounter rewards.
 
 - **Dependencies:** US-04
 - **Implemented by:** players: PATCH /players/me (faction field)

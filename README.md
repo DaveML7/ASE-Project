@@ -84,13 +84,14 @@ locust -f tests/locust/locustfile.py --host https://localhost:8443  # performanc
 | A database stays *unhealthy*, or a service logs `password authentication failed` / `could not read` a key | volumes left by an older version or an interrupted first start: `docker compose down -v`, then `docker compose up` (the secrets are generated again) |
 | `exec ... no such file or directory` for `start-db` on Windows | a checkout made before `.gitattributes` existed has Windows line endings: the image now removes them, so rebuild with `docker compose build --no-cache db-auth`; or clone again |
 | The build stops on `apt-get` / `apk` / `pip` | no internet access from the build (proxy, VPN or firewall): Docker must be able to reach Docker Hub, the Debian/Alpine mirrors and PyPI |
-| Containers are killed or restart in a loop on a small machine | give Docker at least 4 GB of memory (Docker Desktop: Settings, Resources); the stack has 13 containers |
+| Containers are killed or restart in a loop on a small machine | give Docker at least 4 GB of memory (Docker Desktop: Settings, Resources); the stack has 15 containers (two db-manager replicas and a Redis) |
 
 ### Reset and clean up
 
 ```bash
 docker compose down            # stop, keep the data
 docker compose down -v         # stop and delete data AND generated keys (a fresh start)
+# rate-limit counters live in Redis and survive a gateway restart: to clear them restart redis, then the gateway
 docker compose -f frontend/docker-compose.yml down   # stop the standalone frontend
 docker system prune -f         # optional: remove dangling images and build cache
 ```
@@ -479,5 +480,5 @@ tools/             generators (OpenAPI, images, database grants, backlog) and to
 All mandatory (red and yellow) user stories are implemented with Given/When/Then
 acceptance criteria, dependencies and the tests that prove them: see
 [docs/backlog.md](docs/backlog.md) (spreadsheet copy:
-`docs/Monster_Tamers_Backlog_completed.xlsx`). Optional US-04 and US-08 are partially
-implemented (avatar and faction); US-07, US-13, US-21, US-22, US-26 and US-27 are implemented too, so every story of the backlog is done.
+`docs/Monster_Tamers_Backlog_completed.xlsx`). Optional US-04 and US-08 are implemented
+(display name, avatar, faction with an effect on reward drops); US-07, US-13, US-21, US-22, US-26 and US-27 are implemented too, so every story of the backlog is done.

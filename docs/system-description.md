@@ -106,7 +106,7 @@ each are in [backlog.md](backlog.md).
 | US-23, US-24 History | `GET /history` (keyset pages, newest first, `Link` header) and `GET /history/{id}` | `services/history/app.py`, `dbmanager/operations/encounter_history.py` |
 | US-25 Protected from tampering or loss | One transaction for result, reward and XP; atomic `xp = xp + n`; limits enforced by the database; the client cannot choose an outcome | `dbmanager/operations/encounter_results.py`, `db/schema/*.sql`; `tests/integration/`, `concurrency_races.py` |
 | US-28 Simple interface | A static page with five tabs: Play (opponents with their wild monster, interactive battles with attack, capture and flee, quick fights, a report with the reason of the result, the moves, the XP of the player and of each monster), Teams (create, edit, check against the rules, delete, use in Play), My monsters (level and experience), History (pages of 5 or 10 with the details and moves of each encounter) and All monsters; sign in and registration with first monster choice and errors under the fields | `frontend/` |
-| US-04, US-08 (optional) | Avatar and faction via `PATCH /players/me` (the username is the login identifier and is immutable) | `services/players/app.py` |
+| US-04, US-08 (optional) | Avatar, display name and faction via `PATCH /players/me`; the faction (fire, water, nature, air, earth) doubles the weight of its element in reward drops (the username is the login identifier and is immutable) | `services/players/app.py` |
 | US-07 (optional) Choose the first monster | `first_monster_id` at registration, one of the common monsters; the two others are the default starters | `services/players/player_creation.py` (`choose_starters`), `services/auth/account_registration.py` |
 | US-13 (optional) Improve or customize | `PATCH /players/me/monsters/{id}` (nickname); monsters level up on their own: the monsters of the team earn the XP of every encounter (`xp`, `level` in the collection and in `progress.monsters`) | `services/players/app.py`, `dbmanager/operations/encounter_results.py` |
 | US-21, US-22 (optional) Leave an encounter, choose actions | `POST /encounters/battles`, then `POST /encounters/battles/{id}/actions` with `attack`, `capture` or `flee`; the state is saved after every action | `services/encounters/battle_rules.py` (rules), `battle_flow.py` (flow), `dbmanager/operations/battle_operations.py` |
@@ -288,9 +288,8 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
 ## 10. Known limits and choices
 
 * There is no known functional gap: every story of the backlog is implemented. Open points are operational.
-* The five database servers remove the single shared server, but the db-manager is still one component
-  that every service goes through; its availability is the remaining shared dependency.
-* A revoked token is refused everywhere within 5 seconds (at once in the gateway and in auth); during that
-  window a stolen token still works in the other services.
-* Rate-limit counters live in the gateway process (one process, no shared store).
+* The db-manager runs as two replicas; the shared Redis is a single container, but both users of it fall back to local memory if it is down.
+* A revoked token is refused everywhere within 1 second (at once in the gateway and in auth).
+* A compromised service can still do what its own database role allows.
+* The test stack runs with mutual TLS off (see docs/security.md); the normal stack enforces it.
 * The final report is `docs/Monster_Tamers_Final_Report.pdf`; the group completes the member table and the Docker Scout screenshot.
