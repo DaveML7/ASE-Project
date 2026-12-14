@@ -127,6 +127,7 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 
 <section>
 <h2>5. Game rules</h2>
+<p class="small">The specification leaves the gameplay rules to the group: everything below is our own design.</p>
 <p><b>Goal.</b> Grow a collection of monsters, build teams and win encounters to gain XP, levels and new monsters. <b>Main actions:</b> register, look at the catalogue, form a team, start an encounter, read the result and the history; optionally play a battle turn by turn, make friends and duel them.</p>
 <ul>
 <li><b>Collection.</b> Three starters; a win gives one not-yet-owned monster with probability 50% (rarity weights common 6, rare 3, epic 1.5, legendary 0.5). No duplicates: if all are owned, a win gives nothing.</li>
@@ -150,12 +151,12 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td>3</td><td>GET /teams/{id}/validation</td><td>-</td><td>200 <code>{"valid":true,"violations":[]}</code></td></tr>
 <tr><td>4</td><td>GET /encounters</td><td>-</td><td>200, 10 templates</td></tr>
 <tr><td>5</td><td>POST /encounters</td><td><code>{"team_id", "template_id":1}</code></td><td>201, <code>outcome</code> win, <code>progress.xp_gained</code> 20, <code>reward_status</code> granted</td></tr>
-<tr><td>7</td><td>GET /history</td><td>-</td><td>200, the new encounter with <code>xp_gained</code> 20</td></tr>
-<tr><td>8</td><td>GET /players/me</td><td>-</td><td>200, xp 20, <code>monsters_owned</code> 4</td></tr></table>
+<tr><td>6</td><td>GET /history</td><td>-</td><td>200, the new encounter with <code>xp_gained</code> 20</td></tr>
+<tr><td>7</td><td>GET /players/me</td><td>-</td><td>200, xp 20, <code>monsters_owned</code> 4</td></tr></table>
 <p><b>How the backend updates the state.</b> Step 5 makes encounters fetch the team (teams) and the collection (players) with the player's own token, compute the outcome and send one resolution to the db-manager. There, a single two-phase transaction writes the encounter, the reward (unique constraint on player+monster) and the atomic <code>xp = xp + n</code>. History and the profile in steps 7-8 only read.</p>
 <p><b>Failure cases (each tested).</b> A team id of another player or an unknown one → <b>404</b> <code>{"error","message"}</code>, nothing written. No token → <b>401</b> <code>missing bearer token</code>. A team with a duplicate monster or four members → <b>422</b> <code>team is not valid</code> with the list of violations. Too many requests → <b>429</b> with <code>Retry-After</code>. If teams or players are down, the encounter fails with 502 and nothing is persisted.</p>
 <div class="shots"><figure><img src="figures/ui-battle.png" alt=""><figcaption>Figure 4. An interactive battle (US-21/22) in the frontend.</figcaption></figure>
-<div class="note">The frontend is only a client of the public API: it holds no rule and no data. It is started on its own (<code>frontend/docker-compose.yml</code> or any static server) and talks to <code>https://localhost:8443/api/v1</code>.</div></div>
+<div class="note"><b>Client-side assumptions.</b> The client only combines separate answers (for example a monster's details from <code>GET /monsters/{id}</code> and its picture from <code>/monsters/{id}/image</code>) and draws the session timer from the token's <code>expires_in</code>; it never sends an outcome, an XP amount or a reward, and a modified client gains nothing because the backend recomputes everything. The frontend is only a client of the public API: it holds no rule and no data. It is started on its own (<code>frontend/docker-compose.yml</code> or any static server) and talks to <code>https://localhost:8443/api/v1</code>.</div></div>
 </section>
 
 <section>
@@ -164,14 +165,14 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <li><b>Component tests.</b> Each of the six services has its own Bruno/Postman collection, sent <i>directly to that service's own port</i> (<code>docker-compose.test.yml</code> publishes every service on loopback; <code>component.postman_environment.json</code>), so the service's own validation, 401 and ownership checks are exercised without the gateway. The services it depends on are the real ones of the same stack, not stubs; the unit tests (no Docker) are where dependencies are replaced by fakes. Requests/assertions: auth 30/43, players 51/77, monsters 9/14, teams 31/41, encounters 67/95, history 17/25.</li>
 <li><b>Integration through the gateway.</b> The same collections plus the <b>acceptance</b> collection (one folder per story, 29 assertions) run against the full stack with <code>integration.postman_environment.json</code>.</li>
 <li><b>Design.</b> Every endpoint has a valid, an invalid (validation, boundary such as the 3-monster team limit and name length), a 401 and an ownership test; tests assert body, schema and state change, not only the status (a 2xx alone is never enough). <code>tests/api/build_collections.py</code> generates the JSON from one source and CI fails if <code>docs/postman</code> is out of date.</li>
-<li><b>Other suites.</b> 989 unit tests (no Docker), 151 live pytest tests (IDOR with a stranger's token on every route, two-phase commit, 12 simultaneous encounters, revocation), 43 frontend tests, and attack scripts in <code>tools/pentest/</code> (contract audit of 79 requests against the OpenAPI file, 158 black-box checks, business-logic, race and fuzz tests).</li>
+<li><b>Other suites.</b> 1053 unit tests (no Docker), 165 live pytest tests (IDOR with a stranger's token on every route, two-phase commit, 12 simultaneous encounters, revocation), 43 frontend tests, and attack scripts in <code>tools/pentest/</code> (contract audit of 80 requests against the OpenAPI file, 158 black-box checks, business-logic, race and fuzz tests).</li>
 <li><b>Bruno.</b> The exported collections import into Bruno and run with real assertions; <code>python tests/api/run_with_bruno.py component|integration</code> does it with the Bruno CLI. All collections were run green in Bruno.</li>
 </ul>
 <h3>Performance (Locust)</h3>
 <p>Workload: each virtual user registers, reads its collection, creates a team, starts encounters, reads history and the catalogue with 1-3 s think time. It exercises the whole core loop through the gateway, where the cost is (encounters triggers two calls and a two-phase commit). One 4-core machine, all containers on it:</p>
 <table><tr><th>Users</th><th>Requests</th><th>Failures</th><th>Median</th><th>p95</th><th>Req/s</th></tr>
 <tr><td>10</td><td>226</td><td>0</td><td>17 ms</td><td>45 ms</td><td>5.8</td></tr><tr><td>50</td><td>1077</td><td>0</td><td>16 ms</td><td>110 ms</td><td>27.6</td></tr><tr><td>100</td><td>2547</td><td>0</td><td>16 ms</td><td>220 ms</td><td>56.6</td></tr></table>
-<p><code>POST /encounters</code> is 35 ms median at 100 users. The tail is registration (scrypt is slow on purpose). The load test found three real defects, since fixed: workers killed by memory during parallel scrypt hashing, an unread 413 body breaking the next request on a keep-alive connection, and early 503s before the first revocation-list load. Commands and details: README and <code>docs/performance.md</code>.</p>
+<p><code>POST /encounters</code> is 40 ms median at 100 users. The tail is registration (scrypt is slow on purpose). The load test found three real defects, since fixed: workers killed by memory during parallel scrypt hashing, an unread 413 body breaking the next request on a keep-alive connection, and early 503s before the first revocation-list load. Commands and details: README and <code>docs/performance.md</code>.</p>
 </section>
 
 <section>
@@ -197,7 +198,7 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td><code>jti</code></td><td>unique id, used for revocation (logout, refresh)</td></tr>
 <tr><td><code>iat</code>, <code>exp</code></td><td>issued at, expiry (30 min)</td></tr>
 <tr><td><code>auth_time</code></td><td>when the password was typed; <code>POST /auth/refresh</code> rotates the token (single use) but stops 8 hours after this time</td></tr></table>
-<p><b>Keys.</b> Generated by <code>init</code>; only auth mounts the private key; others mount the public key. The algorithm is fixed by the service (<code>alg=none</code> and tampered tokens are refused: tested). Revoked <code>jti</code>s are refreshed every 5 s in every verifying service; before the first load a service answers 503 (fail closed). Service-to-service calls use their own 60 s Ed25519 tokens, and internal endpoints also require the owner's user token.</p>
+<p><b>Keys.</b> Generated by <code>init</code>; only auth mounts the private key; others mount the public key. The algorithm is fixed by the service (<code>alg=none</code> and tampered tokens are refused: tested). Revoked <code>jti</code>s are refreshed every second in every verifying service; before the first load a service answers 503 (fail closed). Service-to-service calls use their own 60 s Ed25519 tokens, single-use (the receiver refuses a second use of the same <code>jti</code>), over mutual TLS, and internal endpoints also require the owner's user token.</p>
 <p><b>Authorization.</b> Ownership is enforced inside the service that owns the data: the resource is looked up <i>together with</i> the player id from the token, so another player's team, monster, encounter, battle, duel, friendship or history entry answers 404 exactly like a missing one (<code>owned_resource</code> decorator). <code>test_account_isolation_live.py</code> replays every such route with a second account's token and checks that the owner's data is unchanged.</p>
 </section>
 
@@ -245,9 +246,12 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td>10 difficulty levels</td><td>A real progression curve</td><td>calibrated tables, replayed by a unit test</td></tr>
 <tr><td>Token refresh and session timer</td><td>Longer sessions without a long-lived token</td><td><code>POST /auth/refresh</code>; frontend warning and countdown on 429</td></tr>
 <tr><td>Standalone frontend with trust script</td><td>Run the client outside the backend Compose</td><td><code>frontend/docker-compose.yml</code>; README "Frontend"</td></tr>
+<tr><td>Display name and faction (US-04, US-08)</td><td>Personalise the player; the faction doubles the drop weight of monsters of its element</td><td>PATCH /players/me; encounters reads the faction from players</td></tr>
+<tr><td>Redis, replicas, single-use tokens, mutual TLS</td><td>Shared rate-limit counters, two db-manager replicas, replay refused, revocation within 1 s, client certificates between services</td><td>compose services <code>redis</code> and <code>db-manager</code> (2 replicas); CI job <code>mtls</code></td></tr>
 <tr><td>Two-phase commit across servers</td><td>Result, reward and XP never half applied</td><td>db-manager, background recovery of in-doubt transactions</td></tr></table>
 
 <h2 style="margin-top:14pt">14. Limitations and optional features</h2>
+<p><b>Remaining security finding.</b> The Docker requirement is met for every <i>fixable</i> critical or high vulnerability (Trivy with <code>--ignore-unfixed</code> in CI). A scan without that option still lists HIGH findings in the Debian base of some images (package <code>util-linux</code>: nsenter, mount helpers) with status <i>affected</i> and no fixed version published. We cannot patch them; the affected tools are never run by our code and the containers are non-root, read-only and without capabilities.</p>
 <p><b>Important limitations</b></p>
 <ul>
 <li>A compromised service can still do what its own database role allows (for example <code>encounters</code> can record an encounter for any player). Roles are minimal, but a service has to write its own data.</li>
