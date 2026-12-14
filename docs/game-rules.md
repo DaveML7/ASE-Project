@@ -44,7 +44,10 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
 
 ## Teams
 
-* Between 1 and 3 monsters (`TEAM_MAX_SIZE`), all from the player's collection.
+* Between 1 and 3 monsters (`TEAM_MAX_SIZE`), all from the player's collection. Why 3 (our choice): a new player
+  owns three starters, so a full team is possible at once; three slots match the fire-nature-water cycle, so a team
+  is a choice about which elements to cover; and the team power is a sum, so a larger limit would need the ten
+  difficulty tables to be calibrated again.
 * At most 20 teams per player (`TEAMS_PER_PLAYER`); a 21st is refused with 409 until one is
   deleted. A team name, when given, must be a non-blank string (max. 40 characters).
 * The same monster cannot appear twice in a team.
