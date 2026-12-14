@@ -127,17 +127,18 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 
 <section>
 <h2>5. Game rules</h2>
-<p class="small">The specification leaves the gameplay rules to the group: everything below is our own design.</p>
-<p><b>Goal.</b> Grow a collection of monsters, build teams and win encounters to gain XP, levels and new monsters. <b>Main actions:</b> register, look at the catalogue, form a team, start an encounter, read the result and the history; optionally play a battle turn by turn, make friends and duel them.</p>
+<p class="small">The specification leaves the gameplay rules to the group, so everything below, levels and XP included, is our own design. Explained as to a player; formulas in <code>docs/game-rules.md</code>.</p>
+<p><b>Objective.</b> Grow a collection of monsters, build teams and win encounters to earn XP, levels and new monsters. A player can register, browse the catalogue, form a team, start an encounter, read the result and the history, and optionally fight turn by turn, make friends and duel them.</p>
 <ul>
-<li><b>Collection.</b> Three starters; a win gives one not-yet-owned monster with probability 50% (rarity weights common 6, rare 3, epic 1.5, legendary 0.5). No duplicates: if all are owned, a win gives nothing.</li>
-<li><b>Teams.</b> 1-3 monsters, all owned, no repeats; at most 20 teams per player.</li>
-<li><b>Encounter.</b> 10 templates, difficulty 1-10. <code>team_power = Σ attack × (1 + 0.1·(level-1))</code>; <code>score = power × (1 + 0.15·advantage) × uniform(0.7, 1.3)</code>; the team wins if the score reaches the threshold set by the wild monster and difficulty. Both outcomes stay possible when the win rate is between 0 and 100%.</li>
-<li><b>Rewards and progress.</b> Win: 10 XP + 10 per difficulty point (20 at difficulty 1, 110 at 10); loss: 5 XP. Player level <code>1 + xp/100</code>, maximum 10. Every monster of the fighting team earns the same XP.</li>
-<li><b>Battles.</b> <code>attack</code>, <code>capture</code> (chance by rarity and wild HP) or <code>flee</code> (50%). A flight gives nothing. A battle open for 30 minutes is abandoned.</li>
-<li><b>Duels.</b> Only between friends; the accepting friend picks a team; one scored fight, higher score wins; no XP, no reward.</li>
+<li><b>Monster characteristics.</b> Each monster has an element, hit points, attack, defence and a rarity. In an encounter <i>attack</i> and <i>level</i> make a team stronger, the <i>element</i> can give an advantage (fire beats nature, nature beats water, water beats fire; air and earth beat each other), and the wild monster's <i>defence</i> and <i>hit points</i> set how hard it is to beat. Rarity decides how often a monster drops.</li>
+<li><b>Getting monsters.</b> A new player gets three starters (the first can be chosen, US-07). After a win there is a 50% chance of a new monster the player does not own yet; rarer monsters drop less often (common 6, rare 3, epic 1.5, legendary 0.5) and a chosen faction doubles the weight of its element. Nobody gets a duplicate: with a complete collection a win gives nothing.</li>
+<li><b>Teams.</b> 1 to 3 monsters, all from the player's own collection, no monster twice, at most 20 teams per player. The rules are checked by the teams service and by <code>GET /teams/{id}/validation</code>.</li>
+<li><b>Encounters.</b> There are 10 encounter templates with difficulty 1 to 10. The team's power is the sum of its attacks, then it is multiplied by 1.15 for a full element advantage and by a random roll between 0.7 and 1.3. The team wins if the result reaches the wild monster's threshold, so a win and a loss are both possible whenever the odds are strictly between 0% and 100%. The encounter ends at once with a win or a loss.</li>
+<li><b>XP and levels (our choice).</b> A win gives 10 XP plus 10 per difficulty point (20 at difficulty 1, 110 at 10); a loss gives 5, so even a defeat is progress. A monster's level is <code>1 + XP/100</code>, at most 10, and every level raises its attack and defence by 10%, so a team grows by fighting, slowly. All members of the fighting team earn the same XP; a monster on the bench earns none. We chose automatic levels rather than a "train" button because there is nothing for a client to cheat on: the level is computed by the database and no service can write it. The player has a level computed the same way.</li>
+<li><b>Battles (optional).</b> The player chooses each turn: <code>attack</code>, <code>capture</code> (chance by rarity, better when the wild monster is hurt) or <code>flee</code> (50%). A flight gives nothing, and a battle left open for 30 minutes is abandoned.</li>
+<li><b>Duels (optional).</b> Only between friends: the invited friend picks a team, one scored fight decides, no XP and no reward.</li>
 </ul>
-<p>Balance was fitted by simulation and a unit test replays all templates on every build (for example three level-1 starters win difficulty 1 about 89% of the time and difficulty 6 never; <code>docs/game-rules.md</code>).</p>
+<p>Balance was fitted by simulation and a unit test replays all templates on every build: for example three level-1 starters win difficulty 1 about 89% of the time and difficulty 6 never, so levels and new monsters are needed to go on. Fairness against cheating: outcome, XP and reward are always computed by the backend, never taken from the client.</p>
 </section>
 
 <section class="pb">
