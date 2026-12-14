@@ -33,7 +33,9 @@ def test_every_service_gets_only_what_it_needs(provisioned):
     tls = {"tls.crt", "tls.key", "ca.crt"}
     store = {"redis_password"}  # every component that checks a counter or a used token
     assert names(root / "gateway") == tls | store | {"service.key", "jwt_public.pem"}
-    assert names(root / "monsters") == tls | store | {"service.key"}  # public catalogue: no user-token key
+    assert names(root / "monsters") == tls | store | {
+        "service.key"
+    }  # public catalogue: no user-token key
     assert names(root / "redis") == tls | store
     assert names(root / "auth") == tls | store | {
         "service.key",
@@ -45,7 +47,11 @@ def test_every_service_gets_only_what_it_needs(provisioned):
         "encounters.pub",
         "history.pub",  # every service that verifies user tokens reads the revocation list
     }
-    assert names(root / "teams") == tls | store | {"service.key", "jwt_public.pem", "encounters.pub"}
+    assert names(root / "teams") == tls | store | {
+        "service.key",
+        "jwt_public.pem",
+        "encounters.pub",
+    }
     assert names(root / "db-manager") == tls | store | {
         "data_encryption_key",
         *(f"db_app_password_{owner}" for owner in OWNERS),

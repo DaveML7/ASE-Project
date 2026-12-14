@@ -180,8 +180,11 @@ services:
 
   # The only component that speaks SQL: it runs each query with the PostgreSQL role of the
   # calling service, on the server that holds the table.
+  # Two identical replicas behind the same DNS name: a caller reaches either, and when one stops the
+  # other keeps serving (the in-doubt recovery and the single-use token check are safe with several).
   db-manager:
     <<: *app
+    deploy: {replicas: 2}
     build: {context: ., dockerfile: services/db_manager/Dockerfile}
     environment:
       SERVICE_NAME: db-manager

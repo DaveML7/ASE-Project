@@ -20,7 +20,7 @@ services:
   history:    {ports: ["127.0.0.1:5006:5006"]}
   # the recovery of interrupted two-phase commits runs every few seconds, so tests can watch it
   db-manager:
-    ports: ["127.0.0.1:5010:5010"]
+    ports: ["127.0.0.1:5010-5011:5010"]   # one host port per replica
     environment:
       RECOVERY_INTERVAL_SECONDS: "2"
       RECOVERY_MIN_AGE_SECONDS: "3"

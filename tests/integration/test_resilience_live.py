@@ -95,3 +95,39 @@ def test_everything_works_again_after_the_restart(http):
             break
         time.sleep(2)
     assert status == 201, "the services must recover without a restart"
+
+
+def test_the_game_goes_on_when_one_of_the_two_db_manager_replicas_stops(http):
+    """Two replicas answer to the name `db-manager`: stopping either one interrupts nothing."""
+    containers = subprocess.run(
+        ["docker", "ps", "-q", "--filter", "label=com.docker.compose.service=db-manager"],
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    if len(containers) < 2:
+        pytest.skip("the stack does not run two db-manager replicas (or docker is not reachable)")
+    registered = http.post(
+        f"{GATEWAY}/auth/register",
+        json={"username": f"rp_{uuid.uuid4().hex[:12]}", "password": "replica-1"},
+    ).json()
+    headers = {"Authorization": f"Bearer {registered['access_token']}"}
+    owned = http.get(f"{GATEWAY}/players/me/monsters", headers=headers).json()
+    team = http.post(
+        f"{GATEWAY}/teams",
+        headers=headers,
+        json={"name": "t", "member_ids": [m["player_monster_id"] for m in owned]},
+    ).json()["id"]
+    for victim in containers:  # each replica in turn
+        subprocess.run(["docker", "stop", victim], capture_output=True, timeout=60)
+        try:
+            for _ in range(5):
+                answer = http.post(
+                    f"{GATEWAY}/encounters",
+                    headers=headers,
+                    json={"team_id": team, "template_id": 1},
+                )
+                assert answer.status_code == 201, (victim, answer.status_code, answer.text)
+                time.sleep(0.3)
+        finally:
+            subprocess.run(["docker", "start", victim], capture_output=True, timeout=60)
+            time.sleep(12)  # let it become healthy and the callers notice it again
