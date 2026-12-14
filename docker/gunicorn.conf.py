@@ -16,6 +16,11 @@ gunicorn.SERVER = "monster-tamers"
 bind = f"0.0.0.0:{os.getenv('PORT', '5000')}"
 certfile = "/run/app-config/tls.crt"
 keyfile = "/run/app-config/tls.key"
+# Mutual TLS between services: with REQUIRE_CLIENT_CERT=1 a caller must present a certificate issued
+# by the project CA (every service has one), or the handshake fails before any request is read. The
+# gateway is the exception: browsers and API clients reach it without a certificate.
+ca_certs = "/run/app-config/ca.crt"
+cert_reqs = ssl.CERT_REQUIRED if os.getenv("REQUIRE_CLIENT_CERT") == "1" else ssl.CERT_NONE
 
 # Services mostly wait on the network (other services, the database), so each worker serves
 # several requests at once with threads.

@@ -1402,7 +1402,7 @@ components:
         faction:
           type: string
           nullable: true
-          enum: [fire, water, nature, air, earth]
+          enum: [fire, water, nature, air, earth, null]
           description: Makes monsters of this element twice as likely as the reward of a win.
           example: water
         level:
@@ -1517,7 +1517,7 @@ components:
         faction:
           type: string
           nullable: true
-          enum: [fire, water, nature, air, earth]
+          enum: [fire, water, nature, air, earth, null]
           example: water
     Monster:
       type: object
@@ -1532,7 +1532,7 @@ components:
           example: Sproutle
         element:
           type: string
-          enum: [fire, water, nature, air, earth]
+          enum: [fire, water, nature, air, earth, null]
           description: Fire beats nature, nature beats water, water beats fire, air beats earth and earth beats air.
         hp:
           type: integer
@@ -1594,7 +1594,7 @@ components:
               type: string
             element:
               type: string
-              enum: [fire, water, nature, air, earth]
+              enum: [fire, water, nature, air, earth, null]
             hp:
               type: integer
             attack:

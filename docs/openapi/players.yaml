@@ -436,6 +436,7 @@ paths:
                     - nature
                     - air
                     - earth
+                    - null
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -603,6 +604,7 @@ components:
             - nature
             - air
             - earth
+            - null
           hp:
             type: integer
           attack:
@@ -776,6 +778,7 @@ components:
           - nature
           - air
           - earth
+          - null
           description: Makes monsters of this element twice as likely as the reward of a win.
           example: water
         level:
@@ -823,6 +826,7 @@ components:
           - nature
           - air
           - earth
+          - null
           example: water
   securitySchemes:
     bearerAuth:

@@ -10,6 +10,7 @@ Every outgoing call goes through `guarded_request`:
 """
 
 import logging
+import os
 import threading
 import time
 
@@ -17,7 +18,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from .config import BREAKER_FAILURES, BREAKER_RESET, CA_CERT, HTTP_TIMEOUT
+from .config import BREAKER_FAILURES, BREAKER_RESET, CA_CERT, CLIENT_CERT, CLIENT_KEY, HTTP_TIMEOUT
 from .request_context import context_headers
 
 TRANSIENT_STATUS = (502, 503, 504)
@@ -117,6 +118,8 @@ def pooled_session() -> requests.Session:
     """
     session = requests.Session()
     session.verify = CA_CERT
+    if os.path.exists(CLIENT_CERT) and os.path.exists(CLIENT_KEY):
+        session.cert = (CLIENT_CERT, CLIENT_KEY)  # mutual TLS: this service's own certificate
     retry = Retry(
         total=2,
         connect=2,

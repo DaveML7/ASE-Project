@@ -8,9 +8,10 @@ name: monster-tamers
 # ------------------------------------------------------------------------------------ shared blocks
 
 # Every service answers GET $HEALTH_PATH (default /health) over TLS on $PORT, only to itself.
-# The probe verifies the certificate like any other call (`localhost` is one of its names).
+# The probe verifies the certificate like any other call (`localhost` is one of its names) and shows
+# the service's own certificate, as the mutual TLS of the internal services requires.
 x-service-health: &service_health
-  test: ["CMD", "python", "-c", "import os,ssl,urllib.request;urllib.request.urlopen('https://localhost:' + os.environ['PORT'] + os.getenv('HEALTH_PATH', '/health'), context=ssl.create_default_context(cafile='/run/app-config/ca.crt'))"]
+  test: ["CMD", "python", "-c", "import os,ssl,urllib.request;c=ssl.create_default_context(cafile='/run/app-config/ca.crt');c.load_cert_chain('/run/app-config/tls.crt','/run/app-config/tls.key');urllib.request.urlopen('https://localhost:' + os.environ['PORT'] + os.getenv('HEALTH_PATH', '/health'), context=c)"]
   interval: 10s
   timeout: 5s
   retries: 6
@@ -188,6 +189,7 @@ services:
     build: {context: ., dockerfile: services/db_manager/Dockerfile}
     environment:
       SERVICE_NAME: db-manager
+      REQUIRE_CLIENT_CERT: "1"                 # mutual TLS: only a service with a project certificate
       REDIS_HOST: redis
       REDIS_PASSWORD_FILE: /run/app-config/redis_password
       PORT: 5010
@@ -217,42 +219,42 @@ services:
   auth:
     <<: *app
     build: {context: ., dockerfile: services/auth/Dockerfile}
-    environment: {SERVICE_NAME: auth, PORT: 5001, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
+    environment: {SERVICE_NAME: auth, REQUIRE_CLIENT_CERT: "1", PORT: 5001, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_auth:/run/app-config:ro]
     healthcheck: *service_health
 
   players:
     <<: *app
     build: {context: ., dockerfile: services/players/Dockerfile}
-    environment: {SERVICE_NAME: players, PORT: 5002, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
+    environment: {SERVICE_NAME: players, REQUIRE_CLIENT_CERT: "1", PORT: 5002, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_players:/run/app-config:ro]
     healthcheck: *service_health
 
   monsters:
     <<: *app
     build: {context: ., dockerfile: services/monsters/Dockerfile}
-    environment: {SERVICE_NAME: monsters, PORT: 5003, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
+    environment: {SERVICE_NAME: monsters, REQUIRE_CLIENT_CERT: "1", PORT: 5003, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_monsters:/run/app-config:ro]
     healthcheck: *service_health
 
   teams:
     <<: *app
     build: {context: ., dockerfile: services/teams/Dockerfile}
-    environment: {SERVICE_NAME: teams, PORT: 5004, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
+    environment: {SERVICE_NAME: teams, REQUIRE_CLIENT_CERT: "1", PORT: 5004, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_teams:/run/app-config:ro]
     healthcheck: *service_health
 
   encounters:
     <<: *app
     build: {context: ., dockerfile: services/encounters/Dockerfile}
-    environment: {SERVICE_NAME: encounters, PORT: 5005, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
+    environment: {SERVICE_NAME: encounters, REQUIRE_CLIENT_CERT: "1", PORT: 5005, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_encounters:/run/app-config:ro]
     healthcheck: *service_health
 
   history:
     <<: *app
     build: {context: ., dockerfile: services/history/Dockerfile}
-    environment: {SERVICE_NAME: history, PORT: 5006, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
+    environment: {SERVICE_NAME: history, REQUIRE_CLIENT_CERT: "1", PORT: 5006, REDIS_HOST: redis, REDIS_PASSWORD_FILE: /run/app-config/redis_password}
     volumes: [config_history:/run/app-config:ro]
     healthcheck: *service_health
 

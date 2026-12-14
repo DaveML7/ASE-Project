@@ -252,7 +252,14 @@ INTERNAL = {
                                         "faction": {
                                             "type": "string",
                                             "nullable": True,
-                                            "enum": ["fire", "water", "nature", "air", "earth"],
+                                            "enum": [
+                                                "fire",
+                                                "water",
+                                                "nature",
+                                                "air",
+                                                "earth",
+                                                None,
+                                            ],
                                         }
                                     },
                                 }

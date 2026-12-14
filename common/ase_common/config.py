@@ -3,6 +3,9 @@
 import os
 
 CA_CERT = os.getenv("CA_CERT", "/run/app-config/ca.crt")
+# The service's own certificate, shown to the services it calls (mutual TLS)
+CLIENT_CERT = os.getenv("CLIENT_CERT", "/run/app-config/tls.crt")
+CLIENT_KEY = os.getenv("CLIENT_KEY", "/run/app-config/tls.key")
 
 # Outgoing calls: a short connect timeout and a separate read timeout.
 CONNECT_TIMEOUT = float(os.getenv("HTTP_CONNECT_TIMEOUT", "3"))
