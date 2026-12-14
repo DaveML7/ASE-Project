@@ -279,7 +279,7 @@ The rules live in the backend; the client (`frontend/`) only shows what the API 
   page shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button. After a `429` or `503` with `Retry-After` a banner counts the wait down
   and the action buttons do not send requests until it is over. The history is loaded only when its tab opens.
 * **Form checks are only a convenience.** Lengths and required fields are checked in the page to show the
-  mistake under the field; the server checks everything again and its `{"error", "message"}` answer is what
+  mistake under the field; the server checks everything again and its problem-details answer (`detail`, also `message`) is what
   the page shows (with the field it names, or the `Retry-After` delay on a 429).
 * **Nothing is decided in the page.** Team validity comes from `GET /teams/{id}/validation`, levels and the XP
   needed for the next level from `/players/me`, the result of an encounter from `POST /encounters`; the

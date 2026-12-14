@@ -330,7 +330,7 @@ Un errore del *cliente* non deve mai diventare un errore del *server* (5xx). Il 
 | Subito dopo l'avvio, le prime richieste parallele ricevevano 503 mentre si caricava la lista dei revocati | Le richieste attendono il primo caricamento; un caricamento fallito si riprova entro un secondo |
 
 Risultato dopo le correzioni: **1128 richieste malformate al gateway e 8526 al db-manager, con zero errori 5xx**,
-tutte le risposte d'errore nella forma `{"error","message"}`, nessun dettaglio interno esposto.
+tutte le risposte d'errore nella forma problem details (RFC 7807, `application/problem+json`: `type`, `title`, `status`, `detail`, più `error` e `message`), nessun dettaglio interno esposto.
 
 ## 14. Concorrenza e coerenza dei dati
 
@@ -502,7 +502,7 @@ Oltre ai test elencati sotto, due suite controllano il sistema nel suo insieme s
 | --- | --- | --- |
 | Avviare tutto | `docker compose up` | tredici contenitori "healthy" in esecuzione; `init` termina da solo |
 | Controllo di salute | `curl -k https://localhost:8443/health` | `{"status":"ok"}` |
-| Test unitari | `python -m pytest -q` | 1058 passati, 155 saltati (servono lo stack) |
+| Test unitari | `python -m pytest -q` | 1060 passati, 155 saltati (servono lo stack) |
 | Tutti i test con lo stack | `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` | 996 passati |
 | Test del frontend | `node --test tests/frontend/*.test.cjs` | 29 passati |
 | Test di componente e integrazione | `newman run ...` (vedi README) | 0 asserzioni fallite |

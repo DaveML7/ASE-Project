@@ -13,10 +13,11 @@ Shared library of the Monster Tamers microservices.
 
 #### `common/ase_common/api_responses.py`
 
-One shape for every error response: {"error": &lt;reason phrase>, "message": ...}.
+One shape for every error response, close to RFC 7807 (problem details).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `problem(status, title, message, **extra)` | The body of an error answer: the RFC 7807 members plus `error` and `message`. |
 | function | `error(status, message, **extra)` | Return a (body, status) pair ready to be returned from a Flask view. |
 | function | `created(payload, location)` | A 201 answer with the `Location` of the new resource (the gateway adds the API prefix). |
 
@@ -105,7 +106,7 @@ Error handlers: every failure leaves a service as the same JSON shape.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_drain_request_body(limit)` | Read and discard what is left of the request body (up to `limit` bytes). |
-| function | `register_error_handlers(app)` | Make every failure leave the app as `{"error", "message"}` JSON with the right status. |
+| function | `register_error_handlers(app)` | Make every failure leave the app as a problem-details JSON with the right status. |
 
 #### `common/ase_common/http_cache.py`
 
