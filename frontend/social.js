@@ -130,6 +130,7 @@ async function removeFriend(entry, message) {
 async function confirmRemove(entry) {
   if (social.confirmingRemove !== entry.friendship_id) {
     social.confirmingRemove = entry.friendship_id;
+    drawFriends();
     return "";
   }
   return removeFriend(entry, `${entry.username} is not your friend any more.`);

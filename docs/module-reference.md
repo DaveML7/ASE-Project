@@ -1000,9 +1000,11 @@ The profile screen (US-04, US-08): display name, avatar and faction of the playe
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `drawAvatarPicker()` | The avatar picker: the player's initial, or the portrait of any monster of the catalogue. |
+| function | `chooseAvatar(value)` | Pick an avatar in the form (it is saved with the rest of the form). |
 | function | `drawProfileForm()` | Fill the form with what the server knows about the player. |
-| function | `profileProblem(name, avatar)` | What is wrong with the form, as a sentence for the player (empty when it is fine). |
-| function | `saveProfile()` | Send the form: an empty name or faction clears it, an empty avatar is left as it is. |
+| function | `profileProblem(name)` | What is wrong with the form, as a sentence for the player (empty when it is fine). |
+| function | `saveProfile()` | Send the form: an empty name or faction clears it. |
 
 #### `frontend/select.js`
 
@@ -1040,7 +1042,8 @@ The friends screen: friend requests (US-26) and duels between friends (US-27).
 | --- | --- | --- |
 | function | `actionButton(label, action, primary = false)` | A button that runs `action` when clicked. |
 | function | `duelTeamId()` | The team chosen for a duel (the same team list as Play, kept in step by drawTeams). |
-| function | `loadSocial()` | Fetch the friends and the duels, and draw both. |
+| function | `loadSocial()` | Fetch the friends and the duels, and draw both (only when something changed, so a click is never lost to a redraw). |
+| function | `watchSocial()` | (no description) |
 | function | `drawDuelTeams()` | The team choice of the duels, kept while the list is redrawn. |
 | function | `socialRow(title, detail, ...buttons)` | One line of a list: a main text, what it means and the buttons. |
 | function | `drawFriends()` | Friend requests received, friends and requests sent. |
@@ -1063,9 +1066,12 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `showTab(tab)` | Show one screen of the game; the page CSS hides the sections of the others. |
 | function | `showSections(signedIn)` | Show or hide the sections that need a signed-in player. |
 | function | `setStatMaxima(monsters)` | Remember the catalogue's largest value of each characteristic. |
-| function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. |
+| function | `attackAtLevel(monster)` | The attack of a monster at its current level: what a level up changes. |
+| function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. The attack of a monster of the collection is shown at its level (the catalogue value is the one of level 1). |
 | function | `renderMonster(monster)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. A monster of the player's collection also shows its experience (it levels up by fighting). |
 | function | `monsterXp(monster)` | The experience of a monster of the collection: a bar to its next level, filled by the fights it takes part in (the server says where the level starts and ends). |
+| function | `avatarOf(monsterId)` | (no description) |
+| function | `avatarMonsterId(avatar)` | (no description) |
 | function | `renderProfile(profile)` | The trainer chip of the top bar: initial, name, level and the progress to the next level. |
 | function | `renderTeam(team, collection, actions)` | A team with the names of its members (the collection is already on the page) and, when `actions` is given, its Edit and Delete buttons. Delete asks once more on the same button. |
 | function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |

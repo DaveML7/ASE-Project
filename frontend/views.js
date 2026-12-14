@@ -111,10 +111,23 @@ function monsterXp(monster) {
   return foot;
 }
 
+// The avatar of a player is "default" (the initial) or "monster-<id>" (the portrait of a catalogue monster).
+const AVATAR_DEFAULT = "default";
+const avatarOf = (monsterId) => `monster-${monsterId}`;
+const avatarMonsterId = (avatar) => /^monster-([0-9]{1,6})$/.exec(avatar || "")?.[1] ?? null;
+
 // The trainer chip of the top bar: initial, name, level and the progress to the next level.
 function renderProfile(profile) {
   const shown = profile.display_name || profile.username || "?";
-  const avatar = el("span", "avatar", shown.charAt(0).toUpperCase());
+  const portrait = avatarMonsterId(profile.avatar);
+  const avatar = el("span", "avatar", portrait ? "" : shown.charAt(0).toUpperCase());
+  if (portrait) {
+    const img = el("img");
+    img.src = imageUrl(`/monsters/${portrait}/image`);
+    img.alt = "";
+    img.width = img.height = 35;
+    avatar.append(img);
+  }
   const name = el("span", "name", shown);
   if (profile.display_name) name.title = `Username: ${profile.username}`;
   const level = el("span", "level", `Lv ${profile.level}`);

@@ -135,6 +135,7 @@ async function loadCatalogue() {
   cache.catalogue = await api("/monsters");
   setStatMaxima(cache.catalogue);
   renderCatalogue();
+  if (cache.profile) drawAvatarPicker();
   $("first-monster").replaceChildren(
     new Option("Let the game choose", ""),
     ...cache.catalogue

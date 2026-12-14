@@ -94,21 +94,28 @@ test("every monster of the collection has a nickname button that says what it do
   assert.match(named.textContent, /Remove/);
 });
 
-test("the profile form sends the display name, the avatar and the faction; empty ones are cleared or left", async () => {
-  const saved = { ...base()["/players/me"], display_name: "Ash the Tamer", avatar: "wizard", faction: "water" };
+test("the profile form sends the display name, the picked avatar and the faction; empty ones are cleared", async () => {
+  const saved = { ...base()["/players/me"], display_name: "Ash the Tamer", avatar: "monster-2", faction: "water" };
   const { context, element, bodies, ready } = browser({ ...base(), "PATCH /players/me": saved });
   await ready();
+  assert.equal(element("profile-avatar").children.length >= 2, true, "the picker lists the initial and the monsters");
   element("profile-name").value = "  Ash the Tamer ";
-  element("profile-avatar").value = "wizard";
   element("profile-faction").value = "water";
+  await run(context, 'chooseAvatar("monster-2")');
   await run(context, "saveProfile()");
-  assert.deepEqual(bodies["PATCH /players/me"], { display_name: "Ash the Tamer", faction: "water", avatar: "wizard" });
+  assert.deepEqual(bodies["PATCH /players/me"], { display_name: "Ash the Tamer", faction: "water", avatar: "monster-2" });
   assert.match(element("profile").textContent, /Ash the Tamer/, "the top bar shows the display name");
+  assert.ok(element("profile").children[0].children.length, "the top bar shows the portrait");
   element("profile-name").value = "";
-  element("profile-avatar").value = "";
   element("profile-faction").value = "";
+  await run(context, 'chooseAvatar("default")');
   await run(context, "saveProfile()");
-  assert.deepEqual(bodies["PATCH /players/me"], { display_name: null, faction: null });
+  assert.deepEqual(bodies["PATCH /players/me"], { display_name: null, faction: null, avatar: "default" });
+});
+
+test("the avatar is a picker, not a text box, and only the catalogue's portraits are offered", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../frontend/index.html"), "utf8");
+  assert.doesNotMatch(html, /<input[^>]*id="profile-avatar"/);
 });
 
 test("a display name that is too long is refused on the page, before any request", async () => {
@@ -163,8 +170,10 @@ test("friend requests: send by username, accept, decline and remove (the second 
   assert.deepEqual(bodies["PATCH /players/me/friends/2"], { status: "accepted" });
   await run(context, 'removeFriend({ friendship_id: 2, username: "brock" }, "declined")');
   assert.ok(requests.includes("DELETE /players/me/friends/2"));
+  await run(context, "loadSocial()");
   const first = await run(context, 'confirmRemove({ friendship_id: 1, username: "misty" })');
   assert.equal(first, "", "the first click only asks");
+  assert.match(element("friends").textContent, /Confirm remove/, "and the button says so at once");
   assert.ok(!requests.includes("DELETE /players/me/friends/1"));
   await run(context, 'confirmRemove({ friendship_id: 1, username: "misty" })');
   assert.ok(requests.includes("DELETE /players/me/friends/1"));

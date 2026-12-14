@@ -287,7 +287,7 @@ paths:
               $ref: '#/components/schemas/ProfileUpdate'
             example:
               display_name: Ash the Tamer
-              avatar: wizard
+              avatar: monster-3
               faction: water
       responses:
         '200':
@@ -1398,7 +1398,8 @@ components:
           example: Ash the Tamer
         avatar:
           type: string
-          example: default
+          description: The server keeps any short printable word. The web page offers `default` (the initial of the name) and `monster-<id>` (the portrait of a catalogue monster).
+          example: monster-3
         faction:
           type: string
           nullable: true
