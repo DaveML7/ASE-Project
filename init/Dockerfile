@@ -16,7 +16,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
+# The installer is removed once the dependencies are in: the job never installs anything.
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+    && pip uninstall -y pip
 
 # The system packages the job never runs or loads, with high findings that have no fix yet, are
 # removed once the user and the directories exist: the same list as UNUSED_SYSTEM_PACKAGES in

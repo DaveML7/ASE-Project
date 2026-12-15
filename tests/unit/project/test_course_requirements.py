@@ -193,6 +193,7 @@ def test_every_debian_image_removes_the_unused_packages_with_unfixed_findings():
         text = path.read_text()
         purge = text[text.rindex("dpkg --purge") :].split("\nCOPY", 1)[0]
         assert all(package in purge.split() for package in packages), path
+        assert "uninstall -y" in text and " pip" in text.split("uninstall -y", 1)[1][:40], path
 
 
 # ------------------------------------------------------------ portability of the Docker setup

@@ -9,7 +9,7 @@ responsible for the correctness, security and maintainability of what is deliver
 | Area | Tool | What it did | What a person did |
 | --- | --- | --- | --- |
 | Code of the services, the shared library `ase_common`, the frontend | Claude Code (Anthropic) with the Claude Sonnet 5.5 and Claude Opus 5.5 models, an agent working in a cloud sandbox on this repository | Wrote and refactored code, wrote unit and live tests, Postman suites, the generators in `tools/` | Chose the requirements and the game rules, reviewed the diffs, ran the project on a local machine, decided every change of direction |
-| Documentation (`README.md`, `docs/`, `THREAT_MODEL.md`, the two PDFs) | Claude Code | First drafts, kept in sync with the code by generators and by tests | Corrected and approved the text |
+| Documentation (`README.md`, `docs/`, `THREAT_MODEL.md`, the final report) | Claude Code | First drafts, kept in sync with the code by generators and by tests | Corrected and approved the text |
 | Reviews | Claude Code skills `code-review` and `security-review`, plus the audit scripts in `tools/pentest/` | Looked for correctness and security problems in the pending changes | Decided which findings to fix |
 | Other assistants | DeepSeek, used by members of the group | | No other AI tool was used |
 

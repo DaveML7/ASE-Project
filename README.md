@@ -1,261 +1,306 @@
 # Monster Tamers
 
-Backend for the ASE 2026/2027 "Monster Tamer" project: a microservice game backend
-(an API gateway, six domain services, a db-manager and PostgreSQL) plus a minimal browser client.
+Backend of the ASE 2026/2027 project "Monster Tamer". Players register, collect monsters, build teams
+of three and fight wild monsters or their friends. The backend is an API gateway, six services (auth,
+players, monsters, teams, encounters, history), a db-manager and one PostgreSQL server per service, all
+started with Docker Compose. A small web page, run in its own container, uses the same public API.
+
+Contents: [Get started](#get-started) · [Frontend](#frontend) · [Using the API from a terminal](#using-the-api-from-a-terminal)
+· [Tests](#tests) · [Logs](#logs) · [Troubleshooting](#troubleshooting) · [API overview](#api-overview)
+· [Architecture](#architecture) · [Documentation](#documentation) · [Repository layout](#repository-layout)
+· [Security](#security) · [Backlog](#backlog)
 
 ## Get started
 
-Prerequisites: Docker Engine 20.10 or newer with Docker Compose v2 (the `docker compose`
-command, 2.12 or newer), e.g. any Docker Desktop from 2022 on (Windows, macOS, Linux); for the
-tests Python 3.12+ and Node.js 20+. The whole test suite has been run on Engine 20.10.24 +
-Compose 2.12.2, Engine 24.0.9 + Compose 2.20.2 and Engine 29 + Compose 5.6, with BuildKit and
-with the classic builder. Check yours with `docker version` and `docker compose version`.
+You need Docker Engine 20.10 or newer with Compose v2 (`docker compose`, 2.12 or newer). Any Docker
+Desktop from 2022 on is fine. The tests also need Python 3.12 or 3.13 and Node.js 20 or newer.
+We ran the full test suite on Engine 20.10 + Compose 2.12, Engine 24 + Compose 2.20 and Engine 29 +
+Compose 5.6.
 
-**Quick start: the four commands** (from the project folder; no configuration or `.env` file is needed):
+From the project folder (no `.env` file or other configuration is needed):
 
 ```bash
-# 1. backend: build every image and start it, wait until all containers are healthy
-docker compose up -d --build --wait
+docker compose up -d --build --wait                          # backend
+docker compose -f frontend/docker-compose.yml up -d --build  # frontend, a separate container
+```
 
-# 2. frontend: a separate container, outside the backend's network
-docker compose -f frontend/docker-compose.yml up -d --build
+Then open <http://localhost:8000>. The first time, also open <https://localhost:8443/health> and accept
+the certificate (see [Frontend](#frontend) for why, and how to trust it permanently).
 
-# 3. play: open http://localhost:8000 (accept the certificate once at https://localhost:8443/health,
-#    or trust it for good, see "Frontend" below)
+To stop:
 
-# 4. stop both (add -v to the first one to delete the data and the generated secrets too)
+```bash
 docker compose -f frontend/docker-compose.yml down
-docker compose down
+docker compose down        # keeps the data; "down -v" also deletes the data and the generated keys
 ```
 
-Step by step, from a clean clone:
+### What starts
 
-```bash
-git clone <repository-url>
-cd ASE-Project
-
-# Build and start the whole backend. No configuration or .env file is needed.
-docker compose up -d --build --wait
-```
-
-When every container is *healthy* the backend is ready: `docker compose ps` shows fifteen running
-(`redis`, `db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters`, two `db-manager`
-replicas, `auth`, `players`, `monsters`, `teams`, `encounters`, `history`, `gateway`); `init` has
-finished and exited. `--wait` returns only then. Without `-d` (`docker compose up`) the logs stay in the
-terminal and you check from another one:
+`--wait` returns when every container is healthy. `docker compose ps` then lists fifteen containers:
+`redis`, five databases (`db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters`), two
+`db-manager` replicas, the six services and `gateway`. The one-shot `init` container has already exited.
 
 ```bash
 curl -k https://localhost:8443/health
 # {"status":"ok","version":"2026.12.15"}
 ```
 
-What `docker compose up` does:
+On the first start `init` generates every password, key and TLS certificate into Docker volumes, so
+nothing secret is in the repository or in an image ([docs/security.md](docs/security.md)). Each
+database creates its tables from `db/schema/<owner>.sql`. Only the gateway is published, on port 8443.
 
-1. builds every image and runs the one-shot `init` job, which generates the secrets and
-   the TLS certificates into a Docker volume (nothing secret is in the repository or in
-   an image - see [docs/security.md](docs/security.md));
-2. starts one PostgreSQL server per data owner (`db-auth`, `db-players`, `db-monsters`, `db-teams`,
-   `db-encounters`), each creating its own database from `db/schema/<owner>.sql` on the first start;
-3. publishes **only** the API gateway on `https://localhost:8443`.
+Three settings can be changed through environment variables or a `.env` file, none of them secret:
+`FRONTEND_ORIGIN` (the page allowed to call the gateway, default `http://localhost:8000`), `POSTGRES_DB`
+(default `monster_tamers`) and `POSTGRES_USER` (default `monster`).
 
-Optional settings, read from the environment or from a `.env` file next to `docker-compose.yml`
-(never needed, and never secret: every key and password is generated by `init`):
-`FRONTEND_ORIGIN` (the page allowed to call the gateway, default `http://localhost:8000`),
-`POSTGRES_DB` (database name, default `monster_tamers`) and `POSTGRES_USER` (default `monster`).
-
-> **Upgrading from an older checkout?** This version gives every data-owning service its own
-> PostgreSQL server (and volume) and keeps the generated secrets in one volume per service
-> (`config_<service>`) instead of the single `runtime` volume, so volumes created by an older
-> version cannot be reused. Once, before `docker compose up`:
->
-> ```bash
-> docker compose down -v
-> docker volume rm monster-tamers_runtime   # the old secrets volume, if it is still there
-> ```
-
-`docker compose down` stops everything and keeps your data; `docker compose down -v`
-also deletes the database **and** the generated secrets (a clean slate). To upgrade an
-existing database from before the per-service servers, see the
-[upgrade note](docs/db-manager-audit.md#upgrade-an-existing-compose-deployment).
-
-### Run the main tests
-
-With the stack running (the test override also publishes each microservice on loopback, for the
-component tests). The full list, with what a green run looks like, is in [Tests](#tests).
-
-```bash
-pip install -r requirements-dev.txt && pip install ./common     # install the test tools (pinned)
-docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
-python -m pytest -q                                             # unit tests
-GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q   # + live integration tests
-npm install --global newman@6.2.1
-newman run docs/postman/acceptance.postman_collection.json \
-  -e docs/postman/integration.postman_environment.json --insecure   # acceptance criteria
-pip install -r tests/locust/requirements.txt
-locust -f tests/locust/locustfile.py --host https://localhost:8443  # performance (gateway only)
-```
-
-### If it does not start
-
-| What you see | Cause and fix |
-| --- | --- |
-| `docker: 'compose' is not a docker command`, or only `docker-compose` (with a dash) exists | Compose v1, retired in 2023. Install the Compose v2 plugin (it comes with Docker Desktop; on Linux the `docker-compose-plugin` package) |
-| `Additional property ... is not allowed` while reading the file | Compose older than 2.12: update Docker Desktop or the plugin |
-| `Bind for 0.0.0.0:8443 failed: port is already allocated` | another program uses port 8443: stop it, or change the left side of `"8443:8443"` in `docker-compose.yml` (and `API_BASE` in `frontend/api.js`) |
-| A database stays *unhealthy*, or a service logs `password authentication failed` / `could not read` a key | volumes left by an older version or an interrupted first start: `docker compose down -v`, then `docker compose up` (the secrets are generated again) |
-| The page says `This page is version ... but the game server is an older version`, or an action answers `method not allowed` | the backend images are older than the files (Compose reuses an existing image): `docker compose down -v`, then `docker compose up -d --build --wait`, and reload the page with Ctrl+F5 |
-| Many `friends` / `duels` requests and `OPTIONS` in the browser's Network tab | the Friends tab reads its lists every 15 s while it is open and on screen (nothing on the other tabs); the `OPTIONS` are CORS preflights, cached 10 minutes by the browser unless DevTools has "Disable cache" ticked |
-| Redis logs `cat: can't open '/run/app-config/redis_password'` or `Failed to load certificate: /run/app-config/tls.crt` | the `init` image or the volumes are older than the Redis support (Compose does not rebuild an existing image by itself): `docker compose down -v`, then `docker compose up -d --build --wait` |
-| `exec ... no such file or directory` for `start-db` on Windows | a checkout made before `.gitattributes` existed has Windows line endings: the image now removes them, so rebuild with `docker compose build --no-cache db-auth`; or clone again |
-| The build stops on `apt-get` / `apk` / `pip` | no internet access from the build (proxy, VPN or firewall): Docker must be able to reach Docker Hub, the Debian/Alpine mirrors and PyPI |
-| Containers are killed or restart in a loop on a small machine | give Docker at least 4 GB of memory (Docker Desktop: Settings, Resources); the stack has 15 containers (two db-manager replicas and a Redis) |
-
-### Reset and clean up
+### Stop and reset
 
 ```bash
 docker compose down            # stop, keep the data
-docker compose down -v         # stop and delete data AND generated keys (a fresh start)
-# rate-limit counters live in Redis and survive a gateway restart: to clear them restart redis, then the gateway
-docker compose -f frontend/docker-compose.yml down   # stop the standalone frontend
-docker system prune -f         # optional: remove dangling images and build cache
+docker compose down -v         # stop and delete the data and the generated keys
+docker system prune -f         # optional: remove unused images and build cache
 ```
 
-Reset only the test data: `docker compose down -v`, then `docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait`.
-Never remove only some volumes (the keys and the databases belong together). Tools used and checked: Docker 29, Compose v5
-(the minimum is Docker 20.10 with Compose v2), Python 3.12 in the images (3.12 or 3.13 for the tests), Node 22, Newman 6.2.1,
-Bruno CLI 4.4.0.
+Do not delete only some of the volumes: the keys and the databases belong together. A checkout older
+than the per-service databases cannot reuse its volumes; run `docker compose down -v` once (and
+`docker volume rm monster-tamers_runtime` if that volume still exists). To migrate an existing database
+instead, see [docs/db-manager-audit.md](docs/db-manager-audit.md#upgrade-an-existing-compose-deployment).
 
-### Use the whole system from the console
+## Frontend
 
-The frontend is optional: every feature is an HTTPS call to the gateway, so `curl` is enough. Every step
-shows what you should see (values such as ids, tokens and the dice roll differ). On Windows use Git Bash or
-WSL as written; in PowerShell type `curl.exe` instead of `curl` (in Windows PowerShell 5 `curl` is another
-command) and replace `$API`/`$TOKEN` with `$env:API`/`$env:TOKEN`. `-k` accepts the self-signed certificate.
-The same requests, with their checks, are in the Bruno/Postman collections in `docs/postman/`.
+The page is static files served by nginx, with no game logic. It runs as a separate Compose project,
+outside the backend network, and calls only the gateway at `https://localhost:8443`. The backend works
+without it.
+
+```bash
+docker compose -f frontend/docker-compose.yml up -d --build
+```
+
+The same with plain Docker:
+
+```bash
+docker build -t monster-tamers-frontend frontend
+docker run -d --name monster-tamers-frontend -p 8000:8080 --read-only --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges:true monster-tamers-frontend
+```
+
+Any static file server also works, for example `python3 -m http.server 8000 -d frontend`.
+
+**The certificate.** The gateway uses a certificate signed by a CA that `init` creates on the first
+start, so the browser does not know it. Open <https://localhost:8443/health> once and accept it;
+otherwise the browser blocks the page's API calls, and the page says it cannot reach the server. To stop
+the warning for good, trust the project CA on your own machine (a container cannot do this for you):
+
+```powershell
+.\scripts\trust-gateway-certificate.ps1            # Windows, Edge and Chrome
+.\scripts\trust-gateway-certificate.ps1 -Remove    # undo
+```
+
+On macOS or Linux, copy it with `docker compose cp gateway:/run/app-config/ca.crt ca.crt` and import
+`ca.crt` into the system or browser store. `docker compose down -v` creates a new CA, so repeat this
+after it. Remove the CA when you no longer need it.
+
+After signing in, the page has seven tabs:
+
+- **Play**: choose a team and an opponent, then a turn-by-turn battle (attack, capture, flee) or a
+  quick fight. The result shows why you won or lost, the XP gained, level-ups and any reward.
+- **Teams**: create, edit, delete and check teams.
+- **My monsters**: level, XP and a nickname for each monster.
+- **Friends**: send, accept and decline friend requests, and challenge a friend to a duel.
+- **History**: past encounters, 5 or 10 per page, with every move.
+- **All monsters**: the catalogue.
+- **Profile**: display name, avatar and faction.
+
+An open battle is resumed after a reload. Levels, thresholds and team rules all come from the API.
+
+## Using the API from a terminal
+
+The page is optional: every feature is an HTTPS call to the gateway. The commands below are for bash
+(Linux, macOS, Git Bash or WSL). In PowerShell write `curl.exe` instead of `curl`, and `$env:API` /
+`$env:TOKEN` instead of `$API` / `$TOKEN`. `-k` accepts the self-signed certificate. The comments show
+the expected answer; ids, tokens and dice rolls will differ.
 
 ```bash
 API=https://localhost:8443/api/v1
 
-# 1. register -> a JWT (valid 30 minutes) and the 3 starter monsters
+# 1. register: you get a token valid for 30 minutes and three starter monsters
 curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
   -d '{"username":"ash","password":"pikachu123"}'
 # {"player_id":"9919ff08-...","username":"ash","access_token":"eyJhbGciOiJFZERTQSIs...",
 #  "token_type":"Bearer","expires_in":1800}
-TOKEN=<paste the access_token>
-# or log in and keep the token in one line (OAuth2 password grant; JSON works too):
+
+# log in and keep the token (OAuth2 password grant; a JSON body works too)
 TOKEN=$(curl -ks -X POST $API/auth/login -d grant_type=password -d username=ash -d password=pikachu123 \
   | python3 -c "import sys, json; print(json.load(sys.stdin)['access_token'])")
 
-# 2. the catalogue is public; your own collection needs the token
+# 2. the catalogue is public; your collection needs the token
 curl -ks $API/monsters | head -c 200
 # [{"id":1,"name":"Cinderpup","element":"fire","hp":45,"attack":14,"defence":6,"rarity":"common",...
 curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me/monsters | head -c 200
 # [{"player_monster_id":1,"monster_id":1,"name":"Cinderpup",...,"nickname":null,"level":1},...
 
-# 3. a team from the three starter monsters (ids 1, 2, 3 on a fresh database; use your own ids)
+# 3. a team of the three starters (ids 1, 2, 3 on a fresh database; use the ids from step 2)
 curl -ks -X POST $API/teams -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"name":"Starter squad","member_ids":[1,2,3]}'
-# {"id":1,"name":"Starter squad","member_ids":[1,2,3],"max_size":3}      <- "id" is the team_id
+# {"id":1,"name":"Starter squad","member_ids":[1,2,3],"max_size":3}
 
-# 4. an encounter: the server rolls the dice and saves the result, the reward and the XP
+# 4. a quick encounter: the server rolls the dice and saves the result, the reward and the XP
 curl -ks -X POST $API/encounters -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"team_id":1,"template_id":1}'
 # {"id":1,"outcome":"win","wild_monster_id":7,
 #  "details":{"template":"Forest Ambush","xp_gained":20,"difficulty":1,
 #             "resolution":{"team_power":66,"element_advantage":1.0,"score":78.33,
-#                           "threshold":39.5,"success":true},
-#             "team":[...your three monsters...],"wild_monster":{...}},
-#  "created_at":"2026-12-07T20:12:06+00:00",
-#  "progress":{"xp_gained":20,"xp":20,"level":1}}      (half of the wins also bring a "reward")
+#                           "threshold":39.5,"success":true},...},
+#  "created_at":"2026-12-07T20:12:06+00:00","progress":{"xp_gained":20,"xp":20,"level":1}}
 
-# 5. history (a summary per encounter) and profile (the progress is saved)
+# 5. history and profile
 curl -ks -H "Authorization: Bearer $TOKEN" $API/history
-# [{"id":1,"template_id":1,"wild_monster_id":7,"outcome":"loss","summary":{"template":"Forest Ambush",
-#   "wild_monster":"Sproutle","team":["Cinderpup","Flameox","Pyrelisk"],"reward":null},"created_at":"..."}]
+# [{"id":1,"template_id":1,"wild_monster_id":7,"outcome":"win","summary":{"template":"Forest Ambush",...},...}]
 curl -ks -H "Authorization: Bearer $TOKEN" $API/players/me
-# {"player_id":"...","username":"ash","avatar":"default","faction":null,"level":1,"xp":5,"monsters_owned":3}
+# {"player_id":"...","username":"ash","avatar":"default","faction":null,"level":1,"xp":20,"monsters_owned":3}
 
-# 6. without a token every protected route answers 401 in the same JSON shape as every error
+# 6. without a token a protected route answers 401, in the same format as every error
 curl -ks $API/players/me
-# {"type":"about:blank","title":"Unauthorized","status":401,"detail":"missing bearer token","error":"Unauthorized","message":"missing bearer token"}
-```
+# {"type":"about:blank","title":"Unauthorized","status":401,"detail":"missing bearer token",
+#  "error":"Unauthorized","message":"missing bearer token"}
 
-The rest of the game, in the same terminal:
-
-```bash
-# 7. an interactive battle (US-21/22): open it, then one action per request until it ends
+# 7. a turn-by-turn battle: open it, then send one action per request until "status" is "finished"
 curl -ks -X POST $API/encounters/battles -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"team_id":1,"template_id":2}'
-# {"id":1,"status":"open","turn":0,"template":{"name":"River Crossing","difficulty":2},"wild_monster":{"hp":200,...},...}
+# {"id":1,"status":"open","turn":0,"template":{"name":"River Crossing","difficulty":2},...}
 curl -ks -X POST $API/encounters/battles/1/actions -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"action":"attack"}'     # or "capture" or "flee"
-# {"id":1,"status":"open","turn":1,"wild_monster":{"hp":123,"max_hp":200,...},...}  -> repeat until
-# "status":"finished"; then "result" holds the saved encounter ("outcome": "win", "loss" or "fled") and
-# the progress. GET $API/encounters/battles/current resumes an open battle
+  -H 'Content-Type: application/json' -d '{"action":"attack"}'     # or "capture", "flee"
+# {"id":1,"status":"open","turn":1,"wild_monster":{"hp":123,"max_hp":200,...},...}
+# when finished, "result" holds the saved encounter: "outcome" is "win", "loss" or "fled".
+# GET $API/encounters/battles/current returns the open battle, if any.
 
-# 8. a second player, a friendship and a duel (US-26/27)
+# 8. a second player, a friendship and a duel
 curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
   -d '{"username":"misty","password":"starmie123"}'
-MISTY_TOKEN=<paste misty's access_token>
+MISTY_TOKEN=<misty's access_token>
 curl -ks -X POST $API/players/me/friends -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"username":"misty"}'
 # {"friendship_id":1,"status":"outgoing"}
 curl -ks -X PATCH $API/players/me/friends/1 -H "Authorization: Bearer $MISTY_TOKEN" \
   -H 'Content-Type: application/json' -d '{"status":"accepted"}'
 # {"friendship_id":1,"status":"friend"}
-curl -ks -H "Authorization: Bearer $MISTY_TOKEN" $API/players/me/monsters   # misty's player_monster_ids
+curl -ks -H "Authorization: Bearer $MISTY_TOKEN" $API/players/me/monsters   # her monster ids
 curl -ks -X POST $API/teams -H "Authorization: Bearer $MISTY_TOKEN" \
   -H 'Content-Type: application/json' -d '{"name":"Waves","member_ids":[<her three ids>]}'
-curl -ks -H "Authorization: Bearer $MISTY_TOKEN" $API/players/me        # her "player_id"
+curl -ks -H "Authorization: Bearer $MISTY_TOKEN" $API/players/me             # her player_id
 curl -ks -X POST $API/encounters/duels -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"friend_id":"<misty player_id>","team_id":1}'
 # {"id":1,"status":"pending","role":"challenger",...}
 curl -ks -X PATCH $API/encounters/duels/1 -H "Authorization: Bearer $MISTY_TOKEN" \
   -H 'Content-Type: application/json' -d '{"status":"accepted","team_id":<her team id>}'
-# {"id":1,"status":"resolved","winner":"opponent" or "you",...}     ({"status":"declined"} refuses it)
+# {"id":1,"status":"resolved","winner":"you" or "opponent",...}   ({"status":"declined"} refuses)
 
 # 9. profile, token renewal, logout
 curl -ks -X PATCH $API/players/me -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"display_name":"Ash","avatar":"monster-3","faction":"water"}'
-curl -ks -X POST $API/auth/refresh -H "Authorization: Bearer $TOKEN"     # a new access_token; the old one is revoked
-curl -ks -X POST $API/auth/logout -H "Authorization: Bearer <the new token>"   # 204; the token now answers 401
+curl -ks -X POST $API/auth/refresh -H "Authorization: Bearer $TOKEN"          # new token, old one revoked
+curl -ks -X POST $API/auth/logout -H "Authorization: Bearer <the new token>"  # 204, then the token gets 401
 ```
 
-Every route, with its body, answers and errors: [docs/openapi/gateway.yaml](docs/openapi/gateway.yaml) (the
-table in *API overview* below lists them all).
+Reading an encounter: `team_power` is the sum of your monsters' attack, plus 10% per level. `score` is
+that power times the element advantage and a random factor between 0.7 and 1.3. You win when `score`
+reaches `threshold`, and get 10 XP plus 10 per difficulty point (and a new monster half of the time);
+a loss gives 5 XP. The level is `1 + xp / 100`, and a monster stops at level 10. All the rules are in
+[docs/game-rules.md](docs/game-rules.md).
 
-**How to read an encounter.** `team_power` is the sum of the attack of your monsters, +10% per level;
-`threshold` is how much the wild monster demands; `score` is the power times the element advantage
-and a random factor between 0.7 and 1.3. You win when `score >= threshold` (+10 XP plus 10 per difficulty
-point, so 20 to 110, and with 50% chance a new monster; otherwise +5 XP). The full rules are in [docs/game-rules.md](docs/game-rules.md).
-The level is `1 + xp / 100` (a monster stops at level 10). Run step 4 a few times: wins and losses both happen, and `progress`
-grows each time.
+A token lasts 30 minutes. `POST /auth/refresh` exchanges it for a new one, up to 8 hours after the
+password was typed; after that, log in again. The web page refreshes the token by itself.
 
-A token expires after 30 minutes. While you are active, `POST /auth/refresh` swaps it for a new one
-(the old one is revoked, so it works once); a login can be renewed for at most 8 hours since the password
-was typed, then log in again with `POST /auth/login`. The page renews the token by itself when less than
-5 minutes are left.
+The same requests, with checks on every answer, are in the Postman/Bruno collections in `docs/postman/`.
+Every route, with its body, answers and errors, is in [docs/openapi/gateway.yaml](docs/openapi/gateway.yaml).
 
-### Reading the logs
+## Tests
 
-Every service writes one line per request in the same format, so the terminal reads like a story:
+```bash
+# tools (pinned versions) and the shared library
+pip install -r requirements-dev.txt
+pip install ./common
+npm install --global newman@6.2.1
 
-```text
-2026-12-12 08:16:51.203 INFO  encounters rid=a15618a7437e4651 http: GET /encounters -> 200 3.9ms player=fec4aaac
-2026-12-12 08:16:52.480 INFO  auth       rid=0c1d9e0b52f94b11 auth.audit: login ok user=ash
-2026-12-12 08:16:53.010 WARNING gateway  rid=77aa31e0c0de4a02 http: POST /api/v1/encounters -> 429 0.4ms
+# style and unit tests, no Docker needed
+ruff format . && ruff check .
+pre-commit install           # optional: the same checks before every commit
+python -m pytest -q
+node --test tests/frontend/*.test.cjs
+
+# start the stack with the test override: it also publishes each service on 127.0.0.1
+# and raises the gateway rate limits so the suites can run one after another
+docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+
+# live tests through the gateway (concurrency, persistence, isolation between players, ...)
+GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q
+
+# component tests: each service called directly on its own port
+for c in auth players monsters teams encounters history; do
+  newman run docs/postman/$c.postman_collection.json \
+    -e docs/postman/component.postman_environment.json --insecure
+done
+
+# integration tests: the same requests through the gateway
+for c in auth monsters; do
+  newman run docs/postman/$c.postman_collection.json \
+    -e docs/postman/integration.postman_environment.json --insecure
+done
+for c in players teams history; do
+  newman run docs/postman/$c.postman_collection.json \
+    -e docs/postman/integration.postman_environment.json --insecure --folder Setup --folder "Public API"
+done
+newman run docs/postman/encounters.postman_collection.json \
+  -e docs/postman/integration.postman_environment.json --insecure \
+  --folder Setup --folder "Public API" --folder "Interactive battles" --folder "Friendly duels"
+
+# acceptance criteria of the user stories
+newman run docs/postman/acceptance.postman_collection.json \
+  -e docs/postman/integration.postman_environment.json --insecure
+
+# performance (gateway only)
+pip install -r tests/locust/requirements.txt
+locust -f tests/locust/locustfile.py --host https://localhost:8443
 ```
 
-Columns: time (UTC), level, service, request id, logger, message. 2xx/3xx are INFO, 4xx WARNING, 5xx ERROR;
-health probes are DEBUG. Security events (`auth.audit`) and game events (`encounters.audit`) use `key=value`
-pairs and values are quoted when unsafe, so a user cannot forge a log line. `LOG_LEVEL` and `LOG_FORMAT=json`
-change the verbosity and the format. A request body that is not JSON gets `415 Unsupported Media Type`.
-At start-up each service also prints a few `server:` lines (the web server starting its workers).
+Expected results:
 
-Two start-up messages are expected and harmless: Redis warns `Memory overcommit must be enabled` (a setting
-of the host's kernel that a container cannot change; it matters only for saving to disk, which this Redis
-never does) and each PostgreSQL server warns `no usable system locales were found` (the Alpine image has
-none; the databases use UTF-8 and the C ordering).
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` without the stack | 1064 passed, 155 skipped (those need the stack) |
+| `GATEWAY_URL=... python -m pytest -q` with the stack | 1219 passed |
+| `node --test tests/frontend/*.test.cjs` | `# pass 59`, `# fail 0` |
+| every `newman run` | 0 in the "failed" column of the summary |
+| `python tools/pentest/contract_audit.py` | `80 requests checked, 0 problem(s)` |
+
+Every endpoint has a request with valid input and one with invalid input in `docs/postman/`. The
+collections are generated by `python tests/api/build_collections.py`, and CI checks that they are up to
+date.
+
+**Bruno.** In the app use *Import collection → Postman collection*, choose a file in `docs/postman/` and
+the matching environment, and turn off SSL verification (or trust `ca.crt`). From a terminal:
+
+```bash
+npm install --global @usebruno/cli@4.4.0
+python tests/api/run_with_bruno.py component                 # each service on its own port
+python tests/api/run_with_bruno.py integration               # through the gateway
+python tests/api/run_with_bruno.py integration auth teams    # only some collections
+```
+
+**Rate limits.** Per minute, the gateway accepts 10 logins per account and 60 per address, 30
+registrations per address, 30 encounters per player and 300 other requests per player. A player never
+reaches them, but a load test from one address does, so raise them for Locust:
+`RATE_LIMIT_REGISTER_PER_IP=100000 RATE_LIMIT_REQUESTS_PER_PLAYER=100000 docker compose up -d gateway`.
+The counters are kept in Redis; restart `redis` and then `gateway` to clear them.
+
+**Persistence by hand.** Play an encounter, run `docker compose restart`, log in again: level, XP,
+collection and history are unchanged.
+
+The `tools/pentest/` scripts go beyond the course tests: black-box attacks, fuzzers and concurrency
+checks ([tools/pentest/README.md](tools/pentest/README.md)). Their results are in
+[docs/audit-report.md](docs/audit-report.md) and the measurements in [docs/performance.md](docs/performance.md).
+
+## Logs
 
 ```bash
 docker compose logs -f                      # everything, live
@@ -263,319 +308,192 @@ docker compose logs gateway encounters      # some services
 docker compose logs --since 5m db-manager   # the last five minutes
 ```
 
-The page shows nothing while the login is valid and renews it while you play; only an idle page
-shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button; after a `429` or `503` with `Retry-After` a banner counts the wait down.
+Every service writes one line per request:
 
-### What happens inside one request
+```text
+2026-12-12 08:16:51.203 INFO  encounters rid=a15618a7437e4651 http: GET /encounters -> 200 3.9ms player=fec4aaac
+2026-12-12 08:16:52.480 INFO  auth       rid=0c1d9e0b52f94b11 auth.audit: login ok user=ash
+2026-12-12 08:16:53.010 WARNING gateway  rid=77aa31e0c0de4a02 http: POST /api/v1/encounters -> 429 0.4ms
+```
 
-Each request gets an id (`rid=...`) that every service writes to its log, so one action can be
-followed through the whole system:
+The columns are: time (UTC), level, service, request id, logger, message. 2xx and 3xx answers are
+INFO, 4xx WARNING, 5xx ERROR; health checks are DEBUG. Login and game events (`auth.audit`,
+`encounters.audit`) are `key=value` pairs, quoted when needed, so a username cannot forge a log line.
+`LOG_LEVEL` changes the verbosity and `LOG_FORMAT=json` the format. At start-up each service also
+prints a few `server:` lines from gunicorn.
+
+Two start-up warnings are expected. Redis says `Memory overcommit must be enabled`: that is a kernel
+setting of the host, and it matters only for saving to disk, which this Redis does not do. PostgreSQL
+says `no usable system locales were found`: the Alpine image has none, and the databases use UTF-8
+with C ordering.
+
+The request id is passed from service to service, so one action can be followed everywhere:
 
 ```bash
 docker compose logs --no-log-prefix gateway encounters teams players db-manager | grep rid=<id>
 ```
 
-Starting an encounter (step 4) goes through these hops, all over HTTPS with a signed service token:
+For a quick encounter (step 4 above) this shows: the gateway checking the token, the rate limit and the
+route; `encounters` reading the team from `teams` and the monsters from `players`, both with the
+player's own token; and the db-manager saving the encounter, the reward and the XP in one transaction
+across the two databases.
 
-1. **gateway** checks the JWT, the rate limit and the route, then forwards to `encounters`;
-2. **encounters** asks `teams` for the team and `players` for your collection (both need *your*
-   token, so a service cannot read another player's data), then resolves the fight;
-3. **encounters** sends the result to the **db-manager**, which in *one* database transaction writes
-   the encounter (with the encounters role) and then the reward and the XP (with the players role);
-4. the answer travels back, and the encounter is now in `history` and in `progress`.
+## Troubleshooting
 
-Useful commands to look around:
-
-```bash
-docker compose ps                        # one line per container, all "healthy"
-docker compose logs -f gateway           # access log of the only public service
-docker compose logs db-manager | tail    # every database request, with the id of the API call
-docker compose restart && curl ...       # the progress is still there (it lives in PostgreSQL)
-```
-
-## Frontend (separate Docker container)
-
-The frontend is a minimal static client with no business logic. It runs as its **own
-container, outside the backend's Docker network**, and talks only to the gateway over
-HTTPS on `localhost:8443`. The backend works without it.
-
-```bash
-docker compose -f frontend/docker-compose.yml up -d --build
-```
-
-(the same as `docker build` + `docker run` with `--read-only --tmpfs /tmp --cap-drop ALL`; it is a separate
-Compose project, so the backend never needs it). Run the same command again after a change to the page: Docker
-reuses the cached layers and rebuilds only what changed.
-
-Open <http://localhost:8000>. Before the first use open <https://localhost:8443/health>
-once and accept the self-signed certificate, otherwise the browser blocks the API calls
-(the page says so if it cannot reach the gateway).
-
-To avoid that warning for good, make your account trust the project's private CA once. A container cannot
-change the trusted certificates of your computer, so this is a script you run, with the backend up:
-
-```powershell
-.\scripts\trust-gateway-certificate.ps1            # Windows: Edge and Chrome (Windows asks to confirm once)
-.\scripts\trust-gateway-certificate.ps1 -Remove    # undo it
-```
-
-On macOS or Linux: `docker compose cp gateway:/run/app-config/ca.crt ca.crt`, then import `ca.crt` in the
-system or browser certificate store. A new CA is created after `docker compose down -v`: run the script again.
-Do it only on your own machine, and remove it when you are done.
-Stop it with `docker compose -f frontend/docker-compose.yml down`.
-Without Docker any static file server works the same way, for example
-`python3 -m http.server 8000 -d frontend` (the gateway already allows the origin `http://localhost:8000`).
-
-What the page offers, in seven tabs after signing in (account creation lets you choose the first monster):
-**Play** (pick a team and an opponent, then a *battle* played turn by turn with Attack, Try to capture and Flee,
-or a *quick fight* settled at once; the report says against whom, why you won or lost, the moves used, the XP of
-you and of each monster, level-ups and the reward), **Teams** (create, edit, delete, check against the rules,
-*Use in Play*), **My monsters** (level and XP bar of each, and a nickname for each monster, US-13), **Friends** (ask a player by username, accept or decline requests, and duel a friend with a team of yours, US-26 and US-27), **History** (5 or 10 encounters per page with the
-full record, moves included) **All monsters** (the catalogue) and **Profile** (display name, an avatar picked from the monster portraits, and faction, US-04 and US-08). An open battle is resumed after a reload. The drop-down menus are drawn by `frontend/select.js` over the native `<select>` (keyboard, screen readers and forms keep working). The page holds no game rule: levels, thresholds and team
-validity all come from the API. Mistakes are explained where they happen: under
-the field (username rules, password length, a taken username), in the form (wrong credentials,
-a team the rules refuse) or in the notice at the top (no connection, too many requests).
-
-## Tests
-
-```bash
-# 1. unit tests (game rules, encryption, secrets, provisioning, encounters handler)
-pip install -r requirements-dev.txt
-pip install ./common
-ruff format . && ruff check .      # CI fails on unformatted code
-pre-commit install                 # optional: the same Ruff checks before every commit
-python -m pytest -q
-
-# 2. start the stack with the test override (publishes each microservice on loopback)
-docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
-
-# 3. component tests: every microservice on its own port (Newman runs the Postman
-#    collections; they also import into Bruno via "Import collection > Postman")
-npm install --global newman@6.2.1
-for c in auth players monsters teams encounters history; do
-  newman run docs/postman/$c.postman_collection.json \
-    -e docs/postman/component.postman_environment.json --insecure
-done
-
-# 4. integration tests: the same requests through the API gateway + acceptance criteria
-#    (the test override raises the gateway rate limits so the suites can run back to back)
-for c in auth monsters; do
-  newman run docs/postman/$c.postman_collection.json -e docs/postman/integration.postman_environment.json --insecure
-done
-for c in players teams history; do
-  newman run docs/postman/$c.postman_collection.json -e docs/postman/integration.postman_environment.json \
-    --insecure --folder Setup --folder "Public API"
-done
-newman run docs/postman/encounters.postman_collection.json -e docs/postman/integration.postman_environment.json \
-  --insecure --folder Setup --folder "Public API" --folder "Interactive battles" --folder "Friendly duels"
-newman run docs/postman/acceptance.postman_collection.json -e docs/postman/integration.postman_environment.json --insecure
-GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest tests/integration -q   # concurrency, persistence, pen-test regressions, service identity (needs docker compose)
-
-# 5. performance tests against the gateway (Locust)
-pip install -r tests/locust/requirements.txt
-locust -f tests/locust/locustfile.py --host https://localhost:8443
-```
-
-The gateway limits abuse per minute (login 10 per account and 60 per address, registration 30 per address,
-encounters 30 per player, 300 other requests per player): the project does not fix these numbers, they are our
-answer to "mitigate fraudulent behaviours" and a human player never reaches them. A load test registers many
-players from one address, so raise the limits for it, for example
-`RATE_LIMIT_REGISTER_PER_IP=100000 RATE_LIMIT_REQUESTS_PER_PLAYER=100000 docker compose up -d gateway`
-(`docker-compose.test.yml` does the same for the test suites). The page spaces the starts of encounters out
-(2.2 seconds, at most 27 a minute), so mashing *Quick fight* or *Start a battle* never reaches the limit of 30;
-after a `429` it shows a countdown.
-
-**Bruno** (the course's REST client). Either use the GUI (*Import collection → Postman collection*, pick a file of
-`docs/postman/` and the matching `*.postman_environment.json`; the gateway uses a self-signed certificate, so turn off
-SSL verification for the collection or trust `ca.crt`), or run it from a terminal:
-
-```bash
-npm install --global @usebruno/cli@4.4.0
-python tests/api/run_with_bruno.py component                 # every service on its own port
-python tests/api/run_with_bruno.py integration               # through the gateway
-python tests/api/run_with_bruno.py integration auth teams    # only some collections
-```
-
-Every endpoint has one valid-input and one invalid-input request in `docs/postman/`.
-The collections are generated by `python tests/api/build_collections.py`.
-
-**What a green run looks like**
-
-| Command | Expected result |
+| Symptom | Cause and fix |
 | --- | --- |
-| `python -m pytest -q` (no stack) | 1064 passed, 155 skipped (the skipped ones need the stack) |
-| `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` (stack running) | 1219 passed, none skipped |
-| `newman run ...` | `failed` column `0` in the "assertions" row of the summary table |
-| `node --test tests/frontend/*.test.cjs` | `# pass 59`, `# fail 0` |
-| `python tools/pentest/contract_audit.py` | `79 requests checked, 0 problem(s)` |
+| `'compose' is not a docker command`, or only `docker-compose` exists | Compose v1, retired in 2023. Install Compose v2 (included in Docker Desktop; `docker-compose-plugin` on Linux) |
+| `Additional property ... is not allowed` | Compose older than 2.12: update it |
+| `Bind for 0.0.0.0:8443 failed: port is already allocated` | another program uses port 8443. Stop it, or change the left side of `"8443:8443"` in `docker-compose.yml` and `API_BASE` in `frontend/api.js` |
+| a database stays *unhealthy*, or a service logs `password authentication failed` or cannot read a key | volumes from an older version or an interrupted first start: `docker compose down -v`, then start again |
+| the page says the server is an older version, or an action answers `method not allowed` | Compose reused old images: `docker compose down -v`, `docker compose up -d --build --wait`, then reload the page with Ctrl+F5 |
+| Redis cannot open `/run/app-config/redis_password` or `tls.crt` | the `init` image is older than the Redis support: `docker compose down -v`, `docker compose up -d --build --wait` |
+| `exec ... no such file or directory` for `start-db` on Windows | the checkout has Windows line endings from before `.gitattributes`: `docker compose build --no-cache db-auth`, or clone again |
+| `parent snapshot ... does not exist` during the build (Docker Desktop) | a damaged build cache: `docker builder prune -af`, restart Docker Desktop, build again |
+| the build stops in `apt-get`, `apk` or `pip` | the build cannot reach Docker Hub, the Debian/Alpine mirrors or PyPI (proxy, VPN or firewall) |
+| containers are killed or keep restarting | give Docker at least 4 GB of memory |
+| many `friends`, `duels` and `OPTIONS` requests in the browser | the Friends tab reloads its lists every 15 s while it is visible; `OPTIONS` are CORS preflights, cached for 10 minutes unless DevTools disables the cache |
 
-Beyond the course tests there are audit scripts (`tools/pentest/`, see its README): black-box attacks,
-fuzzers that send thousands of malformed requests, and concurrency checks. The results and what
-they found are in [docs/audit-report.md](docs/audit-report.md); speed and complexity are in
-[docs/performance.md](docs/performance.md).
+## API overview
 
-Manual persistence check (US-03/US-25): play an encounter, run `docker compose restart`,
-log in again - level, XP, collection and history are unchanged.
+All routes start with `https://localhost:8443/api/v1` and need a bearer token unless marked public.
+Paths are plural nouns without a trailing slash (`/teams/` redirects to `/teams`). A change of state is
+a `PATCH` on the resource, never a verb in the path. Every error is `application/problem+json`
+(RFC 7807: `type`, `title`, `status`, `detail`), plus `error` and `message` with the same texts for the page.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/auth/register` | Create an account, returns a token (public) |
+| POST | `/auth/login` | Log in, returns a token (public; OAuth2 password form or JSON) |
+| GET | `/auth/me` | Who the token belongs to |
+| POST | `/auth/refresh` | Exchange a valid token for a new one; the old one is revoked |
+| POST | `/auth/logout` | Revoke the token |
+| GET, PATCH | `/players/me` | Profile and progress / change display name, avatar, faction |
+| GET | `/players/me/monsters` | Your collection |
+| PATCH | `/players/me/monsters/{id}` | Give a monster a nickname |
+| GET, POST | `/players/me/friends` | Friends and requests / send a request by username |
+| PATCH, DELETE | `/players/me/friends/{id}` | Accept a request / remove, decline or cancel |
+| GET | `/monsters`, `/monsters/{id}` | Catalogue and details (public) |
+| GET | `/monsters/{id}/image` | Monster picture (public) |
+| GET, POST | `/teams` | Your teams / create one |
+| GET, PUT, DELETE | `/teams/{id}` | Read, change, delete a team |
+| GET | `/teams/{id}/validation` | Check a team against the rules |
+| GET, POST | `/encounters` | Your encounters / fight one at once |
+| GET | `/encounters/{id}` | One encounter |
+| POST | `/encounters/battles` | Open a turn-by-turn battle |
+| GET | `/encounters/battles/current`, `/encounters/battles/{id}` | The open battle / one battle |
+| POST | `/encounters/battles/{id}/actions` | `attack`, `capture` or `flee` |
+| GET, POST | `/encounters/duels` | Duels sent and received / challenge a friend |
+| GET, PATCH | `/encounters/duels/{id}` | One duel / accept (with a team) or decline |
+| GET | `/history`, `/history/{id}` | Past encounters |
+
+`GET https://localhost:8443/health` (public, outside `/api/v1`) returns the status and the API version.
+The OpenAPI files are in [docs/openapi/](docs/openapi): `gateway.yaml` for the public API and one file
+per internal service.
 
 ## Architecture
 
 ```
                         browser (frontend/, http://localhost:8000)
                                         |
-                                        | HTTPS (self-signed CA)
+                                        | HTTPS
                                         v
                                    +---------+
-                                   | gateway |  :8443  JWT validation, CORS, routing
-                                   +----+----+  (only published port)
+                                   | gateway |  :8443, the only published port
+                                   +----+----+
               +-----------------+-------+--------+------------------+
               v                 v                v                  v
          +---------+      +---------+       +---------+       +----------+
          |  auth   |      | players |       | monsters|  ...  | history  |
-         |  :5001  |      |  :5002  |       |  :5003  |       |  :5006   |
          +----+----+      +----+----+       +----+----+       +----+-----+
               |                |                 |                 |
               +----------------+--------+--------+-----------------+
                                         v
                                  +---------------+
-                                 |  db-manager   |  :5010  allowlisted CRUD + transactions
+                                 |  db-manager   |  (two replicas)
                                  +-------+-------+
                                          v
-                                   +----------+
-                                   | postgres |  :5432 (internal only)
-                                   +----------+
+                       one PostgreSQL server per data owner
 ```
 
-* `gateway` – single HTTPS entry point; validates the JWT and forwards requests. No business logic.
-* `auth` – registration, login, token renewal, logout/revocation, EdDSA JWT issuing (the only holder of the signing key), password hashing.
-* `players` – profile, level/XP, personal collection, starter monsters (US-07: the player may pick the first one), monster nicknames and their experience (US-13), friends (US-26).
-* `monsters` – public catalogue and generated SVG artwork.
-* `teams` – team creation/modification and the team rules.
-* `encounters` – encounter templates, the one-request fight, interactive battles (attack, capture, flee: US-21/22) and friendly duels (US-27); it writes only its own data (the db-manager applies the reward and the XP to the player, with a two-phase commit across the two servers).
-* `history` – read-only view of past encounters.
-* `db-manager` – the only component that talks SQL; validates table/column names and
-  offers a transactional batch endpoint and the transaction that saves an encounter's result. Domain services never touch PostgreSQL directly.
-* `db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters` – one PostgreSQL server per data owner (same image,
-  `DB_OWNER` picks `db/schema/<owner>.sql`); each has its own volume, certificate and passwords.
-* `init` – one-shot job that provisions secrets and TLS certificates per service.
-
-Service-to-service calls carry a short-lived Ed25519 service token (no shared secret) and use HTTPS, verifying the
-project CA. More design notes: [docs/architecture.md](docs/architecture.md).
-
-## API overview
-
-All routes are behind `https://localhost:8443/api/v1`. Bearer token required unless marked public.
-
-Conventions (Lab 3): paths are plural nouns in lower case with no trailing slash (`/teams/` answers
-`301` to `/teams`, or `308` for a request with a body); a change of state is a verb on the resource, never an
-action in the path (`PATCH /encounters/duels/{id}`, `GET /teams/{id}/validation`); every error is
-a problem-details body close to RFC 7807 served as `application/problem+json`
-(`{"type": "about:blank", "title", "status", "detail"}`, plus `error` and `message`, the same two texts for the web page).
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/auth/register` | Create account, returns JWT (public) |
-| POST | `/auth/login` | Log in, returns JWT (public; OAuth2 password grant form or JSON) |
-| GET | `/auth/me` | Who the token belongs to |
-| POST | `/auth/refresh` | Swap a valid token for a new one (the old one is revoked) |
-| POST | `/auth/logout` | Revoke the token |
-| GET | `/players/me` | Profile and progress |
-| PATCH | `/players/me` | Update display name, avatar and faction (US-04, US-08) |
-| GET | `/players/me/monsters` | Personal collection |
-| PATCH | `/players/me/monsters/{id}` | Give a monster a nickname (US-13) |
-| GET, POST | `/players/me/friends` | Friends and requests / ask a player by username (US-26) |
-| PATCH, DELETE | `/players/me/friends/{id}` | Accept a request (`{"status":"accepted"}`) / remove, decline or cancel (US-26) |
-| GET | `/monsters`, `/monsters/{id}` | Catalogue and details (public) |
-| GET | `/monsters/{id}/image` | Monster artwork (public) |
-| GET, POST | `/teams` | List / create teams |
-| GET, PUT, DELETE | `/teams/{id}` | Read / modify / delete a team |
-| GET | `/teams/{id}/validation` | Validate a stored team |
-| GET, POST | `/encounters` | Encounter list / start and resolve |
-| GET | `/encounters/{id}` | Encounter details |
-| POST | `/encounters/battles` | Open an interactive battle (US-21/22) |
-| GET | `/encounters/battles/current`, `/encounters/battles/{id}` | Resume / read a battle |
-| POST | `/encounters/battles/{id}/actions` | `attack`, `capture` or `flee` |
-| GET, POST | `/encounters/duels` | Duels sent and received / challenge a friend (US-27) |
-| GET | `/encounters/duels/{id}` | One duel |
-| PATCH | `/encounters/duels/{id}` | Answer a challenge: `{"status":"accepted","team_id":N}` fights it, `{"status":"declined"}` declines or cancels it |
-| GET | `/history`, `/history/{id}` | Encounter history |
-
-Outside `/api/v1`, `GET https://localhost:8443/health` (public) answers `{"status":"ok","version":...}`.
-
-Full specifications: [docs/openapi/](docs/openapi) (`gateway.yaml` for the public API,
-one file per internal microservice).
-
-## Where to read what
-
-| Question | Document |
+| Component | Role |
 | --- | --- |
-| (Italiano) What does the project ask, how was each delivery met, which problems were solved? | [docs/descrizione-sistema-it.md](docs/descrizione-sistema-it.md), PDF: [docs/Monster_Tamers_Descrizione_Completa.pdf](docs/Monster_Tamers_Descrizione_Completa.pdf) |
-| What is the whole system, and how is each specification implemented? | [docs/system-description.md](docs/system-description.md) |
-| What does each module and function do? | [docs/module-reference.md](docs/module-reference.md) (generated from the docstrings) |
-| How is it built, who owns which data? | [docs/architecture.md](docs/architecture.md) |
-| What are the game rules? | [docs/game-rules.md](docs/game-rules.md) |
-| Does it meet every requirement of the course? | [docs/requirements-compliance.md](docs/requirements-compliance.md) |
-| What are the endpoints, with examples and errors? | [docs/openapi/gateway.yaml](docs/openapi/gateway.yaml) |
-| How is it protected, and what could still go wrong? | [docs/security.md](docs/security.md), [THREAT_MODEL.md](THREAT_MODEL.md) |
-| What did the audits find and fix? | [docs/audit-report.md](docs/audit-report.md) |
-| Is it fast? | [docs/performance.md](docs/performance.md) |
-| Where was AI used and how was it checked? | [docs/ai-usage.md](docs/ai-usage.md) |
-| Which user stories are done, and how are they tested? | [docs/backlog.md](docs/backlog.md) |
-| The final report (course template) | [docs/Monster_Tamers_Final_Report.pdf](docs/Monster_Tamers_Final_Report.pdf) (source `docs/report/report.html`) |
-| How was the db-manager audited? | [docs/db-manager-audit.md](docs/db-manager-audit.md) |
-| What do the attack scripts do and how are they run? | [tools/pentest/README.md](tools/pentest/README.md) |
-| Which rules must a person or an AI agent follow when changing the code? | [AGENTS.md](AGENTS.md) |
+| `gateway` | Checks the token, the rate limits and the route, then forwards the request. No game logic. |
+| `auth` | Registration, login, token renewal and revocation. The only holder of the signing key. |
+| `players` | Profile, level and XP, collection, starter monsters, nicknames, friends. |
+| `monsters` | Public catalogue and monster pictures. |
+| `teams` | Teams and the team rules. |
+| `encounters` | Encounter templates, quick fights, turn-by-turn battles and duels. |
+| `history` | Read-only list of past encounters. |
+| `db-manager` | The only component that runs SQL: checks table and column names, uses parameterised queries, and saves an encounter's result in one transaction across two databases. |
+| `db-auth` ... `db-encounters` | One PostgreSQL server per data owner, each with its own volume, certificate and passwords. |
+| `redis` | Rate-limit counters and the ids of service tokens already used (to refuse replays), shared by every process. |
+| `init` | Runs once and generates the secrets and certificates for each service. |
+
+Calls between services use HTTPS with the project CA and carry a short-lived token signed with the
+caller's own Ed25519 key. Design details are in [docs/architecture.md](docs/architecture.md).
+
+## Documentation
+
+| Question | Where |
+| --- | --- |
+| The final report (course template) | [docs/Monster_Tamers_Final_Report.pdf](docs/Monster_Tamers_Final_Report.pdf), source `docs/report/report.html` |
+| Description of the whole system, in Italian | [docs/descrizione-sistema-it.md](docs/descrizione-sistema-it.md) |
+| How each requirement is implemented | [docs/system-description.md](docs/system-description.md) |
+| Does it meet every course requirement? | [docs/requirements-compliance.md](docs/requirements-compliance.md) |
+| Which data each service owns, and why | [docs/architecture.md](docs/architecture.md) |
+| Game rules | [docs/game-rules.md](docs/game-rules.md) |
+| User stories, acceptance criteria and their tests | [docs/backlog.md](docs/backlog.md) |
+| Endpoints with examples and errors | [docs/openapi/gateway.yaml](docs/openapi/gateway.yaml) |
+| What each module and function does (generated) | [docs/module-reference.md](docs/module-reference.md) |
+| Security measures and threat model | [docs/security.md](docs/security.md), [THREAT_MODEL.md](THREAT_MODEL.md) |
+| Audit results and the db-manager review | [docs/audit-report.md](docs/audit-report.md), [docs/db-manager-audit.md](docs/db-manager-audit.md) |
+| Performance | [docs/performance.md](docs/performance.md) |
+| How AI was used and checked | [docs/ai-usage.md](docs/ai-usage.md) |
+| Rules for changing the code | [AGENTS.md](AGENTS.md) |
 
 ## Repository layout
 
 ```
-common/            shared Flask factory, JWT helpers, secret loading, db-manager client
-services/          one folder per microservice (app.py + its modules); the db-manager's package
-                    dbmanager/ is split into routes/, operations/, storage/ and crypto/
-init/              first-start job: secrets and TLS certificates, one directory per service
-services/<name>/Dockerfile  one image per microservice (multi-stage, own requirements.txt, generated by
-                    tools/build_service_images.py); docker/gunicorn.conf.py is the shared server config
-db/                one schema file per data owner (`db/schema/`), generated grants (`db/access/`), one postgres image
-frontend/          static client with its own Dockerfile (runs outside the backend network)
-docs/              OpenAPI, Postman collections, backlog, security and design notes, report material,
-                    copies of the CI workflow (docs/github-actions/) and of the Locust file (docs/locust/)
-docs/requirements/ the course PDF and backlog spreadsheet this project implements
-tests/unit/        unit tests, one folder per component (gateway, auth, players, ..., db_manager,
-                    common, init) and project/ for the checks on the deliverables and the code
-tests/frontend/    the frontend's Node tests (fake DOM)
-tests/integration/ tests against the running stack; tests/performance/ complexity tests
-tests/api/         generator of the Postman collections; tests/locust/ load tests
-tools/             generators (OpenAPI, images, database grants, backlog) and tools/pentest/ audit scripts
+common/             shared library: Flask app factory, errors, JWT, secrets, db-manager client
+services/<name>/    one folder per service, with its generated Dockerfile and requirements.txt
+init/               the first-start job that generates secrets and certificates
+db/                 database schemas (db/schema/), generated grants (db/access/), the PostgreSQL image
+docker/             the shared gunicorn configuration
+frontend/           the web page and its own Dockerfile and Compose file
+scripts/            trust-gateway-certificate.ps1
+docs/               OpenAPI, Postman collections, report, design and security notes, a copy of the CI
+                    workflow (docs/github-actions/) and of the Locust file (docs/locust/)
+docs/requirements/  the course text and backlog this project implements
+tests/unit/         unit tests, one folder per component; project/ checks the deliverables
+tests/integration/  tests against the running stack
+tests/frontend/     Node tests of the page
+tests/api/          generator of the Postman collections and the Bruno runner
+tests/locust/       load test; tests/performance/ complexity tests
+tools/              generators (OpenAPI, Dockerfiles, grants, backlog) and tools/pentest/
 ```
 
 ## Security
 
-* All containers run unprivileged (services uid 10001, postgres uid 70, frontend uid 101),
-  with no capabilities, `no-new-privileges` and a read-only filesystem.
-* HTTP hops use HTTPS; PostgreSQL uses native TLS with hostname and CA verification.
-  Certificates come from a project-local CA generated at first start.
-* No secret exists in the repository or in an image; each container receives only its
-  own secrets and keys (see [docs/security.md](docs/security.md)). Services refuse to
-  start with a missing or placeholder secret.
-* Passwords are scrypt hashes, additionally encrypted at rest (AES-256-GCM) by the
-  db-manager; no credential is returned by a public API.
-* User JWTs are EdDSA-signed (private key only in `auth`), live 30 minutes, can be revoked
-  with `POST /auth/logout` and are re-validated by each service; every resource lookup is
-  scoped to the token subject.
-* Service identity is asymmetric: a service holds its own private key and only the public
-  keys of the services allowed to call it; the db-manager grants each caller only the
-  tables and operations of its role; internal endpoints also require the owner's user token.
-* The gateway forwards only an explicit route table (no path tricks, no internal
-  endpoints), rate-limits login/registration/encounters and speaks TLS 1.3 only.
-* Inputs are validated and length-limited per endpoint; `db-manager` rejects unknown
-  tables/columns and only uses parameterised statements.
-* CI runs ruff, bandit, pip-audit (all dependencies pinned) and Trivy on every image,
-  then builds the stack and runs the component, integration, acceptance, concurrency
-  and performance tests.
+- Containers run as unprivileged users with no capabilities, `no-new-privileges` and a read-only
+  filesystem.
+- All traffic between containers is encrypted: HTTPS between services, TLS with hostname checks to
+  PostgreSQL and Redis. The certificates come from the CA created by `init`.
+- No secret is in the repository or in an image. Each container gets only its own keys, and a service
+  refuses to start if one is missing.
+- Passwords are stored as scrypt hashes, encrypted again with AES-256-GCM by the db-manager.
+- Player tokens are EdDSA JWTs, valid 30 minutes, revocable, and checked again by each service. Every
+  query is limited to the token's player.
+- Each service can call only the services and tables it needs; the permissions are in
+  `services/db_manager/dbmanager/access_policy.py`.
+- The gateway forwards only the routes in its table, applies rate limits and accepts only TLS 1.3.
+- CI runs Ruff, Bandit, pip-audit and Trivy on every image, then starts the stack and runs every
+  test suite.
 
-## Project backlog status
+More in [docs/security.md](docs/security.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 
-All mandatory (red and yellow) user stories are implemented with Given/When/Then
-acceptance criteria, dependencies and the tests that prove them: see
-[docs/backlog.md](docs/backlog.md) (spreadsheet copy:
-`docs/Monster_Tamers_Backlog_completed.xlsx`). Optional US-04 and US-08 are implemented
-(display name, avatar, faction with an effect on reward drops); US-07, US-13, US-21, US-22, US-26 and US-27 are implemented too, so every story of the backlog is done.
+## Backlog
+
+Every user story of the backlog is implemented, the optional ones included (US-04, US-07, US-08,
+US-13, US-21, US-22, US-26, US-27). Each has Given/When/Then acceptance criteria and the tests that
+check it: see [docs/backlog.md](docs/backlog.md) and `docs/Monster_Tamers_Backlog_completed.xlsx`.
