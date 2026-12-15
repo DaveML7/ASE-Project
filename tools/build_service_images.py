@@ -70,12 +70,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \\
     PORT={port}
 # Pick up every Debian security fix published after the base image was built (not one package at
 # a time: a scan found libzstd1 after zlib1g). Upgrades only what is installed, adds nothing.
-# Then remove the system packages a service never runs or loads and that carry high findings with
-# no fix published yet: see UNUSED_SYSTEM_PACKAGES in tools/build_service_images.py.
+# Then remove what a service never runs: the base image's own pip (the service's environment has
+# none; scanners report pip's advisories) and the system packages with high findings and no fix
+# published yet (see UNUSED_SYSTEM_PACKAGES in tools/build_service_images.py).
 RUN apt-get update \\
     && apt-get upgrade -y --no-install-recommends \\
     && rm -rf /var/lib/apt/lists/* \\
     && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser \\
+    && /usr/local/bin/python -m pip uninstall -y --no-cache-dir pip \\
     && dpkg --purge --force-remove-essential --force-remove-protected --force-depends {unused_packages}
 COPY --from=builder /opt/venv /opt/venv
 COPY docker/gunicorn.conf.py /etc/gunicorn.conf.py

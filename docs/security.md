@@ -113,7 +113,10 @@ encounters) and by the unit tests of the encounters service.
   `init/Dockerfile`, kept equal by `test_every_debian_image_removes_the_unused_packages_with_unfixed_findings`).
   Result with Trivy, unfixed included: 0 HIGH and 0 CRITICAL without a fix on every image; Docker Scout on
   the final gateway image: 0 critical, 0 high, 6 medium, 20 low (the `python:3.12-slim` base: 6 high); inside a
-  container only `bash` no longer works (`sh`, `ls`, `id` do). To check an image yourself:
+  container only `bash` no longer works (`sh`, `ls`, `id` do). The base image's own `pip` (never used: the services'
+  environments have none) is uninstalled too, which removes its medium findings. The medium and low findings
+  left are in the core libraries every image needs (glibc, OpenSSL, libstdc++, PAM) and mostly have no fix yet;
+  the requirement concerns critical and high only. To check an image yourself:
   `docker scout cves local://monster-tamers-gateway:latest --only-severity critical,high`, or
   `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 image --severity HIGH,CRITICAL monster-tamers-gateway`.
 * The PostgreSQL image is pinned to a patched release and the unused privilege-dropping
