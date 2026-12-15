@@ -4,6 +4,10 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
+// The real gateway names its API version on every answer: the fake one does the same.
+const SERVER_VERSION = /const API_VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(__dirname, "../../frontend/api.js"), "utf8"))[1];
+const header = (values) => (name) => (name === "X-API-Version" ? SERVER_VERSION : values[name] ?? null);
+
 // The page loads these scripts in this order; the tests evaluate them as one program.
 const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "monster_names.js", "profile_edit.js", "social.js", "session.js", "app.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
@@ -42,7 +46,7 @@ function browser(routes, token = "token") {
     if (answer instanceof Error) throw answer; // the server cannot be reached
     // `{ status, ...body }`: an error answer with that HTTP status
     const code = answer?.status && typeof answer.status === "number" ? answer.status : 200;
-    return { ok: code < 400, status: code, headers: { get: () => null }, text: async () => JSON.stringify(answer) };
+    return { ok: code < 400, status: code, headers: { get: header({}) }, text: async () => JSON.stringify(answer) };
   };
   const context = vm.createContext({
     fetch,

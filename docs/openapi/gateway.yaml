@@ -7,6 +7,10 @@ info:
     component reachable from outside the Docker network; every request is checked here and
     forwarded to the microservice that owns the data.
 
+    Every answer carries `X-API-Version` (readable by the web page through CORS), the version of
+    this API (`2026.12.15`). The web page compares it with its own and warns when the server was
+    built from an older or newer checkout.
+
     ## The game in one paragraph
     A player registers, receives three starter monsters, builds a **team** of one to three of the
     monsters they own, starts an **encounter** against a wild monster and learns the **result**.

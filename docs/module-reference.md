@@ -334,7 +334,7 @@ How the gateway answers: the upstream answer rebuilt for the browser, the 429 an
 | --- | --- | --- |
 | function | `too_many(wait)` | A 429 answer with `Retry-After`. |
 | function | `rebuild_answer(upstream, service, path)` | Rebuild the upstream answer, keeping only the headers the browser needs. |
-| function | `add_cors_headers(response)` | The frontend runs outside Docker, so it needs CORS on the gateway. |
+| function | `add_cors_headers(response)` | The frontend runs outside Docker, so it needs CORS on the gateway. Every answer also names the API version, so the page can tell when it talks to an older or newer server. |
 
 #### `services/gateway/route_table.py`
 
@@ -917,6 +917,7 @@ Talking to the API gateway: the one place that knows the base URL, the token and
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `checkServerVersion(server)` | (no description) |
 | function | `notify(message, kind = "error")` | The notice under the top bar: what just happened, as a success, a piece of information or an error. Errors are announced at once by screen readers, the rest when the reader is idle. |
 | function | `status(message, error = true)` | Shorthand kept for the actions: an error by default, a success with `error = false`. |
 | function | `api(path, { method = "GET", body, withHeaders = false } = {})` | One call to the gateway: JSON in and out, the token added, errors turned into an ApiError. |
@@ -1048,6 +1049,7 @@ The friends screen: friend requests (US-26) and duels between friends (US-27).
 | function | `loadSocial()` | Fetch the friends and the duels, and draw both (only when something changed, so a click is never lost to a redraw). |
 | function | `resetSocial()` | Forget everything of the previous player: the lists, the typed username, the half-made removal. |
 | function | `watchSocial()` | (no description) |
+| function | `refreshSocialOnReturn()` | Back on the page (another window or browser tab was in front): read the lists at once. |
 | function | `drawDuelTeams()` | The team choice of the duels, kept while the list is redrawn. |
 | function | `socialRow(title, detail, ...buttons)` | One line of a list: a main text, what it means and the buttons. |
 | function | `drawFriends()` | Friend requests received, friends and requests sent. |

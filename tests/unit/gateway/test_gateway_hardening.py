@@ -487,3 +487,16 @@ def test_the_state_changes_are_resources_with_a_verb_not_actions_in_the_path(
 def test_the_old_action_paths_are_gone(gateway, auth_header, old):
     assert gateway.app.test_client().post(f"/api/v1/{old}", headers=auth_header).status_code == 404
     assert gateway.session.calls == []
+
+
+def test_every_answer_names_the_api_version_and_the_page_may_read_it(gateway):
+    """The page compares `X-API-Version` with its own to spot images older than the files."""
+    from ase_common.config import API_VERSION
+
+    for response in (
+        gateway.app.test_client().get("/health"),
+        gateway.app.test_client().get("/api/v1/teams"),  # a 401 names it too
+    ):
+        assert response.headers["X-API-Version"] == API_VERSION
+        assert "X-API-Version" in response.headers["Access-Control-Expose-Headers"]
+    assert gateway.app.test_client().get("/health").get_json()["version"] == API_VERSION

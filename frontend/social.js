@@ -51,9 +51,11 @@ function resetSocial() {
   socialTimer = null;
 }
 
-// While the Friends tab is open the lists are read again every few seconds, so a request or a challenge
-// sent by somebody else, or an answer to one of ours, shows up without leaving the tab.
-const SOCIAL_REFRESH_MS = 5000;
+// While the Friends tab is open and the page is on screen, the lists are read again every 15 seconds
+// (and at once when the player comes back to the page), so a request or a challenge sent by somebody
+// else, or an answer to one of ours, shows up without leaving the tab. Nothing is asked while the
+// page is hidden or another tab of the game is open.
+const SOCIAL_REFRESH_MS = 15000;
 let socialTimer = null;
 function watchSocial() {
   if (socialTimer) return;
@@ -62,12 +64,20 @@ function watchSocial() {
     if (!state.token || !open) {
       clearInterval(socialTimer);
       socialTimer = null;
-    } else if (!busy.has("social")) {
+    } else if (!busy.has("social") && !document.hidden) {
       loadSocial().catch(() => {}); // a failed refresh is silent: the next one tries again
     }
   }, SOCIAL_REFRESH_MS);
   socialTimer.unref?.();
 }
+
+// Back on the page (another window or browser tab was in front): read the lists at once.
+function refreshSocialOnReturn() {
+  const open = $("tab-friends").getAttribute?.("aria-pressed") === "true";
+  if (state.token && open && !document.hidden && !busy.has("social")) loadSocial().catch(() => {});
+}
+document.addEventListener?.("visibilitychange", refreshSocialOnReturn);
+globalThis.addEventListener?.("focus", refreshSocialOnReturn);
 
 // The team choice of the duels, kept while the list is redrawn.
 function drawDuelTeams() {
