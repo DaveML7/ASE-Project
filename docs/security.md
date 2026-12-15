@@ -111,7 +111,8 @@ encounters) and by the unit tests of the encounters service.
   2026) are never used by the containers, which run Python only, so every Debian image purges them in its
   last build step (`UNUSED_SYSTEM_PACKAGES` in `tools/build_service_images.py`, the same list in
   `init/Dockerfile`, kept equal by `test_every_debian_image_removes_the_unused_packages_with_unfixed_findings`).
-  Result with Trivy, unfixed included: 0 HIGH and 0 CRITICAL without a fix on every image; inside a
+  Result with Trivy, unfixed included: 0 HIGH and 0 CRITICAL without a fix on every image; Docker Scout on
+  the final gateway image: 0 critical, 0 high, 6 medium, 20 low (the `python:3.12-slim` base: 6 high); inside a
   container only `bash` no longer works (`sh`, `ls`, `id` do). To check an image yourself:
   `docker scout cves local://monster-tamers-gateway:latest --only-severity critical,high`, or
   `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 image --severity HIGH,CRITICAL monster-tamers-gateway`.
