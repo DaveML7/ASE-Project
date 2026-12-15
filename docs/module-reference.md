@@ -936,6 +936,7 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `setAuthMode(mode)` | Switch the sign-in form between logging in and creating an account. |
 | function | `credentialProblems(username, password, register)` | The problems of the typed credentials, per field (empty when they can be sent). |
 | function | `login(register = authMode === "register")` | Register or sign in, keep the token for this tab and show the player's data. |
+| function | `createStarterTeam()` | A new account gets a team of its starter monsters, so it can play at once. The server checks the team like any other; if this fails the player builds one in the Teams tab, so the error is not shown. |
 | function | `resetPlayerView()` | Forget everything of the player who was signed in: what the screens show, what was fetched and the screen that was open. Used when the player leaves (logout, expired login) and before another one signs in, so nobody ever sees the previous player's data, not even for a moment. |
 | function | `logout()` | Revoke the token on the server and clear everything the page shows. |
 | function | `onSessionEnded()` | A request answered 401 with a token: the login is over. Leave the game screens at once, so nobody keeps playing on a page that can no longer save anything. |
