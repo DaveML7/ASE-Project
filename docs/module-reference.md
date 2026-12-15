@@ -13,10 +13,11 @@ Shared library of the Monster Tamers microservices.
 
 #### `common/ase_common/api_responses.py`
 
-One shape for every error response: {"error": &lt;reason phrase>, "message": ...}.
+One shape for every error response, close to RFC 7807 (problem details).
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `problem(status, title, message, **extra)` | The body of an error answer: the RFC 7807 members plus `error` and `message`. |
 | function | `error(status, message, **extra)` | Return a (body, status) pair ready to be returned from a Flask view. |
 | function | `created(payload, location)` | A 201 answer with the `Location` of the new resource (the gateway adds the API prefix). |
 
@@ -105,7 +106,7 @@ Error handlers: every failure leaves a service as the same JSON shape.
 | Kind | Name | What it does |
 | --- | --- | --- |
 | function | `_drain_request_body(limit)` | Read and discard what is left of the request body (up to `limit` bytes). |
-| function | `register_error_handlers(app)` | Make every failure leave the app as `{"error", "message"}` JSON with the right status. |
+| function | `register_error_handlers(app)` | Make every failure leave the app as a problem-details JSON with the right status. |
 
 #### `common/ase_common/http_cache.py`
 
@@ -933,6 +934,7 @@ Minimal Monster Tamers client. No game logic here: every rule lives in the backe
 | function | `setAuthMode(mode)` | Switch the sign-in form between logging in and creating an account. |
 | function | `credentialProblems(username, password, register)` | The problems of the typed credentials, per field (empty when they can be sent). |
 | function | `login(register = authMode === "register")` | Register or sign in, keep the token for this tab and show the player's data. |
+| function | `resetPlayerView()` | Forget everything of the player who was signed in: what the screens show, what was fetched and the screen that was open. Used when the player leaves (logout, expired login) and before another one signs in, so nobody ever sees the previous player's data, not even for a moment. |
 | function | `logout()` | Revoke the token on the server and clear everything the page shows. |
 | function | `onSessionEnded()` | A request answered 401 with a token: the login is over. Leave the game screens at once, so nobody keeps playing on a page that can no longer save anything. |
 | function | `renderCatalogue()` | Draw the catalogue, only the monsters of the chosen element (a view filter, nothing is asked to the server). |
@@ -1000,9 +1002,12 @@ The profile screen (US-04, US-08): display name, avatar and faction of the playe
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `drawAvatarPicker()` | The avatar picker: the player's initial, or the portrait of any monster of the catalogue. |
+| function | `chooseAvatar(value)` | Pick an avatar in the form (it is saved with the rest of the form). |
+| function | `resetProfileForm()` | Empty the form (nobody is signed in, or another player is about to be). |
 | function | `drawProfileForm()` | Fill the form with what the server knows about the player. |
-| function | `profileProblem(name, avatar)` | What is wrong with the form, as a sentence for the player (empty when it is fine). |
-| function | `saveProfile()` | Send the form: an empty name or faction clears it, an empty avatar is left as it is. |
+| function | `profileProblem(name)` | What is wrong with the form, as a sentence for the player (empty when it is fine). |
+| function | `saveProfile()` | Send the form: an empty name or faction clears it. |
 
 #### `frontend/select.js`
 
@@ -1040,10 +1045,13 @@ The friends screen: friend requests (US-26) and duels between friends (US-27).
 | --- | --- | --- |
 | function | `actionButton(label, action, primary = false)` | A button that runs `action` when clicked. |
 | function | `duelTeamId()` | The team chosen for a duel (the same team list as Play, kept in step by drawTeams). |
-| function | `loadSocial()` | Fetch the friends and the duels, and draw both. |
+| function | `loadSocial()` | Fetch the friends and the duels, and draw both (only when something changed, so a click is never lost to a redraw). |
+| function | `resetSocial()` | Forget everything of the previous player: the lists, the typed username, the half-made removal. |
+| function | `watchSocial()` | (no description) |
 | function | `drawDuelTeams()` | The team choice of the duels, kept while the list is redrawn. |
 | function | `socialRow(title, detail, ...buttons)` | One line of a list: a main text, what it means and the buttons. |
 | function | `drawFriends()` | Friend requests received, friends and requests sent. |
+| function | `friendProblem(username)` | What stops a request before it is sent (empty when it can go): the server checks the same things, but saying so here costs no request and names the cause. |
 | function | `addFriend()` | Ask a player, by username, to be a friend. |
 | function | `answerFriend(entry)` | Accept a request somebody sent. |
 | function | `removeFriend(entry, message)` | Decline a request, cancel one, or remove a friend. |
@@ -1063,9 +1071,12 @@ Turning data into DOM nodes. Text only: nothing from the server is ever parsed a
 | function | `showTab(tab)` | Show one screen of the game; the page CSS hides the sections of the others. |
 | function | `showSections(signedIn)` | Show or hide the sections that need a signed-in player. |
 | function | `setStatMaxima(monsters)` | Remember the catalogue's largest value of each characteristic. |
-| function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. |
+| function | `attackAtLevel(monster)` | The attack of a monster at its current level: what a level up changes. |
+| function | `statBars(monster)` | One labelled bar per characteristic: easier to compare than a sentence. The attack of a monster of the collection is shown at its level (the catalogue value is the one of level 1). |
 | function | `renderMonster(monster)` | A monster plate: portrait on an element-tinted ground, name, element, rarity and stat bars. A monster of the player's collection also shows its experience (it levels up by fighting). |
 | function | `monsterXp(monster)` | The experience of a monster of the collection: a bar to its next level, filled by the fights it takes part in (the server says where the level starts and ends). |
+| function | `avatarOf(monsterId)` | (no description) |
+| function | `avatarMonsterId(avatar)` | (no description) |
 | function | `renderProfile(profile)` | The trainer chip of the top bar: initial, name, level and the progress to the next level. |
 | function | `renderTeam(team, collection, actions)` | A team with the names of its members (the collection is already on the page) and, when `actions` is given, its Edit and Delete buttons. Delete asks once more on the same button. |
 | function | `renderTeamPicker(collection, chosen, max, onToggle)` | The members of a team being built: one checkbox per monster of the collection, at most `max`. |

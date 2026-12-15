@@ -39,16 +39,29 @@ function setStatMaxima(monsters) {
   }
 }
 
-// One labelled bar per characteristic: easier to compare than a sentence.
+// Every level above the first raises a monster's attack by this share (the server's LEVEL_BONUS, so that
+// the number shown here is the one the fights use).
+const LEVEL_BONUS = 0.1;
+
+// The attack of a monster at its current level: what a level up changes.
+function attackAtLevel(monster) {
+  return Math.round(monster.attack * (1 + LEVEL_BONUS * (Math.max(monster.level ?? 1, 1) - 1)));
+}
+
+// One labelled bar per characteristic: easier to compare than a sentence. The attack of a monster of the
+// collection is shown at its level (the catalogue value is the one of level 1).
 function statBars(monster) {
   const stats = el("div", "stats");
   for (const [label, key] of [["HP", "hp"], ["ATK", "attack"], ["DEF", "defence"]]) {
     const row = el("div", "stat");
     const track = el("span", "bar");
     const fill = el("span");
-    fill.style.width = `${Math.min(100, Math.round(((monster[key] || 0) / statMaxima[key]) * 100))}%`;
+    const shown = key === "attack" ? attackAtLevel(monster) : monster[key];
+    fill.style.width = `${Math.min(100, Math.round(((shown || 0) / statMaxima[key]) * 100))}%`;
     track.append(fill);
-    row.append(el("abbr", "", label), track, el("b", "", String(monster[key])));
+    const value = el("b", "", String(shown));
+    if (key === "attack" && shown !== monster.attack) value.title = `${monster.attack} at level 1, +${Math.round(LEVEL_BONUS * 100)}% for every level`;
+    row.append(el("abbr", "", label), track, value);
     stats.append(row);
   }
   return stats;
@@ -98,10 +111,23 @@ function monsterXp(monster) {
   return foot;
 }
 
+// The avatar of a player is "default" (the initial) or "monster-<id>" (the portrait of a catalogue monster).
+const AVATAR_DEFAULT = "default";
+const avatarOf = (monsterId) => `monster-${monsterId}`;
+const avatarMonsterId = (avatar) => /^monster-([0-9]{1,6})$/.exec(avatar || "")?.[1] ?? null;
+
 // The trainer chip of the top bar: initial, name, level and the progress to the next level.
 function renderProfile(profile) {
   const shown = profile.display_name || profile.username || "?";
-  const avatar = el("span", "avatar", shown.charAt(0).toUpperCase());
+  const portrait = avatarMonsterId(profile.avatar);
+  const avatar = el("span", "avatar", portrait ? "" : shown.charAt(0).toUpperCase());
+  if (portrait) {
+    const img = el("img");
+    img.src = imageUrl(`/monsters/${portrait}/image`);
+    img.alt = "";
+    img.width = img.height = 35;
+    avatar.append(img);
+  }
   const name = el("span", "name", shown);
   if (profile.display_name) name.title = `Username: ${profile.username}`;
   const level = el("span", "level", `Lv ${profile.level}`);
@@ -181,7 +207,7 @@ function renderTeamPicker(collection, chosen, max, onToggle) {
     const text = el("span", "pick-text");
     text.append(
       el("span", "pick-name", entry.nickname || entry.name),
-      el("span", "pick-meta", `${entry.element}, level ${entry.level ?? 1}, attack ${entry.attack}`),
+      el("span", "pick-meta", `${entry.element}, level ${entry.level ?? 1}, attack ${attackAtLevel(entry)}`),
     );
     option.append(box, text);
     return option;
@@ -198,7 +224,7 @@ function renderOpponent(template) {
 // Who fought: the team members as they were in the encounter (a snapshot, kept even if the
 // team changed later).
 function teamLine(team) {
-  const members = team.map((m) => `${m.name} (level ${m.level ?? 1}, attack ${m.attack})`).join(", ");
+  const members = team.map((m) => `${m.name} (level ${m.level ?? 1}, attack ${attackAtLevel(m)})`).join(", ");
   return `Your team: ${members || "none"}.`;
 }
 

@@ -199,3 +199,36 @@ def test_an_oversized_body_is_refused_and_drained_from_the_connection():
     )
     assert response.status_code == 413 and response.json["error"] == "Request Entity Too Large"
     assert body.read() == b"", "the whole body was consumed"
+
+
+def test_every_error_is_a_problem_details_body_with_the_legacy_fields():
+    """RFC 7807 members plus `error`/`message`, served as application/problem+json."""
+    from ase_common import error
+
+    body, status = error(404, "team not found")
+    assert status == 404
+    assert body == {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "team not found",
+        "error": "Not Found",
+        "message": "team not found",
+    }
+
+
+def test_an_error_answer_has_the_problem_json_media_type():
+    """A 4xx from a view, an abort and a wrong method all leave as application/problem+json."""
+    from ase_common import create_app, error
+
+    app = create_app("probe", required_keys=())
+
+    @app.get("/boom")
+    def boom():
+        """Answer with a client error."""
+        return error(409, "no")
+
+    client = app.test_client()
+    for response in (client.get("/boom"), client.get("/missing"), client.post("/boom")):
+        assert response.mimetype == "application/problem+json", response.status_code
+        assert response.get_json()["status"] == response.status_code

@@ -35,9 +35,8 @@ def register_database_errors(app) -> None:
             return error(400, "invalid database value")
         if code.startswith("23"):
             constraint = exception.diag.constraint_name
-            return jsonify(
-                error="Conflict", message="database constraint violation", constraint=constraint
-            ), 409
+            body, status = error(409, "database constraint violation", constraint=constraint)
+            return jsonify(body), status
         if code == errorcodes.INSUFFICIENT_PRIVILEGE:
             app.logger.error("the database refused a statement: %s", exception.diag.message_primary)
             return error(403, "the database refused this operation for the calling service")

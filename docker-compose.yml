@@ -40,9 +40,11 @@ x-app: &app
 
 # One PostgreSQL server per service that owns data. The same image runs all five; DB_OWNER picks
 # the schema (db/schema/<owner>.sql) loaded on the first start.
+# Only db-auth builds it: five services building the same tag at once made Docker Desktop fail with
+# "image already exists"; the other four use the finished image (pull_policy: never, it is local).
 x-database: &database
-  build: {context: ./db}
   image: monster-tamers-db
+  pull_policy: never
   restart: unless-stopped
   user: postgres                              # uid 70, not root
   networks: [backend]
@@ -143,6 +145,7 @@ services:
 
   db-auth:
     <<: *database
+    build: {context: ./db}
     environment: {<<: *database_env, DB_OWNER: auth}
     volumes:
       - db_auth_data:/var/lib/postgresql/data

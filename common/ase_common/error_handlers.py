@@ -4,7 +4,7 @@ import requests
 from flask import jsonify, request
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
-from .api_responses import error
+from .api_responses import error, problem
 from .db_errors import DbError
 from .resilience import CircuitOpen
 
@@ -32,18 +32,27 @@ def _drain_request_body(limit: int = DRAIN_LIMIT) -> None:
 
 
 def register_error_handlers(app) -> None:
-    """Make every failure leave the app as `{"error", "message"}` JSON with the right status."""
+    """Make every failure leave the app as a problem-details JSON with the right status."""
+
+    @app.after_request
+    def problem_media_type(response):
+        """Serve the error bodies of this API as `application/problem+json` (RFC 7807)."""
+        if response.status_code >= 400 and response.is_json:
+            body = response.get_json(silent=True)
+            if isinstance(body, dict) and body.get("type") == "about:blank" and "detail" in body:
+                response.mimetype = "application/problem+json"
+        return response
 
     @app.errorhandler(RequestEntityTooLarge)
     def too_large(exc: RequestEntityTooLarge):
         """413 for a body above the size limit, after draining it from the connection."""
         _drain_request_body()
-        return jsonify(error=exc.name, message="the request body is too large"), 413
+        return jsonify(problem(413, exc.name, "the request body is too large")), 413
 
     @app.errorhandler(HTTPException)
     def http_error(exc: HTTPException):
         """Any HTTP error raised by Flask or `abort`: its own status and description."""
-        return jsonify(error=exc.name, message=exc.description), exc.code
+        return jsonify(problem(exc.code, exc.name, exc.description)), exc.code
 
     @app.errorhandler(DbError)
     def db_error(exc: DbError):

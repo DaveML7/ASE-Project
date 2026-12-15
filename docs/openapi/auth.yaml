@@ -65,10 +65,14 @@ paths:
         '409':
           description: The username is already taken.
           content:
-            application/json:
+            application/problem+json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: username already taken
                 error: Conflict
                 message: username already taken
         '429':
@@ -139,10 +143,14 @@ paths:
 
             '
           content:
-            application/json:
+            application/problem+json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: grant_type must be 'password'
                 error: unsupported_grant_type
                 message: grant_type must be 'password'
                 error_description: grant_type must be 'password'
@@ -154,10 +162,14 @@ paths:
             WWW-Authenticate:
               $ref: '#/components/headers/WwwAuthenticate'
           content:
-            application/json:
+            application/problem+json:
               schema:
                 $ref: '#/components/schemas/OAuthError'
               example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                detail: invalid username or password
                 error: invalid_grant
                 message: invalid username or password
                 error_description: invalid username or password
@@ -282,10 +294,14 @@ components:
 
         '
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: member_ids must be a list of integers
             error: Bad Request
             message: member_ids must be a list of integers
     Forbidden:
@@ -304,10 +320,14 @@ components:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: too many requests, slow down
             error: Too Many Requests
             message: too many requests, slow down
     Unauthorized:
@@ -316,10 +336,14 @@ components:
         WWW-Authenticate:
           $ref: '#/components/headers/WwwAuthenticate'
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: invalid or expired token
             error: Unauthorized
             message: invalid or expired token
     Unavailable:
@@ -328,19 +352,27 @@ components:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            detail: a dependency is temporarily unavailable, retry shortly
             error: Service Unavailable
             message: a dependency is temporarily unavailable, retry shortly
     UnsupportedMediaType:
       description: The body is not sent as `application/json` (the login also accepts the OAuth2 form).
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
+            type: about:blank
+            title: Unsupported Media Type
+            status: 415
+            detail: the request body must be sent as application/json
             error: Unsupported Media Type
             message: the request body must be sent as application/json
   schemas:
@@ -359,18 +391,45 @@ components:
           example: pikachu-123
     Error:
       type: object
-      description: The one error body of the whole API.
+      description: 'The one error body of the whole API, close to RFC 7807 (problem details) and served
+        as
+
+        `application/problem+json`. `type`, `title`, `status` and `detail` are the RFC 7807 members;
+
+        `error` and `message` repeat `title` and `detail` for the clients written before.
+
+        '
       required:
+      - type
+      - title
+      - status
+      - detail
       - error
       - message
       properties:
+        type:
+          type: string
+          description: Always `about:blank`; the status code explains the problem.
+          example: about:blank
+        title:
+          type: string
+          description: The HTTP reason phrase.
+          example: Not Found
+        status:
+          type: integer
+          description: The HTTP status code of the answer.
+          example: 404
+        detail:
+          type: string
+          description: What went wrong and how to fix it. Never contains internal details.
+          example: team not found
         error:
           type: string
-          description: The HTTP reason phrase (on `/auth/login`, the RFC 6749 error code).
+          description: Same as `title` (on `/auth/login`, the RFC 6749 error code).
           example: Not Found
         message:
           type: string
-          description: What went wrong and how to fix it. Never contains internal details.
+          description: Same as `detail`.
           example: team not found
     Identity:
       type: object

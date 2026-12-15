@@ -1,4 +1,8 @@
-"""One shape for every error response: {"error": <reason phrase>, "message": ...}."""
+"""One shape for every error response, close to RFC 7807 (problem details).
+
+`type` ("about:blank": the status code says it all), `title` (the reason phrase), `status` and `detail`
+are the RFC 7807 members; `error` and `message` carry the same two texts for the clients written
+before (the web page reads `message`). Served as `application/problem+json`."""
 
 from flask import jsonify
 
@@ -20,9 +24,22 @@ PHRASES = {
 }
 
 
+def problem(status: int, title: str, message: str, **extra) -> dict:
+    """The body of an error answer: the RFC 7807 members plus `error` and `message`."""
+    return {
+        "type": "about:blank",
+        "title": title,
+        "status": status,
+        "detail": message,
+        "error": title,
+        "message": message,
+        **extra,
+    }
+
+
 def error(status: int, message: str, **extra):
     """Return a (body, status) pair ready to be returned from a Flask view."""
-    return {"error": PHRASES[status], "message": message, **extra}, status
+    return problem(status, PHRASES[status], message, **extra), status
 
 
 def created(payload, location: str):

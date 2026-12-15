@@ -56,7 +56,7 @@ async function login(register = authMode === "register") {
     const first = Number($("first-monster").value);
     if (register && first) body.first_monster_id = first;
     const data = await api(path, { method: "POST", body });
-    clearHistory();
+    resetPlayerView(); // nothing of a previous player stays on the page
     state.token = data.access_token;
     sessionStorage.setItem("token", state.token);
     state.loginSeconds = data.expires_in || state.loginSeconds;
@@ -75,6 +75,29 @@ async function login(register = authMode === "register") {
   }
 }
 
+// Forget everything of the player who was signed in: what the screens show, what was fetched and the
+// screen that was open. Used when the player leaves (logout, expired login) and before another one
+// signs in, so nobody ever sees the previous player's data, not even for a moment.
+function resetPlayerView() {
+  state.generation++;
+  currentBattle = null;
+  drawBattle();
+  clearHistory();
+  closeTeamForm();
+  resetSocial();
+  resetProfileForm();
+  confirmingDelete = null;
+  teamChecks.clear();
+  cache.collection = [];
+  cache.teams = [];
+  cache.profile = null;
+  for (const id of ["profile", "collection", "teams", "team-summary", "encounter-result"]) $(id).replaceChildren();
+  $("team-select").replaceChildren();
+  $("result-section").hidden = true;
+  showTab("play");
+  showSections(false);
+}
+
 // Revoke the token on the server and clear everything the page shows.
 async function logout() {
   // Revoke the token on the server (not just forget it), so a copied token stops working.
@@ -88,14 +111,7 @@ async function logout() {
   state.token = "";
   sessionStorage.removeItem("token");
   stopSessionClock();
-  currentBattle = null;
-  drawBattle();
-  clearHistory();
-  closeTeamForm();
-  showSections(false);
-  $("result-section").hidden = true;
-  cache.collection = [];
-  cache.teams = [];
+  resetPlayerView();
   status("Logged out.", false);
 }
 
@@ -103,14 +119,7 @@ async function logout() {
 // nobody keeps playing on a page that can no longer save anything.
 function onSessionEnded() {
   stopSessionClock();
-  currentBattle = null;
-  drawBattle();
-  clearHistory();
-  closeTeamForm();
-  showSections(false);
-  $("result-section").hidden = true;
-  cache.collection = [];
-  cache.teams = [];
+  resetPlayerView();
 }
 
 // ---- data: static things are fetched once per session, the rest only when it can have changed
@@ -135,6 +144,7 @@ async function loadCatalogue() {
   cache.catalogue = await api("/monsters");
   setStatMaxima(cache.catalogue);
   renderCatalogue();
+  if (cache.profile) drawAvatarPicker();
   $("first-monster").replaceChildren(
     new Option("Let the game choose", ""),
     ...cache.catalogue
@@ -185,7 +195,10 @@ function drawOpponent() {
 
 // Fetch and show the profile: level, experience and collection size.
 async function loadProfile() {
-  cache.profile = await api("/players/me");
+  const generation = state.generation;
+  const profile = await api("/players/me");
+  if (generation !== state.generation) return;
+  cache.profile = profile;
   $("profile").replaceChildren(...renderProfile(cache.profile));
   drawProfileForm();
 }
@@ -203,7 +216,10 @@ function drawCollection() {
 
 // Fetch and show the player's own monsters.
 async function loadCollection() {
-  cache.collection = await api("/players/me/monsters");
+  const generation = state.generation;
+  const collection = await api("/players/me/monsters");
+  if (generation !== state.generation) return;
+  cache.collection = collection;
   drawCollection();
 }
 
@@ -272,7 +288,10 @@ function useTeam(team) {
 
 // Fetch and show the teams with the names of their members.
 async function loadTeams() {
-  cache.teams = await api("/teams");
+  const generation = state.generation;
+  const teams = await api("/teams");
+  if (generation !== state.generation) return;
+  cache.teams = teams;
   teamChecks.clear(); // a team may have changed: an old answer no longer holds
   drawTeams();
 }
@@ -423,8 +442,10 @@ function drawBattle() {
 
 // The player's open battle, if there is one (after a reload, or when another start was refused).
 async function loadCurrentBattle() {
+  const generation = state.generation;
   try {
     const battle = await api("/encounters/battles/current");
+    if (generation !== state.generation) return;
     currentBattle = battle && battle.status === "open" ? battle : null;
   } catch (error) {
     if (error.status !== 404) throw error;
@@ -444,7 +465,10 @@ async function startBattle() {
     }
     notify("");
     $("result-section").hidden = true;
-    currentBattle = await api("/encounters/battles", { method: "POST", body: { team_id: teamId, template_id: templateId } });
+    const generation = state.generation;
+    const battle = await api("/encounters/battles", { method: "POST", body: { team_id: teamId, template_id: templateId } });
+    if (generation !== state.generation) return;
+    currentBattle = battle;
     drawBattle();
   } catch (error) {
     status(error.message);
@@ -458,8 +482,13 @@ async function playBattleAction(action) {
   if (!currentBattle || battleBusy) return;
   battleBusy = true;
   drawBattle();
+  const generation = state.generation;
   try {
     const done = await api(`/encounters/battles/${currentBattle.id}/actions`, { method: "POST", body: { action } });
+    if (generation !== state.generation) {
+      battleBusy = false;
+      return;
+    }
     currentBattle = done;
     battleBusy = false;
     drawBattle();
@@ -485,10 +514,12 @@ async function startEncounter() {
       return;
     }
     notify("");
+    const generation = state.generation;
     const encounter = await api("/encounters", {
       method: "POST",
       body: { team_id: teamId, template_id: templateId },
     });
+    if (generation !== state.generation) return;
     renderResult(encounter);
     // The catalogue did not change. The monsters of the team earned experience (and the teams
     // show their levels): reload the profile, the collection, the teams and the history.
@@ -527,7 +558,10 @@ $("team-select").addEventListener("change", drawTeamSummary);
 for (const name of TABS) {
   $(`tab-${name}`).addEventListener("click", () => {
     showTab(name);
-    if (name === "friends") return loadSocial().catch((error) => status(error.message));
+    if (name === "friends") {
+      watchSocial();
+      return loadSocial().catch((error) => status(error.message));
+    }
     return name === "history" && historyStale ? loadHistory(0) : undefined;
   });
 }

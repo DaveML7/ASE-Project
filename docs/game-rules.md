@@ -39,7 +39,7 @@ Every monster has `element`, `hp`, `attack`, `defence` and `rarity`, and an imag
   `level_before`, its new `level` and its `xp`. The XP is applied in the same two-phase transaction as the
   player's XP and the reward, to the player's own monsters only, so a lost connection never leaves a fight
   half counted. A monster's level stops at 10 (`LEAST(10, 1 + xp / 100)`, 900 XP; the XP keeps counting and
-  `next_level_xp` is null). Every level raises the monster's attack and defence by 10% (see Balance): a team
+  `next_level_xp` is null). Every level raises the monster's attack by 10% (see Balance; the collection and the team pages show the attack at the monster's level): a team
   grows by fighting, slowly.
 
 ## Teams

@@ -141,10 +141,14 @@ components:
 
         '
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: member_ids must be a list of integers
             error: Bad Request
             message: member_ids must be a list of integers
     NotFound:
@@ -154,27 +158,58 @@ components:
 
         '
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: team not found
             error: Not Found
             message: team not found
   schemas:
     Error:
       type: object
-      description: The one error body of the whole API.
+      description: 'The one error body of the whole API, close to RFC 7807 (problem details) and served
+        as
+
+        `application/problem+json`. `type`, `title`, `status` and `detail` are the RFC 7807 members;
+
+        `error` and `message` repeat `title` and `detail` for the clients written before.
+
+        '
       required:
+      - type
+      - title
+      - status
+      - detail
       - error
       - message
       properties:
+        type:
+          type: string
+          description: Always `about:blank`; the status code explains the problem.
+          example: about:blank
+        title:
+          type: string
+          description: The HTTP reason phrase.
+          example: Not Found
+        status:
+          type: integer
+          description: The HTTP status code of the answer.
+          example: 404
+        detail:
+          type: string
+          description: What went wrong and how to fix it. Never contains internal details.
+          example: team not found
         error:
           type: string
-          description: The HTTP reason phrase (on `/auth/login`, the RFC 6749 error code).
+          description: Same as `title` (on `/auth/login`, the RFC 6749 error code).
           example: Not Found
         message:
           type: string
-          description: What went wrong and how to fix it. Never contains internal details.
+          description: Same as `detail`.
           example: team not found
     Monster:
       type: object

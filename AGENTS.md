@@ -28,7 +28,7 @@ pip-audit -r requirements.txt               # vulnerable dependencies
   another service's data (an encounter's reward and XP) is applied by a db-manager transaction that
   runs it with the owner's role (`encounter_results.py`), so the owner's rules decide the amounts.
 * Every input is validated in the service that receives it (not only at the gateway). Every error is
-  the JSON shape `{"error", "message"}`; a client mistake is a 4xx, never a 500.
+  the problem-details JSON of `ase_common.error` (RFC 7807 members plus `error` and `message`); a client mistake is a 4xx, never a 500.
 * No secret, key or certificate in the repository or in an image: `init/` generates them at run time.
 * A new endpoint needs: OpenAPI entry (`docs/openapi`, validated by a test), a Postman test for a valid
   and for an invalid request, a 401 test, and an ownership check when it touches player data.

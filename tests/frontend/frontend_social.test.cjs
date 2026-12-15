@@ -94,21 +94,28 @@ test("every monster of the collection has a nickname button that says what it do
   assert.match(named.textContent, /Remove/);
 });
 
-test("the profile form sends the display name, the avatar and the faction; empty ones are cleared or left", async () => {
-  const saved = { ...base()["/players/me"], display_name: "Ash the Tamer", avatar: "wizard", faction: "water" };
+test("the profile form sends the display name, the picked avatar and the faction; empty ones are cleared", async () => {
+  const saved = { ...base()["/players/me"], display_name: "Ash the Tamer", avatar: "monster-2", faction: "water" };
   const { context, element, bodies, ready } = browser({ ...base(), "PATCH /players/me": saved });
   await ready();
+  assert.equal(element("profile-avatar").children.length >= 2, true, "the picker lists the initial and the monsters");
   element("profile-name").value = "  Ash the Tamer ";
-  element("profile-avatar").value = "wizard";
   element("profile-faction").value = "water";
+  await run(context, 'chooseAvatar("monster-2")');
   await run(context, "saveProfile()");
-  assert.deepEqual(bodies["PATCH /players/me"], { display_name: "Ash the Tamer", faction: "water", avatar: "wizard" });
+  assert.deepEqual(bodies["PATCH /players/me"], { display_name: "Ash the Tamer", faction: "water", avatar: "monster-2" });
   assert.match(element("profile").textContent, /Ash the Tamer/, "the top bar shows the display name");
+  assert.ok(element("profile").children[0].children.length, "the top bar shows the portrait");
   element("profile-name").value = "";
-  element("profile-avatar").value = "";
   element("profile-faction").value = "";
+  await run(context, 'chooseAvatar("default")');
   await run(context, "saveProfile()");
-  assert.deepEqual(bodies["PATCH /players/me"], { display_name: null, faction: null });
+  assert.deepEqual(bodies["PATCH /players/me"], { display_name: null, faction: null, avatar: "default" });
+});
+
+test("the avatar is a picker, not a text box, and only the catalogue's portraits are offered", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../frontend/index.html"), "utf8");
+  assert.doesNotMatch(html, /<input[^>]*id="profile-avatar"/);
 });
 
 test("a display name that is too long is refused on the page, before any request", async () => {
@@ -163,8 +170,10 @@ test("friend requests: send by username, accept, decline and remove (the second 
   assert.deepEqual(bodies["PATCH /players/me/friends/2"], { status: "accepted" });
   await run(context, 'removeFriend({ friendship_id: 2, username: "brock" }, "declined")');
   assert.ok(requests.includes("DELETE /players/me/friends/2"));
+  await run(context, "loadSocial()");
   const first = await run(context, 'confirmRemove({ friendship_id: 1, username: "misty" })');
   assert.equal(first, "", "the first click only asks");
+  assert.match(element("friends").textContent, /Confirm remove/, "and the button says so at once");
   assert.ok(!requests.includes("DELETE /players/me/friends/1"));
   await run(context, 'confirmRemove({ friendship_id: 1, username: "misty" })');
   assert.ok(requests.includes("DELETE /players/me/friends/1"));
@@ -196,4 +205,73 @@ test("a duel without a team asks for one and sends nothing", async () => {
   requests.length = 0;
   await assert.rejects(run(context, 'challenge({ player_id: "p-misty", username: "misty" })'), /Choose a team/);
   assert.ok(!requests.some((r) => r.startsWith("POST")));
+});
+
+test("a friend request that cannot work is explained on the page, with no request sent", async () => {
+  const { context, element, requests, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": [] });
+  await ready();
+  await run(context, "loadSocial()");
+  const cases = [
+    ["", /Type the username/],
+    ["a!", /3 to 20 letters/],
+    ["ASH", /your own username/],
+    ["misty", /already your friend/],
+    ["brock", /wait for the answer|accept the request/],
+  ];
+  for (const [name, message] of cases) {
+    requests.length = 0;
+    element("friend-name").value = name;
+    await run(context, "addFriend()");
+    assert.match(element("friend-error").textContent, message, `"${name}"`);
+    assert.ok(!requests.some((r) => r.startsWith("POST")), `no request for "${name}"`);
+  }
+});
+
+test("at most 50 friends and open requests: the page says so before asking", async () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({ friendship_id: i + 1, player_id: `p${i}`, username: `user_${i}`, level: 1, status: "friend", since: "2026-01-01T00:00:00Z" }));
+  const { context, element, requests, ready } = browser({ ...base(), "/players/me/friends": many, "/encounters/duels": [] });
+  await ready();
+  await run(context, "loadSocial()");
+  element("friend-name").value = "somebody";
+  await run(context, "addFriend()");
+  assert.match(element("friend-error").textContent, /at most 50/);
+  assert.ok(!requests.some((r) => r.startsWith("POST")));
+});
+
+test("a second challenge to the same friend is refused on the page while the first waits", async () => {
+  const waiting = [{ id: 3, status: "pending", role: "challenger", opponent: { username: "misty" } }];
+  const { context, requests, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": waiting });
+  await ready();
+  await run(context, "loadSocial()");
+  requests.length = 0;
+  await assert.rejects(run(context, 'challenge({ username: "misty", player_id: "p-misty" })'), /already a duel waiting/);
+  assert.ok(!requests.some((r) => r.startsWith("POST")));
+});
+
+test("after a logout nothing of the player is left on the page: lists, form, screen and data", async () => {
+  const { context, element, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": [] });
+  await ready();
+  await run(context, "showTab('friends')");
+  await run(context, "loadSocial()");
+  await run(context, "chooseAvatar('monster-2')");
+  assert.ok(element("friends").children.length > 0, "the friends were drawn");
+  await run(context, "logout()");
+  assert.equal(element("friends").children.length, 0, "no friend of the old player");
+  assert.equal(element("duels").children.length, 0);
+  assert.equal(element("profile").children.length, 0, "no trainer chip");
+  assert.equal(element("profile-name").value, "");
+  assert.equal(await run(context, "cache.profile"), null);
+  assert.equal(await run(context, "currentTab"), "play", "the next player starts on Play, not on the last screen of this one");
+  assert.equal(await run(context, "avatarChoice"), "default");
+});
+
+test("an answer that arrives after the player has changed is dropped, not drawn", async () => {
+  const { context, element, ready } = browser({ ...base(), "/players/me/friends": friends, "/encounters/duels": [] });
+  await ready();
+  await run(context, "resetPlayerView()");
+  const late = run(context, "loadSocial()"); // fetched for the old session...
+  await run(context, "state.generation++"); // ...which ends before the answer is read
+  await late;
+  assert.equal(element("friends").children.length, 0, "the old player's friends are not drawn");
+  assert.equal(await run(context, "social.friends.length"), 0);
 });
