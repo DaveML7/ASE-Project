@@ -266,6 +266,33 @@ test("a registration can choose the first monster among the common ones", async 
   assert.deepEqual(bodies["POST /auth/register"], { username: "misty", password: "long enough", first_monster_id: 1 });
 });
 
+test("a new account gets a team of its starter monsters, a login does not", async () => {
+  const data = { ...routes(false), "POST /auth/register": { access_token: "t" }, "POST /auth/login": { access_token: "t" } };
+  data["/players/me/monsters"] = [monster(7), monster(8), monster(9)];
+  const { context, element, requests, bodies, ready } = browser(data, "");
+  await ready();
+  element("username").value = "misty";
+  element("password").value = "long enough";
+  await vm.runInContext("login(true)", context);
+  assert.deepEqual(bodies["POST /teams"], { name: "Starter team", member_ids: [7, 8, 9] });
+  assert.ok(requests.indexOf("POST /teams") < requests.lastIndexOf("GET /teams"), "the new team is shown");
+  requests.length = 0;
+  await vm.runInContext("login(false)", context);
+  assert.ok(!requests.includes("POST /teams"));
+});
+
+test("a refused starter team does not stop the registration", async () => {
+  const data = { ...routes(false), "POST /auth/register": { access_token: "t" } };
+  data["POST /teams"] = { status: 503, error: "unavailable", message: "retry" };
+  const { context, element, ready } = browser(data, "");
+  await ready();
+  element("username").value = "misty";
+  element("password").value = "long enough";
+  await vm.runInContext("login(true)", context);
+  assert.equal(element("auth-error").textContent, "");
+  assert.equal(element("collection-section").hidden, false);
+});
+
 test("starting an encounter without a team explains what to do", async () => {
   const data = routes(false);
   data["/teams"] = [];
