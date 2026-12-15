@@ -63,6 +63,7 @@ async function login(register = authMode === "register") {
     startSessionClock(data.expires_in);
     $("password").value = "";
     status(register ? `Account created. Welcome, ${username}.` : `Logged in as ${username}.`, false);
+    if (register) await createStarterTeam();
     await loadPlayer();
   } catch (error) {
     if (error.status === 401) {
@@ -72,6 +73,18 @@ async function login(register = authMode === "register") {
     } else {
       $("auth-error").textContent = error.message;
     }
+  }
+}
+
+// A new account gets a team of its starter monsters, so it can play at once. The server checks the team
+// like any other; if this fails the player builds one in the Teams tab, so the error is not shown.
+async function createStarterTeam() {
+  try {
+    const monsters = await api("/players/me/monsters");
+    const member_ids = monsters.map((monster) => monster.player_monster_id);
+    if (member_ids.length) await api("/teams", { method: "POST", body: { name: "Starter team", member_ids } });
+  } catch {
+    // the account exists; only the convenience is missing
   }
 }
 
