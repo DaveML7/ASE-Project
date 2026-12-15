@@ -55,6 +55,15 @@ figcaption{font-size:8.2pt;color:var(--mute);margin-top:3pt}
 <tr><td>Davide</td><td>Mele</td></tr>
 <tr><td>Alessio</td><td>Milano</td></tr>
 <tr><td>Nilesha Kalpani Dharmadasa</td><td>Manamendra Patabandige</td></tr></table>
+<p style="margin-top:10pt"><b>Deliverables in the repository</b> (main branch; operational commands are only in <code>README.md</code>)</p>
+<table style="font-size:7.5pt"><tr><th>Deliverable</th><th>Where</th></tr>
+<tr><td>OpenAPI (public and internal), Bruno/Postman collections</td><td><code>docs/openapi/</code>, <code>docs/postman/</code></td></tr>
+<tr><td>Locust file and results; CI workflow copy</td><td><code>docs/locust/</code>, <code>docs/performance.md</code>; <code>docs/github-actions/ci.yml</code></td></tr>
+<tr><td>Completed backlog; game rules</td><td><code>docs/Monster_Tamers_Backlog_completed.xlsx</code>, <code>docs/backlog.md</code>; <code>docs/game-rules.md</code></td></tr>
+<tr><td>Design notes</td><td><code>docs/architecture.md</code>, <code>docs/system-description.md</code>, <code>docs/module-reference.md</code></td></tr>
+<tr><td>Security and audits</td><td><code>docs/security.md</code>, <code>THREAT_MODEL.md</code>, <code>docs/audit-report.md</code>, <code>docs/db-manager-audit.md</code>, <code>tools/pentest/README.md</code></td></tr>
+<tr><td>Compliance; AI use and agent rules</td><td><code>docs/requirements-compliance.md</code>; <code>docs/ai-usage.md</code>, <code>AGENTS.md</code></td></tr>
+</table>
 </section>
 
 <section class="pb">
@@ -244,8 +253,9 @@ $ docker scout cves local://monster-tamers-gateway:latest --only-severity high,c
 <li><b>Tool and activities.</b> Claude Code (Anthropic), an agent working on this repository under the group's direction: service code, shared library, frontend, unit and live tests, Postman suites, generators, documentation drafts, and two review passes (<code>code-review</code>, <code>security-review</code>). <span class="fill">Add any other tool used by a member (e.g. Copilot, ChatGPT).</span></li>
 <li><b>Advantages.</b> Fast scaffolding and refactoring, many more tests and consistency checks than the time allowed by hand, documentation kept aligned with the code by generators.</li>
 <li><b>Limitations and problems met.</b> The agent once added the frontend to the main Compose file (a course requirement forbids it): a test caught it and it was reverted. It once reported a tool as unusable when only a CA bundle was missing. A "log in again" button did nothing, until a real refresh endpoint replaced it. Comparing with the lab slides exposed verbs in paths, a missing trailing-slash redirect and no Dockerfile scan; all were fixed. The review skills found seven real defects (e.g. log forging via control characters).</li>
+<li><b>What the tests missed.</b> Members playing the game in a browser found bugs that all automated tests had passed: after logging out and in as another player the page still showed the previous player's data; the collection showed base attack instead of attack at the monster's level; a member running an older backend image got <code>405</code> on accepting a friend. Each was fixed with a test that fails on the old code (and the page now compares its API version with the server's, <code>X-API-Version</code>). Lesson: AI-written tests check what the AI thought of; manual play remains necessary.</li>
 <li><b>Verification.</b> AI-written tests are weak evidence alone, so correctness rests also on: the OpenAPI contract written first and checked against real answers, independent attack scripts, tests that enforce the course requirements, CI on every push, and a human reading every diff.</li>
-<li><b>Agents.</b> Yes: <code>AGENTS.md</code> fixes the commands and rules (no weakened test, no <code>verify=False</code>, no secrets, docstrings, OpenAPI and tests for each endpoint). Details: <code>docs/ai-usage.md</code>.</li>
+<li><b>Agents.</b> Yes, one agent working in a sandbox on a branch; members reviewed and pushed. A single <code>AGENTS.md</code> at the repository root (read by humans too) fixes the commands and the rules: no weakened or deleted test, no <code>verify=False</code>, <code>shell=True</code> or string-built SQL, no secrets, a docstring on every public function, OpenAPI plus valid, invalid and 401 tests for each endpoint, documentation updated with the change. Most rules are also enforced by Ruff and by tests in <code>tests/unit/project/</code>, so the agent cannot just ignore them. Details: <code>docs/ai-usage.md</code>.</li>
 </ul>
 
 <h2 style="margin-top:14pt">13. Additional features</h2>

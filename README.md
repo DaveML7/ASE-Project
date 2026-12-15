@@ -431,6 +431,10 @@ one file per internal microservice).
 | Is it fast? | [docs/performance.md](docs/performance.md) |
 | Where was AI used and how was it checked? | [docs/ai-usage.md](docs/ai-usage.md) |
 | Which user stories are done, and how are they tested? | [docs/backlog.md](docs/backlog.md) |
+| The final report (course template) | [docs/Monster_Tamers_Final_Report.pdf](docs/Monster_Tamers_Final_Report.pdf) (source `docs/report/report.html`) |
+| How was the db-manager audited? | [docs/db-manager-audit.md](docs/db-manager-audit.md) |
+| What do the attack scripts do and how are they run? | [tools/pentest/README.md](tools/pentest/README.md) |
+| Which rules must a person or an AI agent follow when changing the code? | [AGENTS.md](AGENTS.md) |
 
 ## Repository layout
 

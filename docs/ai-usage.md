@@ -38,6 +38,13 @@ change. Ruff, the unit tests and a module-size test turn most of these rules int
   verbs (`/accept`, `/decline`, `/validate`), no redirect for a trailing slash and no scan of the
   Dockerfiles. They were corrected (see the API conventions in the README and the `trivy config` step of CI).
 
+* **Bugs that every automated test had passed.** Members playing the game in a browser found that,
+  after logging out and in as another player, the page still showed the previous player's data; that
+  the collection showed the base attack instead of the attack at the monster's level; and that a
+  member running an older backend image got `405` when accepting a friend. Each was fixed with a test
+  that fails on the old code, and the page now compares its API version with the server's
+  (`X-API-Version`). AI-written tests check what the AI thought of: manual play is still needed.
+
 ## How the result is verified
 
 AI-written tests are weak evidence on their own, because the same author may write the code and the
