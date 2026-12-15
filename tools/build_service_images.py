@@ -24,12 +24,17 @@ SERVICES = [
 ]
 DATABASE_DRIVER = "psycopg2-binary"  # only the db-manager talks to PostgreSQL
 # Debian packages of python:3.12-slim that no service (and not the init job) ever runs or loads,
-# and whose source packages (perl, util-linux) carry high findings with no fixed version yet.
-# Python's uuid module works without libuuid (uuid4 reads os.urandom). Removing them leaves the
-# scanners nothing to report; init/Dockerfile removes the same list (a test keeps them equal).
+# and that carry high findings with no fixed version yet: perl, the mount/login tools of util-linux,
+# ncurses (only bash and the unused curses/readline modules load it), sqlite (Python's unused
+# sqlite3 module), the systemd client libraries and libacl. The containers run Python only
+# (gunicorn, the exec-form health checks, the init job), so only `bash` stops working in a
+# running container; `sh`, `ls` and `id` still do. Python's uuid module works without libuuid
+# (uuid4 reads os.urandom). libacl1 goes last: the removal scripts of the others still use `rm`.
+# init/Dockerfile removes the same list (a test keeps them equal).
 UNUSED_SYSTEM_PACKAGES = (
     "bsdutils libblkid1 liblastlog2-2 libmount1 libsmartcols1 libuuid1 login mount util-linux "
-    "perl-base"
+    "perl-base libsqlite3-0 libsystemd0 libudev1 ncurses-bin ncurses-base libncursesw6 libtinfo6 "
+    "libacl1"
 )
 
 DOCKERFILE = """\
@@ -65,8 +70,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \\
     PORT={port}
 # Pick up every Debian security fix published after the base image was built (not one package at
 # a time: a scan found libzstd1 after zlib1g). Upgrades only what is installed, adds nothing.
-# Then remove the system tools a service never runs and that carry high findings with no fix
-# published yet (perl, the mount/login tools of util-linux): see UNUSED_SYSTEM_PACKAGES.
+# Then remove the system packages a service never runs or loads and that carry high findings with
+# no fix published yet: see UNUSED_SYSTEM_PACKAGES in tools/build_service_images.py.
 RUN apt-get update \\
     && apt-get upgrade -y --no-install-recommends \\
     && rm -rf /var/lib/apt/lists/* \\

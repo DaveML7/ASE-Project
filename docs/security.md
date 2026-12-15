@@ -104,14 +104,17 @@ encounters) and by the unit tests of the encounters service.
   Redis). `python:alpine` (suggested by Docker Scout, fewer findings) uses musl and was not built or validated; the residual
   Debian packages with unfixed findings are removed from the images (see below and the report, section 10).
 
-* Python images are scanned with `--ignore-unfixed` (the course asks for no *fixable* critical or high
-  finding). Debian shipped HIGH findings with *no* fixed package in `perl` and `util-linux` (Docker Scout on the
-  gateway image: 0 critical, 1 high in `perl`, 6 medium, 28 low; Trivy: 47 in `util-linux` on the `init`
-  image). Nothing in the containers uses those packages, so every Debian image purges them in its last build
-  step (`UNUSED_SYSTEM_PACKAGES` in `tools/build_service_images.py`, the same list in `init/Dockerfile`, kept
-  equal by `test_every_debian_image_removes_the_unused_packages_with_unfixed_findings`). Fixable findings
-  (e.g. `zlib1g`) are removed by the `apt-get upgrade` step. To check an image yourself:
-  `docker scout cves local://monster-tamers-gateway:latest --only-severity critical,high`.
+* CI fails on any HIGH/CRITICAL finding that has a fix (`--ignore-unfixed`, the course's requirement) and,
+  in a second report-only step, lists every HIGH/CRITICAL including unfixed ones. Fixable findings are
+  removed at build time by `apt-get upgrade` / `apk upgrade`. Debian packages with HIGH findings and *no*
+  fixed version (perl, util-linux, ncurses, sqlite, the systemd client libraries, libacl as of 15 December
+  2026) are never used by the containers, which run Python only, so every Debian image purges them in its
+  last build step (`UNUSED_SYSTEM_PACKAGES` in `tools/build_service_images.py`, the same list in
+  `init/Dockerfile`, kept equal by `test_every_debian_image_removes_the_unused_packages_with_unfixed_findings`).
+  Result with Trivy, unfixed included: 0 HIGH and 0 CRITICAL without a fix on every image; inside a
+  container only `bash` no longer works (`sh`, `ls`, `id` do). To check an image yourself:
+  `docker scout cves local://monster-tamers-gateway:latest --only-severity critical,high`, or
+  `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 image --severity HIGH,CRITICAL monster-tamers-gateway`.
 * The PostgreSQL image is pinned to a patched release and the unused privilege-dropping
   helper `gosu` (a Go binary with known stdlib CVEs) is deleted because the container
   always runs as `postgres`.

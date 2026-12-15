@@ -178,14 +178,15 @@ def test_the_images_are_generated_from_one_template():
 
 
 def test_every_debian_image_removes_the_unused_packages_with_unfixed_findings():
-    """perl and util-linux carry high findings with no fix yet: no Debian-based image keeps them."""
+    """Packages with high findings and no fix yet (perl, util-linux, ...): no Debian image keeps them."""
     import sys
 
     sys.path.insert(0, str(ROOT / "tools"))
     import build_service_images as generator
 
     packages = generator.UNUSED_SYSTEM_PACKAGES.split()
-    assert {"perl-base", "util-linux", "libuuid1", "login"} <= set(packages)
+    assert {"perl-base", "util-linux", "libsqlite3-0", "libtinfo6", "libacl1"} <= set(packages)
+    assert packages[-1] == "libacl1"  # the removal scripts of the others still need coreutils
     debian = [path for path in dockerfiles() if "python:3.12-slim" in path.read_text()]
     assert len(debian) == len(generator.SERVICES) + 1  # the services and the init job
     for path in debian:

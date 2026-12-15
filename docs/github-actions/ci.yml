@@ -118,6 +118,16 @@ jobs:
               --exit-code 1 --no-progress monster-tamers-$image
           done
 
+      # The images also remove the Debian packages whose HIGH findings have no fix yet (see
+      # tools/build_service_images.py). This report lists any HIGH/CRITICAL, fixed or not, without
+      # failing the build: a new advisory with no fix must not block every push.
+      - name: Image scan (Trivy) - every HIGH/CRITICAL, unfixed ones included (report only)
+        run: |
+          for image in auth players monsters teams encounters history gateway db-manager init db redis frontend; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 image \
+              --severity HIGH,CRITICAL --scanners vuln --no-progress monster-tamers-$image
+          done
+
       - name: Collect logs
         if: always()
         run: docker compose logs --tail 150
