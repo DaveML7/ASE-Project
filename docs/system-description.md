@@ -13,7 +13,7 @@ decides the outcome with the game rules, grants experience and, sometimes, a new
 history. The progress is saved: signing in again, or restarting the whole system, changes nothing.
 
 It is built as microservices behind one public entry point, with a small browser client that holds no
-game logic. The client is optional: everything can be done with `curl` (see the README walkthrough).
+game logic. The client is optional: everything can be done with `curl` (see "Using the API from a terminal" in the README).
 
 ## 2. Architecture at a glance
 

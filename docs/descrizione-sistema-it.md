@@ -253,7 +253,7 @@ consente (ad esempio *encounters* può registrare un incontro per qualunque gioc
 | **Locust, solo sul gateway** | `tests/locust/locustfile.py`: registrazione, collezione, squadra, incontri, storico, catalogo. | risultati in `docs/performance.md` |
 | **Copia del workflow GitHub Actions** | `docs/github-actions/ci.yml`, identico a `.github/workflows/ci.yml`. | test che confronta le due copie |
 | **Backlog completato** | `docs/backlog.md` e il foglio Excel, **generati** da un'unica tabella dati; criteri in Given/When/Then, dipendenze, test che li provano. | la CI rigenera e confronta |
-| **Relazione finale in PDF** | **Non è ancora nel repository**: serve il template del corso. Questo documento fornisce il materiale. | - |
+| **Relazione finale in PDF** | `docs/Monster_Tamers_Final_Report.pdf`, sul template del corso (sorgente `docs/report/report.html`). | - |
 | **Architettura senza "smell"** | Un solo ingresso pubblico, un proprietario per ogni dato, dipendenze remote esplicite, timeout e interruttori, controlli di salute, CI/CD, nessun segreto nel codice. | `docs/architecture.md`, `THREAT_MODEL.md` |
 | **Il client non comunica l'esito** | L'esito lo calcola *encounters* e lo salva il db-manager; il corpo della richiesta con campi come `outcome` o `xp_gained` viene ignorato. | `test_progress_integrity`, collezione di accettazione |
 | **Container senza privilegi** | Utente non-root (uid 10001, postgres 70, frontend 101), `cap_drop: ALL`, filesystem in sola lettura. | `test_no_container_runs_as_root` |
@@ -519,13 +519,12 @@ soprattutto rami per un database o un servizio che si guasta in un istante preci
 
 ## 23. Limiti noti e cosa manca
 
-* **Relazione finale in PDF**: non c'è ancora; serve il template del corso (questo documento ne è il materiale).
 * **Nessuna user story mancante**: sono realizzate tutte, rosse, gialle e verdi.
-* Il **db-manager** è ancora un solo componente da cui passano tutti i servizi (la sua disponibilità è l'ultima
-  dipendenza condivisa), anche se i dati stanno su cinque server.
+* Tutti i servizi passano dal **db-manager**: gira in due repliche, ma resta l'ultima dipendenza condivisa,
+  anche se i dati stanno su cinque server.
 * Un token revocato è rifiutato ovunque entro 1 secondo (subito in auth e nel gateway); in quella finestra un
   token rubato funziona ancora negli altri servizi.
-* I contatori dei limiti di richieste vivono nel processo del gateway; per più repliche servirebbe un archivio
-  condiviso (ad esempio Redis).
+* I contatori dei limiti di richieste stanno in Redis; se Redis non risponde, ogni processo conta da solo
+  finché Redis non torna.
 * Tre passaggi di costruzione delle immagini (`apk upgrade`, `apt-get upgrade`, immagine del frontend) sono
   confermati dalla CI, non dall'ambiente di sviluppo in cui è stato scritto questo documento.
