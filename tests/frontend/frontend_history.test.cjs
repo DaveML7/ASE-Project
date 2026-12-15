@@ -4,6 +4,10 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
+// The real gateway names its API version on every answer: the fake one does the same.
+const SERVER_VERSION = /const API_VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(__dirname, "../../frontend/api.js"), "utf8"))[1];
+const header = (values) => (name) => (name === "X-API-Version" ? SERVER_VERSION : values[name] ?? null);
+
 // The page loads these scripts in this order; the tests evaluate them as one program.
 const source = ["api.js", "views.js", "history.js", "select.js", "battle.js", "monster_names.js", "profile_edit.js", "social.js", "session.js", "app.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../frontend", file), "utf8"))
@@ -37,7 +41,7 @@ function browser(fetch) {
   };
   // Signed out, the page loads the public catalogue at start: answer it here, so each test
   // only sees the history requests it is about.
-  const catalogue = { ok: true, status: 200, headers: { get: () => null }, text: async () => "[]" };
+  const catalogue = { ok: true, status: 200, headers: { get: header({}) }, text: async () => "[]" };
   const context = vm.createContext({
     fetch: (url, options) => (String(url).endsWith("/monsters") ? Promise.resolve(catalogue) : fetch(url, options)),
     document: {
@@ -85,7 +89,7 @@ function browser(fetch) {
 
 function page(id, link = null) {
   const summary = { wild_monster: "Dewlet", team: ["Cinderpup"] };
-  return { ok: true, status: 200, headers: { get: () => link }, text: async () => JSON.stringify([{ id, outcome: "win", summary }]) };
+  return { ok: true, status: 200, headers: { get: header({ Link: link }) }, text: async () => JSON.stringify([{ id, outcome: "win", summary }]) };
 }
 
 test("Older uses the cursor exactly and stops at the final page", async () => {

@@ -282,7 +282,8 @@ def test_history_pages_are_stable_and_owner_scoped(http):
     first = http.get(url, headers=owner)
     assert first.status_code == 200, first.text
     assert [row["id"] for row in first.json()] == [newer["id"]]
-    assert first.headers["Access-Control-Expose-Headers"] == "Link"
+    exposed = [name.strip() for name in first.headers["Access-Control-Expose-Headers"].split(",")]
+    assert "Link" in exposed
     next_url = urljoin(url, first.links["next"]["url"])
     insert_encounters(1)
     last = http.get(next_url, headers=owner)

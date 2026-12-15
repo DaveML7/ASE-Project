@@ -23,8 +23,11 @@ from flask import g, has_request_context, request
 from .request_context import current_request_id
 
 LINE_FORMAT = (
-    "%(asctime)s %(levelname)-5s %(service)-10s rid=%(request_id)-16s %(name)s: %(message)s"
+    "%(asctime)s %(levelname)-5s %(service)-10s rid=%(request_id)-16s %(logger)s: %(message)s"
 )
+# gunicorn writes its start-up and worker messages, INFO ones included, on a logger it calls
+# `gunicorn.error`: shown as `server`, so a normal start does not read like an error.
+LOGGER_LABELS = {"gunicorn.error": "server"}
 QUIET_PATHS = {"/health", "/ready"}  # probes every few seconds: kept out of the INFO output
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 SAFE_VALUE = re.compile(r"[\w.:/@+<>-]+")
@@ -57,6 +60,7 @@ class ServiceFormatter(logging.Formatter):
         """The line for one record, with the traceback (if any) right under it."""
         record.service = _service
         record.request_id = current_request_id() if has_request_context() else "-"
+        record.logger = LOGGER_LABELS.get(record.name, record.name)
         if self.as_json:
             return json.dumps(
                 {
@@ -64,7 +68,7 @@ class ServiceFormatter(logging.Formatter):
                     "level": record.levelname,
                     "service": record.service,
                     "request_id": record.request_id,
-                    "logger": record.name,
+                    "logger": record.logger,
                     "message": record.getMessage(),
                     **(
                         {"exception": self.formatException(record.exc_info)}

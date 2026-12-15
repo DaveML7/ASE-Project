@@ -1,5 +1,8 @@
 // Talking to the API gateway: the one place that knows the base URL, the token and the timeouts.
 const API_BASE = "https://localhost:8443/api/v1";
+// The API this page was written for: the server names its own in `/health` (API_VERSION of
+// ase_common.config). A different one means the images are older (or newer) than these files.
+const API_VERSION = "2026.12.15";
 // The game has ten difficulties (the encounters schema allows 1 to 10) and a login lasts 30 minutes
 // until the server says otherwise (`expires_in` of the login answer).
 const MAX_DIFFICULTY = 10;
@@ -8,6 +11,22 @@ const MAX_DIFFICULTY = 10;
 const state = { token: sessionStorage.getItem("token") || "", loginSeconds: 1800, generation: 0 };
 
 const $ = (id) => document.getElementById(id);
+
+// The gateway names its API version on every answer (`X-API-Version`). A page newer than the server
+// (images built from an older checkout) sends requests the server does not know: they fail with
+// "method not allowed" or are ignored. Say so once, with the fix, instead of letting actions fail.
+let versionChecked = false;
+function checkServerVersion(server) {
+  if (versionChecked) return;
+  versionChecked = true;
+  $("api-base-label").textContent = `${API_BASE} (server version ${server || "older than 2026.12.15"})`;
+  if (server === API_VERSION) return;
+  notify(
+    `This page is version ${API_VERSION} but the game server is ${server ? `version ${server}` : "an older version"}: ` +
+      'some actions will fail. Rebuild the server with "docker compose up -d --build" and reload this page.',
+    "error",
+  );
+}
 
 // The notice under the top bar: what just happened, as a success, a piece of information or an error.
 // Errors are announced at once by screen readers, the rest when the reader is idle.
@@ -73,6 +92,7 @@ async function api(path, { method = "GET", body, withHeaders = false } = {}) {
     if (typeof stopSessionClock === "function") stopSessionClock();
     if (typeof onSessionEnded === "function") onSessionEnded();
   }
+  checkServerVersion(response.headers.get("X-API-Version"));
   const text = await response.text();
   let data = null;
   try {

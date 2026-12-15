@@ -76,7 +76,7 @@ permitted callers and the user-token public key. A compromised service can:
 * reach a player's data on an internal endpoint only while holding that player's own token.
 
 `/health` of every service answers only to the container's own loopback healthcheck (404
-for other containers or hosts); the gateway's is public and returns just `{"status":"ok"}`.
+for other containers or hosts); the gateway's is public and returns just `{"status":"ok","version":"2026.12.15"}`.
 The db-manager additionally has a loopback-only `/ready` probe that verifies it can query PostgreSQL.
 
 Re-running `docker compose up` keeps all keys; `docker compose down -v` creates fresh
@@ -102,13 +102,19 @@ encounters) and by the unit tests of the encounters service.
 * Why `python:3.12-slim` (Debian) for the Python services: it is the maintained reference image and uses glibc, so the pinned
   `cryptography` and `psycopg2-binary` install from ready-made wheels. Alpine is used where it fits (frontend nginx, PostgreSQL,
   Redis). `python:alpine` (suggested by Docker Scout, fewer findings) uses musl and was not built or validated; the residual
-  Debian findings have no fix and low exposure (see the report, section 10).
+  Debian packages with unfixed findings are removed from the images (see below and the report, section 10).
 
-* Python images are scanned with `--ignore-unfixed`: Debian ships a number of
-  util-linux/`libacl`/`perl` HIGH findings with *no* fixed package yet (Docker Scout on the gateway image: 0 critical, 1 high in `perl`, 6 medium, 28 low; the bare `python:3.12-slim` base has 6 high); those cannot be removed
-  by the project and disappear when Debian publishes fixes (the base image is rebuilt on
-  every CI run). Fixable findings (e.g. `zlib1g`) are removed by the `apt-get
-  --only-upgrade` step in the Dockerfile.
+* CI fails on any HIGH/CRITICAL finding that has a fix (`--ignore-unfixed`, the course's requirement) and,
+  in a second report-only step, lists every HIGH/CRITICAL including unfixed ones. Fixable findings are
+  removed at build time by `apt-get upgrade` / `apk upgrade`. Debian packages with HIGH findings and *no*
+  fixed version (perl, util-linux, ncurses, sqlite, the systemd client libraries, libacl as of 15 December
+  2026) are never used by the containers, which run Python only, so every Debian image purges them in its
+  last build step (`UNUSED_SYSTEM_PACKAGES` in `tools/build_service_images.py`, the same list in
+  `init/Dockerfile`, kept equal by `test_every_debian_image_removes_the_unused_packages_with_unfixed_findings`).
+  Result with Trivy, unfixed included: 0 HIGH and 0 CRITICAL without a fix on every image; inside a
+  container only `bash` no longer works (`sh`, `ls`, `id` do). To check an image yourself:
+  `docker scout cves local://monster-tamers-gateway:latest --only-severity critical,high`, or
+  `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 image --severity HIGH,CRITICAL monster-tamers-gateway`.
 * The PostgreSQL image is pinned to a patched release and the unused privilege-dropping
   helper `gosu` (a Go binary with known stdlib CVEs) is deleted because the container
   always runs as `postgres`.

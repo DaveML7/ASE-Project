@@ -36,3 +36,8 @@ SERVICE_URLS = {
     "history": os.getenv("HISTORY_URL", "https://history:5006"),
     "db-manager": os.getenv("DB_MANAGER_URL", "https://db-manager:5010"),
 }
+
+# The version of the API and of the web page made for it, answered by `/health`. The page carries the
+# same value (`API_VERSION` in frontend/api.js) and warns when the server it talks to is another one,
+# for example images built from an older checkout. Raise both together when the API changes.
+API_VERSION = "2026.12.15"

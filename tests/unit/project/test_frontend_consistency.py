@@ -103,3 +103,11 @@ def test_the_level_bonus_shown_by_the_frontend_is_the_one_the_server_uses():
     )
     page = re.search(r"^const LEVEL_BONUS = ([0-9.]+);", (FRONTEND / "views.js").read_text(), re.M)
     assert server and page and float(server.group(1)) == float(page.group(1))
+
+
+def test_the_page_and_the_server_name_the_same_api_version():
+    """The page warns when the gateway names another API version: both must be raised together."""
+    from ase_common.config import API_VERSION
+
+    page = re.search(r'^const API_VERSION = "([^"]+)";', (FRONTEND / "api.js").read_text(), re.M)
+    assert page and page.group(1) == API_VERSION

@@ -4,13 +4,14 @@ headers. No routing and no authentication here (see `route_table` and `app`)."""
 import os
 
 from ase_common import error
+from ase_common.config import API_VERSION
 from flask import Response, jsonify
 
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:8000")
 API_PREFIX = "/api/v1"
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 # What browser code may read from an answer (everything else stays hidden from scripts).
-EXPOSED_HEADERS = ("Link", "ETag", "Location", "Retry-After")
+EXPOSED_HEADERS = ("Link", "ETag", "Location", "Retry-After", "X-API-Version")
 
 
 def too_many(wait: int):
@@ -39,7 +40,9 @@ def rebuild_answer(upstream, service: str, path: str) -> Response:
 
 
 def add_cors_headers(response):
-    """The frontend runs outside Docker, so it needs CORS on the gateway."""
+    """The frontend runs outside Docker, so it needs CORS on the gateway. Every answer also names
+    the API version, so the page can tell when it talks to an older or newer server."""
+    response.headers["X-API-Version"] = API_VERSION
     response.headers["Access-Control-Allow-Origin"] = FRONTEND_ORIGIN
     response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, If-None-Match"
     exposed = [h for h in EXPOSED_HEADERS if h in response.headers]

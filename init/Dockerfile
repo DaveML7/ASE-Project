@@ -18,12 +18,19 @@ RUN apt-get update \
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
+# The system packages the job never runs or loads, with high findings that have no fix yet, are
+# removed once the user and the directories exist: the same list as UNUSED_SYSTEM_PACKAGES in
+# tools/build_service_images.py (which says why each one is unused).
 RUN useradd --uid 10001 --create-home appuser \
     && mkdir -p /runtime/.master /runtime/gateway /runtime/auth /runtime/players \
         /runtime/monsters /runtime/teams /runtime/encounters /runtime/history \
         /runtime/db-manager /runtime/db-auth /runtime/db-players /runtime/db-monsters \
         /runtime/db-teams /runtime/db-encounters /runtime/redis \
-    && chown -R appuser /runtime
+    && chown -R appuser /runtime \
+    && dpkg --purge --force-remove-essential --force-remove-protected --force-depends \
+        bsdutils libblkid1 liblastlog2-2 libmount1 libsmartcols1 libuuid1 login mount util-linux \
+        perl-base libsqlite3-0 libsystemd0 libudev1 ncurses-bin ncurses-base libncursesw6 libtinfo6 \
+        libacl1
 COPY init.py /opt/init.py
 COPY provisioning /opt/provisioning
 

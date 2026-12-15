@@ -10,7 +10,8 @@ if [ "$1" = postgres ]; then
     umask 077
     key=$(mktemp)
     cp /run/app-config/tls.key "$key"
-    set -- "$@" -c ssl=on -c ssl_min_protocol_version=TLSv1.3 \
+    # IPv4 only: the Compose network has no IPv6, so listening on "::" would only log an error.
+    set -- "$@" -c listen_addresses=0.0.0.0 -c ssl=on -c ssl_min_protocol_version=TLSv1.3 \
         -c ssl_cert_file=/run/app-config/tls.crt -c "ssl_key_file=$key" \
         -c hba_file=/etc/postgresql/monster-tamers-hba.conf \
         -c "max_prepared_transactions=${MAX_PREPARED_TRANSACTIONS:-0}"

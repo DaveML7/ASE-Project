@@ -75,6 +75,15 @@ def test_gunicorn_uses_the_same_format_and_no_access_log():
     assert config["loggers"]["gunicorn.access"]["handlers"] == []
 
 
+def test_a_normal_server_start_is_not_labelled_as_an_error(monkeypatch):
+    monkeypatch.setenv("LOG_FORMAT", "text")
+    record = logging.getLogger("gunicorn.error").makeRecord(
+        "gunicorn.error", logging.INFO, "f", 1, "Booting worker with pid: 7", (), None
+    )
+    line = ServiceFormatter().format(record)
+    assert line.endswith("server: Booting worker with pid: 7") and "error" not in line
+
+
 def test_every_request_is_one_line_with_status_and_duration():
     app = create_app("probe-app", required_keys=())
 

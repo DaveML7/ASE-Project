@@ -23,6 +23,19 @@ SERVICES = [
     ("db_manager", "db-manager", 5010),
 ]
 DATABASE_DRIVER = "psycopg2-binary"  # only the db-manager talks to PostgreSQL
+# Debian packages of python:3.12-slim that no service (and not the init job) ever runs or loads,
+# and that carry high findings with no fixed version yet: perl, the mount/login tools of util-linux,
+# ncurses (only bash and the unused curses/readline modules load it), sqlite (Python's unused
+# sqlite3 module), the systemd client libraries and libacl. The containers run Python only
+# (gunicorn, the exec-form health checks, the init job), so only `bash` stops working in a
+# running container; `sh`, `ls` and `id` still do. Python's uuid module works without libuuid
+# (uuid4 reads os.urandom). libacl1 goes last: the removal scripts of the others still use `rm`.
+# init/Dockerfile removes the same list (a test keeps them equal).
+UNUSED_SYSTEM_PACKAGES = (
+    "bsdutils libblkid1 liblastlog2-2 libmount1 libsmartcols1 libuuid1 login mount util-linux "
+    "perl-base libsqlite3-0 libsystemd0 libudev1 ncurses-bin ncurses-base libncursesw6 libtinfo6 "
+    "libacl1"
+)
 
 DOCKERFILE = """\
 # {name}: one of the Monster Tamers microservices, built from the repository root:
@@ -57,10 +70,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \\
     PORT={port}
 # Pick up every Debian security fix published after the base image was built (not one package at
 # a time: a scan found libzstd1 after zlib1g). Upgrades only what is installed, adds nothing.
+# Then remove the system packages a service never runs or loads and that carry high findings with
+# no fix published yet: see UNUSED_SYSTEM_PACKAGES in tools/build_service_images.py.
 RUN apt-get update \\
     && apt-get upgrade -y --no-install-recommends \\
     && rm -rf /var/lib/apt/lists/* \\
-    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser
+    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser \\
+    && dpkg --purge --force-remove-essential --force-remove-protected --force-depends {unused_packages}
 COPY --from=builder /opt/venv /opt/venv
 COPY docker/gunicorn.conf.py /etc/gunicorn.conf.py
 WORKDIR /app
@@ -73,6 +89,13 @@ EXPOSE {port}
 # (TLS certificate, workers, threads, logging) is in gunicorn.conf.py and the environment.
 CMD ["gunicorn", "-c", "/etc/gunicorn.conf.py", "app:app"]
 """
+
+
+def dockerfile(folder: str, name: str, port: int) -> str:
+    """The Dockerfile of one service, from the shared template."""
+    return DOCKERFILE.format(
+        folder=folder, name=name, port=port, unused_packages=UNUSED_SYSTEM_PACKAGES
+    )
 
 
 def requirements(name: str) -> str:
@@ -92,7 +115,7 @@ def main() -> None:
     """Write `Dockerfile` and `requirements.txt` into every services/<folder>/."""
     for folder, name, port in SERVICES:
         target = ROOT / "services" / folder
-        (target / "Dockerfile").write_text(DOCKERFILE.format(folder=folder, name=name, port=port))
+        (target / "Dockerfile").write_text(dockerfile(folder, name, port))
         (target / "requirements.txt").write_text(requirements(name))
 
 

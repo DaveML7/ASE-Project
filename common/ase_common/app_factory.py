@@ -5,6 +5,7 @@ from datetime import date, datetime
 from flask import Flask
 from flask.json.provider import DefaultJSONProvider
 
+from .config import API_VERSION
 from .error_handlers import register_error_handlers
 from .key_store import jwt_private_key, jwt_public_key, service_private_key
 from .logging_setup import configure_logging, install_request_logging
@@ -67,8 +68,8 @@ def create_app(
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
     def health():
-        """Liveness probe used by the container healthcheck."""
-        return {"status": "ok"}
+        """Liveness probe used by the container healthcheck; it also names the API version."""
+        return {"status": "ok", "version": API_VERSION}
 
     app.get("/health")(health if public_health else loopback_only(health))
 
