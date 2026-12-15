@@ -76,7 +76,7 @@ permitted callers and the user-token public key. A compromised service can:
 * reach a player's data on an internal endpoint only while holding that player's own token.
 
 `/health` of every service answers only to the container's own loopback healthcheck (404
-for other containers or hosts); the gateway's is public and returns just `{"status":"ok"}`.
+for other containers or hosts); the gateway's is public and returns just `{"status":"ok","version":"2026.12.15"}`.
 The db-manager additionally has a loopback-only `/ready` probe that verifies it can query PostgreSQL.
 
 Re-running `docker compose up` keeps all keys; `docker compose down -v` creates fresh

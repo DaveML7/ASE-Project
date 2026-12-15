@@ -11,21 +11,42 @@ tests Python 3.12+ and Node.js 20+. The whole test suite has been run on Engine 
 Compose 2.12.2, Engine 24.0.9 + Compose 2.20.2 and Engine 29 + Compose 5.6, with BuildKit and
 with the classic builder. Check yours with `docker version` and `docker compose version`.
 
+**Quick start: the four commands** (from the project folder; no configuration or `.env` file is needed):
+
+```bash
+# 1. backend: build every image and start it, wait until all containers are healthy
+docker compose up -d --build --wait
+
+# 2. frontend: a separate container, outside the backend's network
+docker compose -f frontend/docker-compose.yml up -d --build
+
+# 3. play: open http://localhost:8000 (accept the certificate once at https://localhost:8443/health,
+#    or trust it for good, see "Frontend" below)
+
+# 4. stop both (add -v to the first one to delete the data and the generated secrets too)
+docker compose -f frontend/docker-compose.yml down
+docker compose down
+```
+
+Step by step, from a clean clone:
+
 ```bash
 git clone <repository-url>
 cd ASE-Project
 
 # Build and start the whole backend. No configuration or .env file is needed.
-docker compose up
+docker compose up -d --build --wait
 ```
 
-When every container is *healthy* (`docker compose ps` shows thirteen: `db-auth`, `db-players`,
-`db-monsters`, `db-teams`, `db-encounters`, `db-manager`, `auth`, `players`, `monsters`, `teams`,
-`encounters`, `history`, `gateway`; `init` has finished and exited) the backend is ready. In another terminal:
+When every container is *healthy* the backend is ready: `docker compose ps` shows fifteen running
+(`redis`, `db-auth`, `db-players`, `db-monsters`, `db-teams`, `db-encounters`, two `db-manager`
+replicas, `auth`, `players`, `monsters`, `teams`, `encounters`, `history`, `gateway`); `init` has
+finished and exited. `--wait` returns only then. Without `-d` (`docker compose up`) the logs stay in the
+terminal and you check from another one:
 
 ```bash
 curl -k https://localhost:8443/health
-# {"status":"ok"}
+# {"status":"ok","version":"2026.12.15"}
 ```
 
 What `docker compose up` does:
