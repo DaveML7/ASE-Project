@@ -811,6 +811,7 @@ Generate each microservice's Dockerfile and requirements.txt (one pair per servi
 
 | Kind | Name | What it does |
 | --- | --- | --- |
+| function | `dockerfile(folder, name, port)` | The Dockerfile of one service, from the shared template. |
 | function | `requirements(name)` | The pinned dependencies of one service: the shared set, plus the database driver if needed. |
 | function | `main()` | Write `Dockerfile` and `requirements.txt` into every services/&lt;folder>/. |
 

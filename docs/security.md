@@ -102,13 +102,16 @@ encounters) and by the unit tests of the encounters service.
 * Why `python:3.12-slim` (Debian) for the Python services: it is the maintained reference image and uses glibc, so the pinned
   `cryptography` and `psycopg2-binary` install from ready-made wheels. Alpine is used where it fits (frontend nginx, PostgreSQL,
   Redis). `python:alpine` (suggested by Docker Scout, fewer findings) uses musl and was not built or validated; the residual
-  Debian findings have no fix and low exposure (see the report, section 10).
+  Debian packages with unfixed findings are removed from the images (see below and the report, section 10).
 
-* Python images are scanned with `--ignore-unfixed`: Debian ships a number of
-  util-linux/`libacl`/`perl` HIGH findings with *no* fixed package yet (Docker Scout on the gateway image: 0 critical, 1 high in `perl`, 6 medium, 28 low; the bare `python:3.12-slim` base has 6 high); those cannot be removed
-  by the project and disappear when Debian publishes fixes (the base image is rebuilt on
-  every CI run). Fixable findings (e.g. `zlib1g`) are removed by the `apt-get
-  --only-upgrade` step in the Dockerfile.
+* Python images are scanned with `--ignore-unfixed` (the course asks for no *fixable* critical or high
+  finding). Debian shipped HIGH findings with *no* fixed package in `perl` and `util-linux` (Docker Scout on the
+  gateway image: 0 critical, 1 high in `perl`, 6 medium, 28 low; Trivy: 47 in `util-linux` on the `init`
+  image). Nothing in the containers uses those packages, so every Debian image purges them in its last build
+  step (`UNUSED_SYSTEM_PACKAGES` in `tools/build_service_images.py`, the same list in `init/Dockerfile`, kept
+  equal by `test_every_debian_image_removes_the_unused_packages_with_unfixed_findings`). Fixable findings
+  (e.g. `zlib1g`) are removed by the `apt-get upgrade` step. To check an image yourself:
+  `docker scout cves local://monster-tamers-gateway:latest --only-severity critical,high`.
 * The PostgreSQL image is pinned to a patched release and the unused privilege-dropping
   helper `gosu` (a Go binary with known stdlib CVEs) is deleted because the container
   always runs as `postgres`.

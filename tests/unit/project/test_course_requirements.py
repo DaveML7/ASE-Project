@@ -173,10 +173,25 @@ def test_the_images_are_generated_from_one_template():
 
     for folder, name, port in generator.SERVICES:
         target = ROOT / "services" / folder
-        assert (target / "Dockerfile").read_text() == generator.DOCKERFILE.format(
-            folder=folder, name=name, port=port
-        )
+        assert (target / "Dockerfile").read_text() == generator.dockerfile(folder, name, port)
         assert (target / "requirements.txt").read_text() == generator.requirements(name)
+
+
+def test_every_debian_image_removes_the_unused_packages_with_unfixed_findings():
+    """perl and util-linux carry high findings with no fix yet: no Debian-based image keeps them."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import build_service_images as generator
+
+    packages = generator.UNUSED_SYSTEM_PACKAGES.split()
+    assert {"perl-base", "util-linux", "libuuid1", "login"} <= set(packages)
+    debian = [path for path in dockerfiles() if "python:3.12-slim" in path.read_text()]
+    assert len(debian) == len(generator.SERVICES) + 1  # the services and the init job
+    for path in debian:
+        text = path.read_text()
+        purge = text[text.rindex("dpkg --purge") :].split("\nCOPY", 1)[0]
+        assert all(package in purge.split() for package in packages), path
 
 
 # ------------------------------------------------------------ portability of the Docker setup

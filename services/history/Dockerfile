@@ -30,10 +30,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PORT=5006
 # Pick up every Debian security fix published after the base image was built (not one package at
 # a time: a scan found libzstd1 after zlib1g). Upgrades only what is installed, adds nothing.
+# Then remove the system tools a service never runs and that carry high findings with no fix
+# published yet (perl, the mount/login tools of util-linux): see UNUSED_SYSTEM_PACKAGES.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser
+    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser \
+    && dpkg --purge --force-remove-essential --force-remove-protected --force-depends bsdutils libblkid1 liblastlog2-2 libmount1 libsmartcols1 libuuid1 login mount util-linux perl-base
 COPY --from=builder /opt/venv /opt/venv
 COPY docker/gunicorn.conf.py /etc/gunicorn.conf.py
 WORKDIR /app

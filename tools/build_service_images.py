@@ -23,6 +23,14 @@ SERVICES = [
     ("db_manager", "db-manager", 5010),
 ]
 DATABASE_DRIVER = "psycopg2-binary"  # only the db-manager talks to PostgreSQL
+# Debian packages of python:3.12-slim that no service (and not the init job) ever runs or loads,
+# and whose source packages (perl, util-linux) carry high findings with no fixed version yet.
+# Python's uuid module works without libuuid (uuid4 reads os.urandom). Removing them leaves the
+# scanners nothing to report; init/Dockerfile removes the same list (a test keeps them equal).
+UNUSED_SYSTEM_PACKAGES = (
+    "bsdutils libblkid1 liblastlog2-2 libmount1 libsmartcols1 libuuid1 login mount util-linux "
+    "perl-base"
+)
 
 DOCKERFILE = """\
 # {name}: one of the Monster Tamers microservices, built from the repository root:
@@ -57,10 +65,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \\
     PORT={port}
 # Pick up every Debian security fix published after the base image was built (not one package at
 # a time: a scan found libzstd1 after zlib1g). Upgrades only what is installed, adds nothing.
+# Then remove the system tools a service never runs and that carry high findings with no fix
+# published yet (perl, the mount/login tools of util-linux): see UNUSED_SYSTEM_PACKAGES.
 RUN apt-get update \\
     && apt-get upgrade -y --no-install-recommends \\
     && rm -rf /var/lib/apt/lists/* \\
-    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser
+    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser \\
+    && dpkg --purge --force-remove-essential --force-remove-protected --force-depends {unused_packages}
 COPY --from=builder /opt/venv /opt/venv
 COPY docker/gunicorn.conf.py /etc/gunicorn.conf.py
 WORKDIR /app
@@ -73,6 +84,13 @@ EXPOSE {port}
 # (TLS certificate, workers, threads, logging) is in gunicorn.conf.py and the environment.
 CMD ["gunicorn", "-c", "/etc/gunicorn.conf.py", "app:app"]
 """
+
+
+def dockerfile(folder: str, name: str, port: int) -> str:
+    """The Dockerfile of one service, from the shared template."""
+    return DOCKERFILE.format(
+        folder=folder, name=name, port=port, unused_packages=UNUSED_SYSTEM_PACKAGES
+    )
 
 
 def requirements(name: str) -> str:
@@ -92,7 +110,7 @@ def main() -> None:
     """Write `Dockerfile` and `requirements.txt` into every services/<folder>/."""
     for folder, name, port in SERVICES:
         target = ROOT / "services" / folder
-        (target / "Dockerfile").write_text(DOCKERFILE.format(folder=folder, name=name, port=port))
+        (target / "Dockerfile").write_text(dockerfile(folder, name, port))
         (target / "requirements.txt").write_text(requirements(name))
 
 
