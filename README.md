@@ -125,9 +125,13 @@ Never remove only some volumes (the keys and the databases belong together). Too
 (the minimum is Docker 20.10 with Compose v2), Python 3.12 in the images (3.12 or 3.13 for the tests), Node 22, Newman 6.2.1,
 Bruno CLI 4.4.0.
 
-### Minimal API walkthrough
+### Use the whole system from the console
 
-Every step shows what you should see (values such as ids, tokens and the dice roll differ).
+The frontend is optional: every feature is an HTTPS call to the gateway, so `curl` is enough. Every step
+shows what you should see (values such as ids, tokens and the dice roll differ). On Windows use Git Bash or
+WSL as written; in PowerShell type `curl.exe` instead of `curl` (in Windows PowerShell 5 `curl` is another
+command) and replace `$API`/`$TOKEN` with `$env:API`/`$env:TOKEN`. `-k` accepts the self-signed certificate.
+The same requests, with their checks, are in the Bruno/Postman collections in `docs/postman/`.
 
 ```bash
 API=https://localhost:8443/api/v1
@@ -138,6 +142,9 @@ curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
 # {"player_id":"9919ff08-...","username":"ash","access_token":"eyJhbGciOiJFZERTQSIs...",
 #  "token_type":"Bearer","expires_in":1800}
 TOKEN=<paste the access_token>
+# or log in and keep the token in one line (OAuth2 password grant; JSON works too):
+TOKEN=$(curl -ks -X POST $API/auth/login -d grant_type=password -d username=ash -d password=pikachu123 \
+  | python3 -c "import sys, json; print(json.load(sys.stdin)['access_token'])")
 
 # 2. the catalogue is public; your own collection needs the token
 curl -ks $API/monsters | head -c 200
@@ -173,6 +180,50 @@ curl -ks $API/players/me
 # {"type":"about:blank","title":"Unauthorized","status":401,"detail":"missing bearer token","error":"Unauthorized","message":"missing bearer token"}
 ```
 
+The rest of the game, in the same terminal:
+
+```bash
+# 7. an interactive battle (US-21/22): open it, then one action per request until it ends
+curl -ks -X POST $API/encounters/battles -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"team_id":1,"template_id":2}'
+# {"id":1,"status":"open","turn":0,"template":{"name":"River Crossing","difficulty":2},"wild_monster":{"hp":200,...},...}
+curl -ks -X POST $API/encounters/battles/1/actions -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"action":"attack"}'     # or "capture" or "flee"
+# {"id":1,"status":"open","turn":1,"wild_monster":{"hp":123,"max_hp":200,...},...}  -> repeat until
+# "status":"finished"; then "result" holds the saved encounter ("outcome": "win", "loss" or "fled") and
+# the progress. GET $API/encounters/battles/current resumes an open battle
+
+# 8. a second player, a friendship and a duel (US-26/27)
+curl -ks -X POST $API/auth/register -H 'Content-Type: application/json' \
+  -d '{"username":"misty","password":"starmie123"}'
+MISTY_TOKEN=<paste misty's access_token>
+curl -ks -X POST $API/players/me/friends -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"username":"misty"}'
+# {"friendship_id":1,"status":"outgoing"}
+curl -ks -X PATCH $API/players/me/friends/1 -H "Authorization: Bearer $MISTY_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"status":"accepted"}'
+# {"friendship_id":1,"status":"friend"}
+curl -ks -H "Authorization: Bearer $MISTY_TOKEN" $API/players/me/monsters   # misty's player_monster_ids
+curl -ks -X POST $API/teams -H "Authorization: Bearer $MISTY_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name":"Waves","member_ids":[<her three ids>]}'
+curl -ks -H "Authorization: Bearer $MISTY_TOKEN" $API/players/me        # her "player_id"
+curl -ks -X POST $API/encounters/duels -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"friend_id":"<misty player_id>","team_id":1}'
+# {"id":1,"status":"pending","role":"challenger",...}
+curl -ks -X PATCH $API/encounters/duels/1 -H "Authorization: Bearer $MISTY_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"status":"accepted","team_id":<her team id>}'
+# {"id":1,"status":"resolved","winner":"opponent" or "you",...}     ({"status":"declined"} refuses it)
+
+# 9. profile, token renewal, logout
+curl -ks -X PATCH $API/players/me -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"display_name":"Ash","avatar":"monster-3","faction":"water"}'
+curl -ks -X POST $API/auth/refresh -H "Authorization: Bearer $TOKEN"     # a new access_token; the old one is revoked
+curl -ks -X POST $API/auth/logout -H "Authorization: Bearer <the new token>"   # 204; the token now answers 401
+```
+
+Every route, with its body, answers and errors: [docs/openapi/gateway.yaml](docs/openapi/gateway.yaml) (the
+table in *API overview* below lists them all).
+
 **How to read an encounter.** `team_power` is the sum of the attack of your monsters, +10% per level;
 `threshold` is how much the wild monster demands; `score` is the power times the element advantage
 and a random factor between 0.7 and 1.3. You win when `score >= threshold` (+10 XP plus 10 per difficulty
@@ -199,6 +250,18 @@ Columns: time (UTC), level, service, request id, logger, message. 2xx/3xx are IN
 health probes are DEBUG. Security events (`auth.audit`) and game events (`encounters.audit`) use `key=value`
 pairs and values are quoted when unsafe, so a user cannot forge a log line. `LOG_LEVEL` and `LOG_FORMAT=json`
 change the verbosity and the format. A request body that is not JSON gets `415 Unsupported Media Type`.
+At start-up each service also prints a few `server:` lines (the web server starting its workers).
+
+Two start-up messages are expected and harmless: Redis warns `Memory overcommit must be enabled` (a setting
+of the host's kernel that a container cannot change; it matters only for saving to disk, which this Redis
+never does) and each PostgreSQL server warns `no usable system locales were found` (the Alpine image has
+none; the databases use UTF-8 and the C ordering).
+
+```bash
+docker compose logs -f                      # everything, live
+docker compose logs gateway encounters      # some services
+docker compose logs --since 5m db-manager   # the last five minutes
+```
 
 The page shows nothing while the login is valid and renews it while you play; only an idle page
 shows, in the last two minutes, a banner with a countdown and a *Stay signed in* button; after a `429` or `503` with `Retry-After` a banner counts the wait down.
@@ -340,8 +403,8 @@ The collections are generated by `python tests/api/build_collections.py`.
 
 | Command | Expected result |
 | --- | --- |
-| `python -m pytest -q` (no stack) | 1062 passed, 155 skipped (the skipped ones need the stack) |
-| `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` (stack running) | 1217 passed, none skipped |
+| `python -m pytest -q` (no stack) | 1063 passed, 155 skipped (the skipped ones need the stack) |
+| `GATEWAY_URL=https://localhost:8443/api/v1 python -m pytest -q` (stack running) | 1218 passed, none skipped |
 | `newman run ...` | `failed` column `0` in the "assertions" row of the summary table |
 | `node --test tests/frontend/*.test.cjs` | `# pass 59`, `# fail 0` |
 | `python tools/pentest/contract_audit.py` | `79 requests checked, 0 problem(s)` |
@@ -411,9 +474,12 @@ a problem-details body close to RFC 7807 served as `application/problem+json`
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/auth/register` | Create account, returns JWT (public) |
-| POST | `/auth/login` | Log in, returns JWT (public) |
+| POST | `/auth/login` | Log in, returns JWT (public; OAuth2 password grant form or JSON) |
+| GET | `/auth/me` | Who the token belongs to |
+| POST | `/auth/refresh` | Swap a valid token for a new one (the old one is revoked) |
+| POST | `/auth/logout` | Revoke the token |
 | GET | `/players/me` | Profile and progress |
-| PATCH | `/players/me` | Update avatar/faction |
+| PATCH | `/players/me` | Update display name, avatar and faction (US-04, US-08) |
 | GET | `/players/me/monsters` | Personal collection |
 | PATCH | `/players/me/monsters/{id}` | Give a monster a nickname (US-13) |
 | GET, POST | `/players/me/friends` | Friends and requests / ask a player by username (US-26) |
@@ -432,6 +498,8 @@ a problem-details body close to RFC 7807 served as `application/problem+json`
 | GET | `/encounters/duels/{id}` | One duel |
 | PATCH | `/encounters/duels/{id}` | Answer a challenge: `{"status":"accepted","team_id":N}` fights it, `{"status":"declined"}` declines or cancels it |
 | GET | `/history`, `/history/{id}` | Encounter history |
+
+Outside `/api/v1`, `GET https://localhost:8443/health` (public) answers `{"status":"ok","version":...}`.
 
 Full specifications: [docs/openapi/](docs/openapi) (`gateway.yaml` for the public API,
 one file per internal microservice).

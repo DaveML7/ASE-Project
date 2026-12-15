@@ -68,6 +68,9 @@ x-database-env: &database_env
   POSTGRES_DB: ${POSTGRES_DB:-monster_tamers}
   POSTGRES_USER: ${POSTGRES_USER:-monster}
   POSTGRES_PASSWORD_FILE: /run/app-config/postgres_password
+  # Said explicitly (initdb warns otherwise): trust only on the container's own Unix socket, a
+  # password for every network connection; db/pg_hba.conf then requires TLS as well.
+  POSTGRES_INITDB_ARGS: --auth-local=trust --auth-host=scram-sha-256
 
 services:
   # ------------------------------------------------------------------------- first-start secrets
@@ -128,7 +131,7 @@ services:
       - sh
       - -c
       - >-
-        exec redis-server --port 0 --tls-port 6379
+        exec redis-server --bind 0.0.0.0 --port 0 --tls-port 6379
         --tls-cert-file /run/app-config/tls.crt --tls-key-file /run/app-config/tls.key
         --tls-ca-cert-file /run/app-config/ca.crt --tls-auth-clients no
         --requirepass "$$(cat /run/app-config/redis_password)"
